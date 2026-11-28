@@ -6660,7 +6660,7 @@ if the mouse moves?"
 - **Every test of the development tree** (`test.ps1`, 196 s): 556 passed, 0
   failed, 0 skipped, 0 disabled; the tools' unit tests 3 of 3.
 
-### The maintainer's answers (2026-11-28)
+### The maintainer's answers, and their folders given the pointer's rule (2026-11-28)
 
 "1. Ok, we might need to change the rule in the future. I'm not sure how it
 works on PCSX2, but if it allows to bind mouse movement or mouse clicks, we may
@@ -6676,6 +6676,48 @@ their game folders given these programs after the commit).
   default). With moves bound, `InputManager::UpdateHostMouseMode` asks the
   frontend for relative mode with the pointer hidden. PS2Native's menu sets
   none of these, and its window gives the core no pointer events.
+- **Committed and pushed:** `0eb94a6`, 13:33 UTC.
+- **Their PS2Native folders** made again from it by the scripts' first parts:
+  `build\kit`, from `build\windows-clang-module` built again (49 s: the
+  runtime linked with link-time optimization and the profile of play, as a
+  release has it), and inside WSL `build/PS2Native`, after `~/ps2n` was
+  brought to the commit. The licences in each name the commit, no file
+  differing from it. The wizard's icon (ADR 0066) came with them.
+- **Their game folders** given its programs by that folder's wizard and checked
+  (`update-games.ps1`, every part): each compiled its game again; the start of
+  the session the scripts' rule chose was run again with the new programs; the
+  wizard was asked again; the memory cards were compared.
+
+| Folder | Compiled in | Its start run again |
+|---|---:|---|
+| 007 - Agent Under Fire (nine executables) | 321 s | 900 frames of its session of 2026-11-17 22:44, 18 of 18 fingerprints |
+| Agent Under Fire | 94 s | 900 frames of 2026-11-17 18:57, 18 of 18 |
+| Gran Turismo 3 | 22 s | 900 frames of 2026-11-18 10:27, 18 of 18 |
+| Killzone | 112 s | 900 frames of 2026-11-17 22:18, 18 of 18 |
+| Primal | 67 s | 900 frames of 2026-11-28 12:06, 18 of 18 |
+| Resident Evil – Code: Veronica X | 39 s | no session yet |
+| Secret Agent Clank | 54 s | no session yet |
+| SSX Tricky | 59 s | 900 frames of 2026-11-27 15:42, 18 of 18 |
+
+- **What each run interpreted** is what the same sessions' runs interpreted at
+  the last update, to the cycle: 54,009,560 and 117 EE cycles in the two Agent
+  Under Fire folders, 111 in Gran Turismo 3's, Killzone's and SSX Tricky's.
+  Primal's, checked for the first time, the maintainer's session of 12:06,
+  interpreted 111.
+- **Asked again,** the wizard found every folder up to date and changed nothing.
+- **Memory cards and sessions** are as they were: two cards in each folder that
+  has been played, none changed; the two never played have none.
+- **Counting once more:** Primal's folder, which has counted how it is played
+  (its counts written at 12:19), counts once more after its next session of
+  three minutes, as every update has a folder with counts do (ADR 0049); SSX
+  Tricky's was waiting to already. The other folders have no counts.
+- **Inside WSL** (`update-games.sh`): `build/linux-clang-module` built again in
+  23 s and `build/PS2Native` made again, which has no game folder. The step had
+  first stopped by itself, before doing anything: the clone still held this
+  session's tree sync of 13:05, older copies of the records and the new files,
+  and `sync.sh` leaves a clone whose changes are not the commit's as it was.
+  Nothing else differed and every one of those files is in the commit, so the
+  clone was reset to `0eb94a6` and the step run again.
 - **Not seen on a screen:** the hidden desktop has no pointer to see, and a
   check on the maintainer's own screen would take their mouse. Inside WSL a
   window appears on that screen: there the build and the unit test are the

@@ -1018,4 +1018,4 @@ The numbers are the records' own; each is in the list below.
     the future...", "2. Yes", "3. Sure"): the rule kept, to be looked at again
     if the mouse ever becomes a game's control (PCSX2 binds its buttons and
     wheel, and its moves where "Enable Mouse Mapping" is ticked); committed and
-    pushed; their game folders given these programs after the commit.
+    pushed (`0eb94a6`); their game folders given these programs, each checked.

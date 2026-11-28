@@ -2,8 +2,8 @@
 
 - Date: 2026-11-28
 - Status: accepted (the maintainer's words, below). Built, checked,
-  committed and pushed at their word; in no release. Their game folders are
-  given its programs after the commit, at their word.
+  committed and pushed (`0eb94a6`), and given to the maintainer's game
+  folders, at their word; in no release.
 
 ## Context
 
@@ -134,5 +134,15 @@ How they were read:
   set (Context). If it ever does, a game with the mouse's moves bound has the
   pointer hidden all the while it is played; for one with only its buttons
   bound, the rule is looked at again then.
-- **Committed and pushed;** their game folders are given these programs after
-  the commit.
+- **Committed and pushed** (`0eb94a6`).
+- **Their game folders** were given these programs the same day, their
+  PS2Native folders made again from the commit first, as docs/development.md
+  says ("The maintainer's game folders brought up to date"): the eight on
+  Windows, each compiling its game again, and inside WSL the PS2Native folder
+  alone, which has no game. Where a session could be run again, its start, run
+  again with the new programs, was the session at every fingerprint compared;
+  the wizard, asked again, changed nothing; their memory cards and sessions
+  are as they were (docs/app-log.md, "The maintainer's answers, and their
+  folders given the pointer's rule").
+- **This record of the update** committed and pushed at their next answer,
+  "Commit and push".

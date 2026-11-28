@@ -848,4 +848,6 @@ menu is open. One rule serves Windows and Linux, with a unit test of its own.
 On the hidden desktop the window, asked 22 times through windowed play, full
 screen, clicks and the menu, answered as expected every time. They kept the
 rule, knowing it may change if a game can ever be played with the mouse, as
-PCSX2 allows. docs/app-log.md, "The pointer hidden in full screen (ADR 0068)".
+PCSX2 allows. At their word it was committed, and their eight game folders
+were given it the same day, each checked. docs/app-log.md, "The pointer
+hidden in full screen (ADR 0068)".
