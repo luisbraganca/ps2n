@@ -570,7 +570,11 @@ patches it was played with; `ps2n-host -record`), and `game.ps1 -Replay
 <that folder>` runs it again without a window, in any configuration,
 `same-as-stock` included, with those patches (a session written down
 before they were is given them: `-Patches`); each run says whether it is
-the session at every fingerprint of its registers (ADR 0024, step G13). In a
+the session at every fingerprint of its registers (ADR 0024, step G13).
+`-Pcsx2Setting` gives a run, and both runs of a comparison, one of PCSX2's
+settings by its name in PCSX2's settings file
+(`EmuCore/Speedhacks/WaitLoop=false`; `ps2n-host -pcsx2-setting`, ADR 0069):
+a setting the wizard lets be changed is checked so on a game. In a
 window the console's clock starts at this computer's time of day; every
 other run starts it at one fixed time (`ps2n-host -clock fixed`), or at
 the replayed session's, so that two runs are the same machine. Windows
@@ -606,7 +610,10 @@ point: place, cycle count, the IOP's PC and cycle count, and the
 registers, VU0's, VU1's and the IOP's among them), for the `programs`
 and `sdk` suites `same-as-stock-ee130`, `-ee180`, `-ee300`, `-ee75` and
 `-ee50` (the same comparison with PCSX2's EE cycle rate at that setting
-on both sides, step G17), `never-further`
+on both sides, step G17) and `same-as-stock-no-waitloop`, `-no-intcspin`,
+`-eeskip1`, `-eeskip2` and `-eeskip3` (with PCSX2's wait loop detection off,
+its INTC spin detection off, its EE cycle skipping at 1 to 3, ADR 0069; for
+the console-recorded VU programs `same-as-stock-eeskip3` too), `never-further`
 (ADR 0005: the compiled run's output against the stock run's, line by
 line; CTest runs the two it compares first), and for the console-recorded
 VU programs `ps2n-static-microvu` (compiled EE code with PCSX2's VU and

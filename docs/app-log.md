@@ -6659,6 +6659,10 @@ if the mouse moves?"
   to the same EE cycle (8,829,665,287) and the same sound at its last frame.
 - **Every test of the development tree** (`test.ps1`, 196 s): 556 passed, 0
   failed, 0 skipped, 0 disabled; the tools' unit tests 3 of 3.
+- **Not seen on a screen:** the hidden desktop has no pointer to see, and a
+  check on the maintainer's own screen would take their mouse. Inside WSL a
+  window appears on that screen: there the build and the unit test are the
+  check.
 
 ### The maintainer's answers, and their folders given the pointer's rule (2026-11-28)
 
@@ -6758,7 +6762,153 @@ it".
   The profile itself is made again for the next release, from the tree
   released.
 - **Scripts:** `build\measure\primal-boot-65.ps1` and `primal-boot-65.sh`.
-- **Not seen on a screen:** the hidden desktop has no pointer to see, and a
-  check on the maintainer's own screen would take their mouse. Inside WSL a
-  window appears on that screen: there the build and the unit test are the
-  check.
+
+## Three of PCSX2's speed hacks made changeable (ADR 0069)
+
+### Built (2026-11-28)
+
+The maintainer's words: "From what I remember, some of the hacks/settings
+(from PCSX2) aren't yet all supported by ps2n. Let's work on them, maybe
+start with the most simple one(s)?"
+
+- **What was fixed, read first:** the settings the wizard greys out
+  (`wizard/settings_window.cpp`) and the runtime refuses in a game's settings
+  file (`host/game_settings.h`, `kFixedSections`, `kFixedKeys`). For each, what
+  PS2Native's code does with it, and where PCSX2 carries it out; and from
+  PCSX2's game database (`GameIndex.yaml`, as pinned), how many games it sets
+  each for. ADR 0069 lists them by what each would take.
+- **The three that needed only a check:**
+  - INTC spin detection (`IntcStat`): PCSX2 binds the handler of the hardware
+    page that holds INTC_STAT to one that lets time pass
+    (`memBindConditionalHandlers`, `IntCHackCheck` in `pcsx2/HwRead.cpp`).
+    PS2Native's compiled and interpreted code read hardware registers through
+    the core's handlers (`vtlb_memRead`), so they follow it at both values;
+    with it off, PCSX2's recompiler reads the register directly
+    (`recVTLB.cpp`), which gives the same value.
+  - Wait loop detection (`WaitLoop`): PS2Native's EE reads it whenever it
+    tells compiled code about a block (`PackBlock`) and at every idle loop it
+    interprets; its record of a block takes a timeout loop only with it on
+    (`rec_blocks.cpp`); its IOP marks a wait loop only with it on
+    (`iop_provider.cpp`).
+  - EE cycle skipping (`EECycleSkip`): the VU provider moves the EE's clock on
+    at the end of every program, on the CPU thread, as `mVUcleanUp` does
+    (`runtime/vu_interp.cpp`); with VU1 on PCSX2's VU thread, PCSX2's own
+    `VU_Thread::ExecuteVU` does it.
+- **`ps2n-host -pcsx2-setting <section>/<key>=<value>`:** one of PCSX2's
+  settings for the run, set in the host's settings before what the host sets
+  itself; at the end each must still be as given, or the run is refused
+  ("the host sets that itself"). A session written down keeps them
+  (`pcsx2-setting` lines in `input.txt`), and a replay is given them, those of
+  the command line after them. `game.ps1 -Pcsx2Setting` (separated by
+  commas) and `PCSX2_SETTINGS` in `tests/guest_test.cmake` give them to every
+  run, both runs of a comparison included.
+- **The tests** (`tests/tests.cmake`): for the `programs` and `sdk` suites,
+  `same-as-stock-no-waitloop`, `-no-intcspin`, `-eeskip1`, `-eeskip2` and
+  `-eeskip3`, beside G17's rates; for the seven console-recorded VU programs,
+  `ps2autotests/same-as-stock-eeskip3`.
+- **`tests/programs/intcspin.s`,** a new program: with interrupts off, it
+  waits for four vertical blanks reading INTC_STAT in a loop that counts its
+  reads (no idle loop, `ps2n/waitloop.h`), and says whether it read the
+  register fewer than 100,000 times a blank; then for four more in an idle
+  loop that only reads and tests it. In every configuration but one it says
+  "fewer than 100000 reads a blank" (`intcspin.expected`).
+- **The wizard** greys out the three no longer (Advanced: wait loop
+  detection, INTC spin detection; Emulation: EE cycle skipping), nor keeps
+  them out of a game's settings file; the runtime does not refuse them.
+- **Built:** `build\windows-clang` (with `-Reconfigure`: a new program) and
+  `build\windows-clang-module`, the wizard with it. The module tree's runtime
+  is built with 0.5's profile of play: for the functions changed it discards
+  their counts and says so, as after any change (the profile is made again
+  for a release).
+
+### Checked (2026-11-28)
+
+- **The new tests,** 83 of them: every one passes but
+  `programs/stock-interp/intcspin`. Under PCSX2's interpreter the program read
+  INTC_STAT "100000 reads a blank or more". Its interpreter makes an event
+  test at every branch (`intDoBranch` → `intEventTest` →
+  `_cpuEventTest_Shared`, which sets `lastEventCycle`), so in a loop of four
+  instructions a read never comes more than eight cycles after the last event
+  test, and `IntCHackCheck` never lets time pass. The program is listed so
+  (`tests/programs-known-differences.cmake`), beside `timeout`, whose loop
+  only PCSX2's recompiler skips as well. Listed, its tests pass: 16 of 16.
+- **Each setting reached both runs:** PCSX2 warns of each in its log, in the
+  stock run and in the compiled one alike ("EE Wait Loop Detection is not
+  enabled", "INTC Spin Detection is not enabled", "Cycle rate/skip is not at
+  default"), and in no run at the defaults.
+- **Each setting changes the stock run** (`build\measure\speedhacks-69-effect2.ps1`,
+  stock PCSX2 with its recompiler, the EE cycle at which every line is
+  printed, `-times`):
+
+| Program | Wait loop detection off | INTC spin detection off | EE cycle skipping 3 |
+|---|---|---|---|
+| `sdk/vu` | 89 of 90 lines printed at another cycle | 81 | 28 |
+| `sdk/mc` | 87 of 88 | 79 | none: no micro code |
+| `vu/lower/branch` | 60 of 61 | 52 | 1 |
+| `vu/games/triace` | 62 of 63 | 54 | 4 |
+| `bench` | 70 of 71 | 62 | none |
+| `timeout` | 59 of 60; its timeout loop 17 cycles a count, not 8 | 51 | none |
+
+  The reads of INTC_STAT in `intcspin`'s counting loop, over its four blanks
+  (a copy of the program that prints the count, `build\measure\intcspin-count.s`):
+
+| Run | Reads |
+|---|---:|
+| Stock PCSX2's recompiler | 29,963 |
+| The same, INTC spin detection off | 3,900,441 |
+| The same, wait loop detection off | 29,965 |
+| Stock PCSX2's interpreter | 3,057,389 |
+| PS2Native's interpreter | 29,963 |
+| The same, INTC spin detection off | 3,900,441 |
+
+- **A game's own settings file** (`-packaged`, the file in the data folder's
+  `PCSX2\gamesettings`): one that sets the three is played; one that sets the
+  microVU flag hack is refused, the setting named, as before
+  (`build\measure\speedhacks-69-packaged.ps1`).
+- **A session's `pcsx2-setting` lines** (a session file written by hand,
+  `build\measure\speedhacks-69-replay.ps1`): run again, the program ran with
+  both settings off; given INTC spin detection on the command line as well,
+  the command line's stood; `-pcsx2-setting EmuCore/Speedhacks/EECycleRate=2`
+  was refused ("the host sets that itself, as its own options say"). A
+  session written down in a window with them was not tried: the lines are
+  written as the EE cycle rate's are.
+- **Every test of the development tree,** before the program was listed: 638
+  passed, 1 failed (`programs/stock-interp/intcspin`), 0 skipped, 0 disabled,
+  of 639, in 243 s; the tools' unit tests 3 of 3.
+- **Every test of the module tree:** 637 passed, 0 failed, 0 skipped, 3
+  disabled (`dma/vif/stcycl`'s comparisons, as before); the tools' unit tests
+  3 of 3.
+- **On a game,** as G17 checked the overclock: the first 3,000 frames of
+  Killzone's session of 2026-11-17 (the maintainer's, read where it is, with
+  the game's own settings file and patch file it was played with, the EE
+  overclock of 130% among them), run by stock PCSX2 and by
+  the compiled game with the module tree's runtime and the modules of the
+  measurement folder `kit15\games\killzone`, compared at every sync point,
+  both runs at the setting (`game.ps1 -Config same-as-stock -Pcsx2Setting`;
+  `build\measure\speedhacks-69-game.ps1`):
+
+| Setting | Each run against the session written down | Compiled against stock | Sound at the last frame |
+|---|---|---|---|
+| The defaults | the session at 60 of 60 fingerprints | the same at every sync point, registers too | `D0AFFC86F746BF65`, both |
+| Wait loop detection off | parts from it at frame 50 | the same at every sync point, registers too | `EDD699225D6A6549`, both |
+| INTC spin detection off | parts from it at frame 50 | the same at every sync point, registers too | `68B6157AB13C95F9`, both |
+| EE cycle skipping 3 | the session at 7 fingerprints, parts from it at frame 400 | the same at every sync point, registers too | `547B9EAB851E50E3`, both |
+
+  A run at another setting is not the session: time passes otherwise than
+  when it was played, and the game with it. Each took about a minute.
+- **Every test of the development tree** once more, the program listed: 639
+  passed, 0 failed, 0 skipped, 0 disabled, in 244 s; the tools' unit tests 3
+  of 3.
+- **Inside WSL** (`build\measure\speedhacks-69-wsl.ps1`): `~/ps2n` given this
+  working tree (`wsl.ps1 -Sync tree`: 19 files differing from `0eb94a6`),
+  `build/linux-clang` and `build/linux-clang-module` built, the wizard with
+  the latter. Every test of `build/linux-clang`: 639 passed, 0 failed, 0
+  skipped, 0 disabled; of `build/linux-clang-module`: 636 passed, 0 failed, 0
+  skipped, 3 disabled; the tools' unit tests 3 of 3 each time.
+
+### The maintainer's answers (2026-11-28)
+
+"1. Yes" (to committing and pushing), "2. Nah" (to giving their game folders
+these programs now), "3  ok agreed" (to the settings probably followed already
+as the next step: Instant VU1 off, the game fixes that live in PCSX2's core,
+fast memory access). Committed and pushed; their folders keep their programs.

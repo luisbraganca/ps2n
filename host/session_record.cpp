@@ -184,7 +184,8 @@ namespace ps2n::host::session
 	}
 
 	bool StartRecording(const std::string& directory, const Clock& clock, const std::string& patches,
-		std::optional<int> ee_cycle_rate, const std::string& bios_roms, bool packaged)
+		std::optional<int> ee_cycle_rate, const std::vector<std::string>& pcsx2_settings, const std::string& bios_roms,
+		bool packaged)
 	{
 		s_record_path = Path::Combine(directory, "input.txt");
 		s_record = FileSystem::OpenCFile(s_record_path.c_str(), "wb");
@@ -204,7 +205,8 @@ namespace ps2n::host::session
 			"# reset once that frame's event test was over. The memory cards and the console's NVRAM as they\n"
 			"# were when the session began are beside this file. patches: the game's patches it was played\n"
 			"# with, with the EE overclock their note asks for; ee-cycle-rate: PCSX2's EE cycle rate, where the\n"
-			"# session was given one; bios-roms: which of the images the core loads from beside the BIOS image it\n"
+			"# session was given one; pcsx2-setting: one of PCSX2's settings the session was given, a line for\n"
+			"# each; bios-roms: which of the images the core loads from beside the BIOS image it\n"
 			"# had; packaged: played from a game's folder the wizard made, its own settings file and patch file\n"
 			"# beside this file; vu-thread on, at the end: played with VU1 on PCSX2's VU thread, where a run need\n"
 			"# not repeat.\n"
@@ -213,6 +215,8 @@ namespace ps2n::host::session
 			FormatClock(clock).c_str(), patches.c_str());
 		if (ee_cycle_rate)
 			std::fprintf(s_record, "ee-cycle-rate %d\n", *ee_cycle_rate);
+		for (const std::string& setting : pcsx2_settings)
+			std::fprintf(s_record, "pcsx2-setting %s\n", setting.c_str());
 		std::fprintf(s_record, "bios-roms %s\n", bios_roms.c_str());
 		if (packaged)
 			std::fputs("packaged\n", s_record);
@@ -259,6 +263,14 @@ namespace ps2n::host::session
 			{
 				info->ee_cycle_rate = StringUtil::FromChars<s32>(words[1]);
 				good = info->ee_cycle_rate.has_value();
+			}
+			else if (words[0] == "pcsx2-setting" && words.size() >= 2)
+			{
+				// The rest of the line, spaces in its value and all; checked by the
+				// host, as -pcsx2-setting is.
+				const std::string_view rest = StringUtil::StripWhitespace(line);
+				info->pcsx2_settings.emplace_back(StringUtil::StripWhitespace(rest.substr(words[0].size())));
+				good = true;
 			}
 			else if (words[0] == "bios-roms" && words.size() == 2)
 			{

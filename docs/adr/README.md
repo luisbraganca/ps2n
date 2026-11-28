@@ -27,7 +27,7 @@ The numbers are the records' own; each is in the list below.
 | Commits, and sessions at work at once | 0018, 0020, 0021 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
-| How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
+| How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057 |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052 |
 | Linux | 0004, 0008, 0038, 0041 |
@@ -354,7 +354,9 @@ The numbers are the records' own; each is in the list below.
   four recommendations accepted. On 2026-11-18, at the maintainer's word
   ("this setting on the wizard should always be as widescreen (16:9)"), the
   aspect ratio's default is 16:9 for every game, not PCSX2's "Auto
-  4:3/3:2" (`ps2n::game::SetDefaults`).
+  4:3/3:2" (`ps2n::game::SetDefaults`). Made changeable since, each once
+  checked against PCSX2: VU1 on PCSX2's VU thread (ADR 0051); INTC spin
+  detection, wait loop detection and EE cycle skipping (ADR 0069).
 - [ADR 0033](0033-the-wizards-step-ends-what-the-folder-needs-for-others-is-a-step-of-its-own.md):
   P4.5 is done: the maintainer's run of 2026-11-18 (Gran Turismo 3, made
   without a command line, three settings changed) counts for its
@@ -1023,3 +1025,33 @@ The numbers are the records' own; each is in the list below.
     if the mouse ever becomes a game's control (PCSX2 binds its buttons and
     wheel, and its moves where "Enable Mouse Mapping" is ticked); committed and
     pushed (`0eb94a6`); their game folders given these programs, each checked.
+- [ADR 0069](0069-pcsx2s-settings-ps2native-fixed-followed-one-by-one-three-speed-hacks-first.md):
+  the maintainer's words of 2026-11-28, "From what I remember, some of the
+  hacks/settings (from PCSX2) aren't yet all supported by ps2n. Let's work on
+  them, maybe start with the most simple one(s)?"
+  - **Read as** the settings the wizard holds fixed (ADR 0032, decision 2),
+    each made changeable once followed and checked against PCSX2; first those
+    PS2Native already carried out as PCSX2's recompilers do, where only the
+    check was missing.
+  - **Three speed hacks:** INTC spin detection, wait loop detection and EE
+    cycle skipping. The wizard lets them be changed, and the runtime plays a
+    game whose settings set them.
+  - **Checked:** every test program compared with stock PCSX2 at every sync
+    point at each of their other values, both runs alike (`same-as-stock-no-waitloop`,
+    `-no-intcspin`, `-eeskip1` to `-eeskip3`), and 3,000 frames of a session of
+    Killzone; each setting changes the runs it is checked on. A new program,
+    `intcspin`, spins on INTC_STAT, listed as differing under PCSX2's own
+    interpreter, whose event test at every branch keeps the setting from
+    acting.
+  - **A test runs both sides at any setting of PCSX2's:** `ps2n-host
+    -pcsx2-setting <section>/<key>=<value>` (`game.ps1 -Pcsx2Setting`).
+  - **The settings still fixed,** by what each would take, are listed in the
+    ADR: PCSX2's database sets several for many games (the EE FPU's "Full"
+    clamping, with which nothing compiled runs, for 158).
+  - The session's choices are listed in the ADR, for the maintainer to decide
+    otherwise.
+  - **The maintainer's answers** ("1. Yes", "2. Nah", "3  ok agreed"):
+    committed and pushed; their game folders keep their programs until a
+    later step or the next release; next, the settings probably followed
+    already (Instant VU1 off, the game fixes in PCSX2's core, fast memory
+    access).

@@ -28,6 +28,9 @@
 //                                 asks for, which a replay's patches ask for again
 //   ee-cycle-rate 0               PCSX2's EE cycle rate, only where the session was
 //                                 given one (-ee-cycle-rate)
+//   pcsx2-setting EmuCore/Speedhacks/WaitLoop=false   one of PCSX2's settings the
+//                                 session was given (-pcsx2-setting), a line for each,
+//                                 which a replay is given again
 //   bios-roms rom1,rom2           which of the images the core loads from beside the
 //                                 BIOS image it had (none for none): what the machine
 //                                 is changes with them (a replay without them parts
@@ -81,11 +84,13 @@ namespace ps2n::host::session
 
 	/// Starts writing a session down into `directory`/input.txt: its clock, its
 	/// patches ("widescreen,fps", "none"), PCSX2's EE cycle rate where it was
-	/// given one, the images beside the BIOS image ("rom1,rom2", "none";
+	/// given one, the PCSX2 settings it was given ("<section>/<key>=<value>"
+	/// each), the images beside the BIOS image ("rom1,rom2", "none";
 	/// BiosRoms()), and whether it is played from a game's folder the wizard
 	/// made. False when the file cannot be made.
 	bool StartRecording(const std::string& directory, const Clock& clock, const std::string& patches,
-		std::optional<int> ee_cycle_rate, const std::string& bios_roms, bool packaged);
+		std::optional<int> ee_cycle_rate, const std::vector<std::string>& pcsx2_settings, const std::string& bios_roms,
+		bool packaged);
 
 	/// Which of the images the core loads from beside a BIOS image are there, as
 	/// it looks for them (LoadExtraRom in pcsx2/ps2/BiosTools.cpp: <image>.rom1,
@@ -101,6 +106,7 @@ namespace ps2n::host::session
 		std::optional<uint32_t> frames;
 		std::optional<std::string> patches; // as -patches takes them
 		std::optional<int> ee_cycle_rate;
+		std::vector<std::string> pcsx2_settings; // as -pcsx2-setting takes them, checked by the host
 		std::optional<std::string> bios_roms; // as BiosRoms() gives them
 		bool packaged = false; // played from a game's folder the wizard made
 	};

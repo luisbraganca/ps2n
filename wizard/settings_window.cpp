@@ -163,15 +163,18 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 		tr("<strong>Advanced Settings</strong><hr>These are advanced options to determine the configuration of the simulated "
 		   "console.<br><br>Mouse over an option for additional information, and Shift+Wheel to scroll this panel.") +
 			tr("<br><br><b>What PS2Native carries out in PCSX2's place, the processors and the time they count, stays as PCSX2 "
-			   "has it, which the game's code was checked against.</b>"));
+			   "has it, which the game's code was checked against, but for wait loop detection and INTC spin detection, "
+			   "checked with each setting.</b>"));
 
 	// What PS2Native carries out in PCSX2's place (the EE, its FPU, the VUs,
 	// the IOP, and the time they count), and what the runtime decides itself,
 	// is fixed (docs/adr/0032, decision 2): shown as PCSX2 has it, which the
-	// game's code has been checked against, and not changeable yet; the EE's
-	// cycle rate, checked at every rate (G17), is not among them. Each says
-	// so, in its help and its tooltip. Kept out of the game's settings file
-	// too, so that a value written there before does not stand.
+	// game's code has been checked against, and not changeable yet. Not among
+	// them: the EE's cycle rate, checked at every rate (G17), and three speed
+	// hacks checked at every value (docs/adr/0069), INTC spin detection, wait
+	// loop detection and EE cycle skipping. Each fixed one says so, in its
+	// help and its tooltip. Kept out of the game's settings file too, so that
+	// a value written there before does not stand.
 	{
 		const QString why = tr("Fixed by PS2Native: its translation of the game's code follows PCSX2's with this setting as it is "
 							   "here, and has not been checked with others yet.");
@@ -191,12 +194,14 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			}
 		};
 		fix_named(m_advanced_settings,
-			{"eeRoundingMode", "eeDivRoundingMode", "eeClampMode", "eeWaitLoopDetection", "eeRecompiler", "eeFastmem", "eeCache",
-				"eeINTCSpinDetection", "pauseOnTLBMiss", "extraMemory", "vu0RoundingMode", "vu0ClampMode", "vu1RoundingMode",
-				"vu1ClampMode", "vuFlagHack", "vu0Recompiler", "vu1Recompiler", "instantVU1", "iopRecompiler", "gameFixes", "patches",
-				"backupSaveStates", "savestateCompressionLevel", "saveStateOnShutdown", "savestateCompressionMethod", "pineEnable"});
-		// (PCSX2's VU thread, "MTVU", is not among them: docs/adr/0051.)
-		fix_named(m_emulation_settings, {"eeCycleSkipping", "manuallySetRealTimeClock", "rtcUseSystemLocaleFormat"});
+			{"eeRoundingMode", "eeDivRoundingMode", "eeClampMode", "eeRecompiler", "eeFastmem", "eeCache", "pauseOnTLBMiss",
+				"extraMemory", "vu0RoundingMode", "vu0ClampMode", "vu1RoundingMode", "vu1ClampMode", "vuFlagHack", "vu0Recompiler",
+				"vu1Recompiler", "instantVU1", "iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel",
+				"saveStateOnShutdown", "savestateCompressionMethod", "pineEnable"});
+		// (Not among them: PCSX2's VU thread, "MTVU", docs/adr/0051; wait loop
+		// detection and INTC spin detection, docs/adr/0069.)
+		fix_named(m_emulation_settings, {"manuallySetRealTimeClock", "rtcUseSystemLocaleFormat"});
+		// (Nor EE cycle skipping, docs/adr/0069.)
 		if (m_emulation_settings)
 		{
 			for (QDateTimeEdit* clock : m_emulation_settings->findChildren<QDateTimeEdit*>())

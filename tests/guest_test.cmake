@@ -94,6 +94,8 @@
 #              (ps2n-host -patch-archive)
 #   EE_CYCLE_RATE  PCSX2's EE cycle rate setting, its overclock (ps2n-host
 #              -ee-cycle-rate)
+#   PCSX2_SETTINGS  PCSX2's settings for every run, a list of
+#              <section>/<key>=<value> (ps2n-host -pcsx2-setting, once each)
 #   INPUT      a session played in the window and written down, to run again
 #              (ps2n-host -input): its controller, its clock, its frames; one
 #              played from a game's folder the wizard made (its "packaged"
@@ -469,6 +471,11 @@ if(DEFINED PATCH_ARCHIVE AND NOT "${PATCH_ARCHIVE}" STREQUAL "")
 endif()
 if(DEFINED EE_CYCLE_RATE AND NOT "${EE_CYCLE_RATE}" STREQUAL "")
 	list(APPEND limits -ee-cycle-rate ${EE_CYCLE_RATE})
+endif()
+if(DEFINED PCSX2_SETTINGS)
+	foreach(setting IN LISTS PCSX2_SETTINGS)
+		list(APPEND limits -pcsx2-setting "${setting}")
+	endforeach()
 endif()
 if(DEFINED TIMES AND TIMES)
 	list(APPEND limits -times "${WORK_DIR}/times.txt")

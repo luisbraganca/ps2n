@@ -1,0 +1,4 @@
+-- TEST BEGIN
+counting loop: 4 blanks waited for, fewer than 100000 reads a blank
+idle loop: 4 blanks waited for
+-- TEST END

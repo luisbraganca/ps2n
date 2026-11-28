@@ -857,3 +857,21 @@ runs the runtime's profile is trained on, on each system, at the
 maintainer's word (ADR 0065). The measurement folders' own wizards turned out
 to be 0.2's, so its folders were made by the wizard of a folder made from the
 current tree. docs/app-log.md, "Primal's boot among the training runs".
+
+Then the maintainer turned to the settings of PCSX2's that the wizard still
+held fixed: "some of the hacks/settings (from PCSX2) aren't yet all supported
+by ps2n. Let's work on them, maybe start with the most simple one(s)?" (ADR
+0069). About forty were. The simplest were three speed hacks PS2Native had
+carried out as PCSX2's recompilers do from the start, but had never been
+checked at anything but their defaults: INTC spin detection, wait loop
+detection and EE cycle skipping. A test can now run stock PCSX2 and
+PS2Native at any of PCSX2's settings, and a new test program spins on the
+interrupt controller's status register, which none had done before.
+Compared with stock PCSX2 at every sync point, with each of the three at its
+other values on both sides, every test program was the stock run, and so were
+3,000 frames of a session of Killzone. The wizard
+lets the three be changed, and the runtime plays a game whose settings set
+them. The record lists what each of the others would take. At the
+maintainer's word it was committed, their game folders left as they were for
+now, and the settings probably followed already were taken next.
+docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

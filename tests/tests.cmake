@@ -240,6 +240,23 @@ function(ps2n_add_program_tests suite name elf expected image)
 				ps2n_expect_failure("${test}" "The compiled run is not the stock run")
 			endif()
 		endforeach()
+
+		# The same with three of PCSX2's speed hacks at their other values, both
+		# runs with the setting (docs/adr/0069): wait loop detection off, INTC
+		# spin detection off, and EE cycle skipping at each of its three steps.
+		foreach(hack_entry IN ITEMS "no-waitloop|EmuCore/Speedhacks/WaitLoop=false"
+				"no-intcspin|EmuCore/Speedhacks/IntcStat=false" "eeskip1|EmuCore/Speedhacks/EECycleSkip=1"
+				"eeskip2|EmuCore/Speedhacks/EECycleSkip=2" "eeskip3|EmuCore/Speedhacks/EECycleSkip=3")
+			string(REPLACE "|" ";" hack_fields "${hack_entry}")
+			list(GET hack_fields 0 hack)
+			list(GET hack_fields 1 setting)
+			set(test "${suite}/same-as-stock-${hack}/${name}")
+			ps2n_add_guest_test("${test}" 240 "${suite};same-as-stock"
+				"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DSAME_AS_STOCK=1 "-DPCSX2_SETTINGS=${setting}" ${ARGN})
+			if(name IN_LIST ${suite_upper}_DIFFERS_same-as-stock)
+				ps2n_expect_failure("${test}" "The compiled run is not the stock run")
+			endif()
+		endforeach()
 	endif()
 endfunction()
 
@@ -350,6 +367,29 @@ foreach(elf IN LISTS ps2autotests_elfs)
 		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DPCSX2_VU_THREAD=1 "-DIMAGE=${id}")
 	if(name IN_LIST PS2AUTOTESTS_DIFFERS_ps2n-static)
 		ps2n_expect_failure("${test}" "Output differs from")
+	endif()
+endforeach()
+
+# The console-recorded VU programs compared with stock PCSX2 with EE cycle
+# skipping at its third step on both sides (docs/adr/0069): at the end of every
+# micro program VU0 runs, and VU1 on the CPU thread, PCSX2's VU recompiler
+# moves the EE's cycle count on by three times the program's cycles, up to
+# 3,000 of them (mVUcleanUp), and so does PS2Native's VU provider.
+foreach(elf IN LISTS ps2autotests_elfs)
+	if(NOT elf MATCHES "^vu/")
+		continue()
+	endif()
+	string(REGEX REPLACE "\\.elf$" "" name "${elf}")
+	string(MAKE_C_IDENTIFIER "${name}" id)
+	set(test "ps2autotests/same-as-stock-eeskip3/${name}")
+	ps2n_add_guest_test("${test}" 240 "ps2autotests;same-as-stock"
+		"-DELF=${PS2AUTOTESTS_ROOT}/${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${id}" -DSAME_AS_STOCK=1
+		"-DPCSX2_SETTINGS=EmuCore/Speedhacks/EECycleSkip=3")
+	if(name IN_LIST PS2AUTOTESTS_DIFFERS_same-as-stock)
+		ps2n_expect_failure("${test}" "The compiled run is not the stock run")
+	endif()
+	if(PS2N_RUNTIME_LTO AND name IN_LIST PS2AUTOTESTS_UNSTEADY_WITH_RUNTIME_LTO)
+		set_tests_properties("${test}" PROPERTIES DISABLED TRUE)
 	endif()
 endforeach()
 

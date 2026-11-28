@@ -146,6 +146,10 @@ param(
     # 300%, -1 to -3 75%, 60% and 50%, 0 its default; given, a patch does not change it. Left out: 0, or
     # what a patch asks for.
     [ValidateRange(-3, 3)][int]$EeCycleRate = 0,
+    # PCSX2's settings for the run (ps2n-host -pcsx2-setting; docs\adr\0069), named as in PCSX2's settings file and
+    # separated by commas: "EmuCore/Speedhacks/WaitLoop=false,EmuCore/Speedhacks/EECycleSkip=3". A comparison gives
+    # them to both of its runs; a session played with them keeps them, and is run again with them.
+    [string]$Pcsx2Setting = '',
     # Wall-clock limit of each run.
     [int]$Seconds = 1800,
     # Names the run's folder.
@@ -265,6 +269,7 @@ if ($Play) {
     if ($Patches) { $hostArgs += @('-patches', $Patches) }
     if ($patchArchive) { $hostArgs += @('-patch-archive', $patchArchive) }
     if ($PSBoundParameters.ContainsKey('EeCycleRate')) { $hostArgs += @('-ee-cycle-rate', "$EeCycleRate") }
+    foreach ($setting in @($Pcsx2Setting -split ',' | Where-Object { $_ -ne '' })) { $hostArgs += @('-pcsx2-setting', $setting) }
     # (In a window VU1 is on PCSX2's VU thread where the settings have it; the switch asks for it whatever they say.)
     if ($Pcsx2VuThread) { $hostArgs += @('-pcsx2-vu-thread', 'on') }
 
@@ -354,6 +359,8 @@ if ($Patches) { $arguments += "-DPATCHES=$Patches" }
 # the patches it was played with.
 if ($patchArchive -and ($Patches -or $Replay)) { $arguments += "-DPATCH_ARCHIVE=$(ForCMake $patchArchive)" }
 if ($PSBoundParameters.ContainsKey('EeCycleRate')) { $arguments += "-DEE_CYCLE_RATE=$EeCycleRate" }
+$settingList = @($Pcsx2Setting -split ',' | Where-Object { $_ -ne '' })
+if ($settingList.Count -gt 0) { $arguments += "-DPCSX2_SETTINGS=$($settingList -join ';')" }
 if ($Replay) {
     if ($Pad) { throw "-Replay has the session's own controller: leave -Pad out." }
     $replayDir = (Resolve-Path -LiteralPath $Replay).Path

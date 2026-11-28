@@ -9,4 +9,9 @@
 # Stock PCSX2 with its interpreters (v2.9.189; v2.9.198 the same on 2026-11-27).
 set(PROGRAMS_DIFFERS_stock-interp
 	timeout     # only PCSX2's recompiler skips timeout loops; its interpreter runs the loop at what it costs
+	# Only PCSX2's recompiler lets INTC spin detection shorten the program's counting loop: its interpreter
+	# makes an event test at every branch (intDoBranch, Interpreter.cpp), so in a loop of four instructions a
+	# read of INTC_STAT never comes more than eight cycles after the last event test, and IntCHackCheck
+	# (HwRead.cpp) never lets time pass. The loop then reads the register 100,000 times a blank or more (2026-11-28).
+	intcspin
 )

@@ -38,10 +38,12 @@ namespace ps2n::game
 	// checked at every rate (G17). Nor is PCSX2's VU thread
 	// (EmuCore/Speedhacks/vuThread), the user's to switch as in PCSX2:
 	// PS2Native's VU provider carries VU1 out on it as PCSX2's VU recompiler
-	// does (docs/adr/0051).
+	// does (docs/adr/0051). Nor are three of PCSX2's speed hacks, carried out
+	// as its recompilers carry them out and checked at every value
+	// (docs/adr/0069): INTC spin detection (IntcStat), wait loop detection
+	// (WaitLoop) and EE cycle skipping (EECycleSkip).
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
-	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {{"EmuCore/Speedhacks", "EECycleSkip"},
-		{"EmuCore/Speedhacks", "IntcStat"}, {"EmuCore/Speedhacks", "WaitLoop"}, {"EmuCore/Speedhacks", "vuFlagHack"},
+	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {{"EmuCore/Speedhacks", "vuFlagHack"},
 		{"EmuCore/Speedhacks", "vu1Instant"}, {"EmuCore", "EnablePatches"},
 		{"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"}, {"EmuCore", "SaveStateOnShutdown"},
 		{"EmuCore", "BackupSavestate"}, {"EmuCore", "ManuallySetRealTimeClock"}, {"EmuCore", "UseSystemLocaleFormat"},

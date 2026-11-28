@@ -217,6 +217,9 @@ namespace
 		std::string patch_archive; // the PCSX2 archive of patches the game's patch file is taken from (-patch-archive)
 		int ee_cycle_rate = 0; // PCSX2's EE cycle rate setting (-ee-cycle-rate): 0 its default, 1 to 3 an overclock
 		bool ee_cycle_rate_given = false; // then a patch's note does not change it
+		// PCSX2's settings given for this run (-pcsx2-setting), "<section>/<key>=<value>" each, in the order given: a
+		// replayed session's first, then the options'
+		std::vector<std::string> pcsx2_settings;
 		bool clock_given = false;
 		bool iop_jit = true;
 		bool iop_ps2n = false; // PS2Native's IOP provider in the place of the core's
@@ -515,6 +518,16 @@ namespace
 			"  -ee-cycle-rate <n> PCSX2's EE cycle rate setting, -3 to 3: 0 its default, 1,\n"
 			"                     2 and 3 its overclock of 130%, 180% and 300%, -1 to -3\n"
 			"                     75%, 60% and 50%; given, a patch does not change it.\n"
+			"  -pcsx2-setting <section>/<key>=<value>  One of PCSX2's settings for this run,\n"
+			"                     named as in PCSX2's settings file\n"
+			"                     (EmuCore/Speedhacks/WaitLoop=false): to run stock PCSX2\n"
+			"                     and PS2Native at a setting a game's own settings may\n"
+			"                     give, and compare the two (docs/adr/0069). Once for each\n"
+			"                     setting. Not for what the host sets itself, as its own\n"
+			"                     options say (the providers, the EE cycle rate, VU1's\n"
+			"                     thread, the clock, the sound, the log); a game's own\n"
+			"                     settings file is read over them. A session written down\n"
+			"                     keeps them, and is run again with them.\n"
 			"  -memcards <dir>    Without -window: put Mcd001.ps2 and Mcd002.ps2 from <dir>\n"
 			"                     in the two slots, and where <dir> lacks one, a new card,\n"
 			"                     as a window makes. The run writes to them: give it copies.\n"
@@ -790,6 +803,28 @@ namespace
 		return widescreen ? "widescreen" : fps ? "fps" : "none";
 	}
 
+	// One of PCSX2's settings as -pcsx2-setting takes it and a session writes it
+	// down: "<section>/<key>=<value>", the section's own name holding slashes
+	// ("EmuCore/Speedhacks/WaitLoop=false"). False where it is not one.
+	struct Pcsx2Setting
+	{
+		std::string section, key, value;
+	};
+	bool SplitPcsx2Setting(std::string_view text, Pcsx2Setting* setting)
+	{
+		const size_t equals = text.find('=');
+		if (equals == std::string_view::npos)
+			return false;
+		const std::string_view name = text.substr(0, equals);
+		const size_t slash = name.rfind('/');
+		if (slash == std::string_view::npos || slash == 0 || slash + 1 == name.size())
+			return false;
+		setting->section = name.substr(0, slash);
+		setting->key = name.substr(slash + 1);
+		setting->value = text.substr(equals + 1);
+		return true;
+	}
+
 	bool ParseCommandLine(int argc, char* argv[])
 	{
 		Options& o = s_options;
@@ -859,6 +894,17 @@ namespace
 				}
 				o.ee_cycle_rate = *rate;
 				o.ee_cycle_rate_given = true;
+			}
+			else if (is("-pcsx2-setting") && has_value)
+			{
+				Pcsx2Setting setting;
+				if (!SplitPcsx2Setting(argv[++i], &setting))
+				{
+					std::fprintf(stderr, "ps2n-host: -pcsx2-setting takes <section>/<key>=<value>, as PCSX2's settings file names a setting, not '%s'\n",
+						argv[i]);
+					return false;
+				}
+				o.pcsx2_settings.emplace_back(argv[i]);
 			}
 			else if (is("-profile") && has_value)
 				o.profile_path = argv[++i];
@@ -1349,6 +1395,19 @@ namespace
 				o.ee_cycle_rate = *info.ee_cycle_rate;
 				o.ee_cycle_rate_given = true;
 			}
+			// The PCSX2 settings it was given, before those given now, which are
+			// set after them and so stand where both name the same setting.
+			for (const std::string& given : info.pcsx2_settings)
+			{
+				Pcsx2Setting setting;
+				if (!SplitPcsx2Setting(given, &setting))
+				{
+					std::fprintf(stderr, "ps2n-host: %s: pcsx2-setting '%s' is not <section>/<key>=<value>\n", o.input_path.c_str(),
+						given.c_str());
+					return false;
+				}
+			}
+			o.pcsx2_settings.insert(o.pcsx2_settings.begin(), info.pcsx2_settings.begin(), info.pcsx2_settings.end());
 			// The images beside the BIOS make the machine another one: a session
 			// run again with others would part from it at once.
 			if (info.bios_roms)
@@ -1826,6 +1885,16 @@ namespace
 		else
 			VMManager::SetDefaultSettings(si, true, true, true, true, true);
 
+		// PCSX2's settings given for this run (-pcsx2-setting; docs/adr/0069),
+		// before what the host sets itself, which they must leave as the host's
+		// own options have it (checked at the end).
+		for (const std::string& given : o.pcsx2_settings)
+		{
+			Pcsx2Setting setting;
+			SplitPcsx2Setting(given, &setting); // checked when given
+			si.SetStringValue(setting.section.c_str(), setting.key.c_str(), setting.value.c_str());
+		}
+
 		// The BIOS is used where it is. The core keeps the console's NVRAM in
 		// files beside this path, so a link given here is deliberately not
 		// resolved to what it points at.
@@ -1996,6 +2065,26 @@ namespace
 		si.SetBoolValue("Logging", "EnableVerbose", false);
 		si.SetBoolValue("Logging", "EnableEEConsole", true);
 		si.SetBoolValue("Logging", "EnableIOPConsole", true);
+
+		// Each PCSX2 setting given is still as last given (a replayed session's
+		// and the options' may name the same one): what the host sets itself is
+		// its options' to say.
+		std::map<std::pair<std::string, std::string>, std::string> last_given;
+		for (const std::string& given : o.pcsx2_settings)
+		{
+			Pcsx2Setting setting;
+			SplitPcsx2Setting(given, &setting);
+			last_given[{setting.section, setting.key}] = setting.value;
+		}
+		for (const auto& [name, value] : last_given)
+		{
+			if (si.GetStringValue(name.first.c_str(), name.second.c_str()) != value)
+			{
+				std::fprintf(stderr, "ps2n-host: -pcsx2-setting %s/%s=%s: the host sets that itself, as its own options say\n",
+					name.first.c_str(), name.second.c_str(), value.c_str());
+				return false;
+			}
+		}
 
 		VMManager::Internal::LoadStartupSettings();
 		Log::SetHostOutputLevel(LOGLEVEL_INFO, &LogCallback);
@@ -3493,7 +3582,7 @@ namespace
 		if (!s_options.record_dir.empty() &&
 			!ps2n::host::session::StartRecording(s_options.record_dir, s_clock_used,
 				PatchesText(s_options.patch_widescreen, s_options.patch_fps),
-				s_options.ee_cycle_rate_given ? std::optional<int>(s_options.ee_cycle_rate) : std::nullopt,
+				s_options.ee_cycle_rate_given ? std::optional<int>(s_options.ee_cycle_rate) : std::nullopt, s_options.pcsx2_settings,
 				ps2n::host::session::BiosRoms(s_options.bios_path), s_options.packaged))
 			return EXIT_ERROR;
 		if (!s_options.pace_path.empty() || (!s_options.record_dir.empty() && s_options.window))

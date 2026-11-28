@@ -49,8 +49,11 @@ As of 2026-11-28. This section is replaced when it changes, never added to.
 - **In `main`, in no release:** a second controller, for a second player
   (ADR 0064; `1993dc8`); the wizard's windows carrying PS2Native's icon
   (ADR 0066); the pointer hidden over a game in full screen while it is still
-  (ADR 0068; `0eb94a6`). The maintainer's folders have all three, the icon
-  since their PS2Native folder was made again for ADR 0068.
+  (ADR 0068; `0eb94a6`); three of PCSX2's speed hacks the wizard held fixed
+  made changeable, INTC spin detection, wait loop detection and EE cycle
+  skipping, the first of the fixed settings to be (ADR 0069). The
+  maintainer's folders have the first three, the icon since their PS2Native
+  folder was made again for ADR 0068.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too. The module version is
@@ -69,8 +72,8 @@ As of 2026-11-28. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 556 in the development trees on both systems; 554 (Windows) and
-  553 (Linux) in the trees a release is made from, where three comparisons
+- **Tests:** 639 in the development trees on both systems; 637 (Windows) and
+  636 (Linux) in the trees a release is made from, where three comparisons
   are disabled; none skipped.
 - **Speed, as 0.5 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on: Jak and Daxter
