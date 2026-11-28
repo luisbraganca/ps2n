@@ -61,13 +61,26 @@ namespace ps2n::game
 		si.ClearSection("Hotkeys");
 	}
 
+	bool IsChangeableKey(std::string_view section, std::string_view key)
+	{
+		for (const auto& [changeable_section, changeable_key] : kChangeableKeys)
+		{
+			if (section == changeable_section && key == changeable_key)
+				return true;
+		}
+		return false;
+	}
+
 	std::vector<std::string> FixedSettingsIn(const SettingsInterface& si)
 	{
 		std::vector<std::string> set;
 		for (const char* section : kFixedSections)
 		{
 			for (const auto& [key, value] : si.GetKeyValueList(section))
-				set.push_back(fmt::format("{}/{}", section, key));
+			{
+				if (!IsChangeableKey(section, key))
+					set.push_back(fmt::format("{}/{}", section, key));
+			}
 		}
 		for (const auto& [section, key] : kFixedKeys)
 		{

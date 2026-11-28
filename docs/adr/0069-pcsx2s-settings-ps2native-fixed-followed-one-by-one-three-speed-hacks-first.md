@@ -2,8 +2,10 @@
 
 - Date: 2026-11-28
 - Status: accepted (the maintainer's words, below). The first step built,
-  checked, committed and pushed at their word; in no release. The next step,
-  the settings probably followed already, at their word too.
+  checked, committed and pushed at their word (`ccedf6e`); the second, the
+  settings probably followed already, likewise, at their word too; neither in
+  a release. The third, the rounding and clamping modes and the game fixes of
+  the processors, at their word.
 
 ## Context
 
@@ -124,14 +126,14 @@ this one. PCSX2's game database (`GameIndex.yaml`, as pinned) sets some of
 them for a game; the number of its games each is set for is given where it
 is.
 
-1. **Probably followed already, to be checked as these three were:** Instant
-   VU1 off (76 games): PCSX2's core then runs VU1 a stretch at a time, through
-   the same calls into PS2Native's VU provider. The game fixes that live in
-   PCSX2's core, not in what PS2Native carries out: the EE timing hack (289
-   games), the software renderer for films (195), the internal frame-rate
-   detection (142), instant DMA (137), the GIF and VIF FIFOs (25, 24), the VIF1
-   stall (24), the OPH flag (15), DMA busy (5). Fast memory access, which
-   changes speed, not results.
+1. **Probably followed already, to be checked as these three were** (done in
+   the second step, below): Instant VU1 off (76 games): PCSX2's core then runs
+   VU1 a stretch at a time, through the same calls into PS2Native's VU
+   provider. The game fixes that live in PCSX2's core, not in what PS2Native
+   carries out: the EE timing hack (289 games), the software renderer for
+   films (195), the internal frame-rate detection (142), instant DMA (137), the
+   GIF and VIF FIFOs (25, 24), the VIF1 stall (24), the OPH flag (15), DMA busy
+   (5). Fast memory access, which changes speed, not results.
 2. **Followed in PS2Native's own semantics, checked in part by its
    self-test:** the game fixes of the VUs and the FPU that PS2Native already
    applies where the database gives them: VU XGKick sync (115), the I-bit
@@ -192,9 +194,98 @@ Their answers, the same day:
 
 How they were read:
 
-- **Committed and pushed.**
+- **Committed and pushed** (`ccedf6e`).
 - **Their game folders keep their programs** until a later step or the next
   release brings these.
 - **The next step is the first group:** Instant VU1 off, the game fixes that
   live in PCSX2's core, and fast memory access, each followed where it is not
   and checked against stock PCSX2 at its other values, then made changeable.
+
+## The second step: Instant VU1, fast memory access, and the game fixes of PCSX2's core (2026-11-28)
+
+At their "3  ok agreed". Each was found followed already, by reading where
+PCSX2 carries it out and what PS2Native does there:
+
+- **Instant VU1 off** (`EmuCore/Speedhacks/vu1Instant`, on by default; off in
+  PCSX2's database for 76 games): PCSX2's core then runs VU1 a stretch at a
+  time as the EE's time passes (`vu1ExecMicro`, `BaseVUmicroCPU::ExecuteBlock`),
+  through the same call into PS2Native's VU provider that VU0's programs
+  always get (`Execute` with a number of cycles).
+- **Fast memory access off** (`EmuCore/CPU/Recompiler/EnableFastmem`):
+  PCSX2's recompiler then reads and writes memory through its tables, never
+  directly, so no access faults and no block is thrown away for one.
+  PS2Native's EE follows those faults where the setting is on, and reads it
+  each time (`FastmemFault`).
+- **The game fixes PCSX2's core carries out itself:** the EE timing hack (it
+  moves the DMA's events, `CPU_INT`), instant DMA, DMA busy, the GIF FIFO, the
+  VIF FIFO, the VIF1 stall and the OPH flag (in the core's DMA, GIF and VIF,
+  and in the handlers of their registers); the software renderer for films
+  and the internal frame rate (the picture alone). PS2Native's providers
+  schedule no event and move no data of their own: they call the core's
+  functions for it, and read and write its registers through its handlers.
+
+What the session chose within it, for the maintainer to decide otherwise:
+
+- **The settings in sections otherwise fixed** are listed apart
+  (`ps2n::game::kChangeableKeys`): fast memory access, and the nine game
+  fixes. The wizard leaves their boxes and their values in a game's file alone;
+  the runtime does not refuse them. The game fixes of the processors
+  PS2Native carries out stay fixed.
+- **One comparison for each setting,** for every program of PS2Native's own and
+  of ps2sdk (`same-as-stock-no-vu1instant`, `-no-fastmem`, `-fix-eetiming` and
+  the like), and for the console-recorded programs it acts on: the VU and VIF
+  programs with Instant VU1 off, the DMA programs with each fix of the DMA,
+  GIF, VIF and timing. The two fixes of the picture alone have none: with no
+  picture drawn, nothing they do shows; they were checked on a game drawn
+  with a hardware renderer.
+- **A new program,** `tests/programs/gifstat.s`, reads the GIF's status
+  register: no other program does, so none showed whether the OPH flag fix was
+  followed.
+
+Checked the same day (docs/app-log.md, "The second step"):
+
+- **Every new comparison passes:** each program is the stock run at every
+  sync point with each of the nine settings, both runs alike.
+- **Each setting changes the runs it is checked on,** but the two of the
+  picture: the EE timing hack, instant DMA, DMA busy, the VIF FIFO, the VIF1
+  stall and fast memory access move lines the programs print; Instant VU1 off
+  and the GIF FIFO change VU1's registers at thousands of sync points of the
+  ps2sdk VU program without moving a line; the OPH flag fix changes what
+  `gifstat` reads (`07030507` where `00000000`), under PCSX2's recompiler and
+  PS2Native alike.
+- **On a game:** the first 3,000 frames of the session of Killzone, drawn with
+  a hardware renderer, by stock PCSX2 and compiled at each of the eleven, are
+  the same at every sync point, registers too. With five of them the game
+  parts from the session written down (Instant VU1 off, fast memory access
+  off, the EE timing hack, instant DMA, the OPH flag): they act on it.
+- **The runtime** plays a game whose settings file sets the eleven, and
+  refuses one that sets what stays fixed in the same sections (`EnableEE`,
+  `VuAddSubHack`), naming those alone.
+- **Every test passes,** none skipped: 871 in the development trees on
+  Windows and inside WSL, 861 (Windows) and 860 (Linux) in the module trees,
+  where 11 comparisons are disabled (`dma/vif/stcycl`'s, eight of them new).
+- **The wizard lets the eleven be changed** for a game; their folders get it
+  with the programs of a later commit, as with the first step.
+
+The session put two things to them, each with its recommendation:
+
+1. Commit and push the second step. Recommended: yes.
+2. What next. Recommended: the rounding and clamping modes, and the game
+   fixes of the processors PS2Native carries out (the second group of "The
+   settings still fixed"), which the runtime reads as it runs but the
+   self-test checks in part only; some may need putting right, so a bigger
+   step. Otherwise the EE FPU's "Full" clamping mode, which matters most for
+   other games but is work of its own.
+
+Their answers, the same day:
+
+> 1. Yes
+> 2. Ok
+
+How they were read:
+
+- **The second step committed and pushed.**
+- **The third step is the second group:** the rounding and clamping modes of
+  the EE's FPU and of the VUs, and the game fixes of the VUs and the FPU,
+  each checked against PCSX2 at its other values, put right where PS2Native
+  is not PCSX2's run, and then made changeable.

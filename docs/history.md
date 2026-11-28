@@ -873,5 +873,12 @@ other values on both sides, every test program was the stock run, and so were
 lets the three be changed, and the runtime plays a game whose settings set
 them. The record lists what each of the others would take. At the
 maintainer's word it was committed, their game folders left as they were for
-now, and the settings probably followed already were taken next.
+now, and the settings probably followed already were taken next: Instant
+VU1, fast memory access, and the nine game fixes PCSX2's core carries out
+itself, of its timing, DMA, GIF, VIF and picture, where PS2Native has nothing
+of its own. Each was the stock run at every sync point, on the test programs
+and on Killzone, and each that changes a run was seen to; a second new
+program reads the GIF's status register, for the OPH flag fix. At their word
+it was committed too, and the rounding and clamping modes, with the game fixes
+of the processors PS2Native carries out, were taken next.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

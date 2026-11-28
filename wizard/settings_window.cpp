@@ -141,8 +141,9 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			QStringLiteral("tools-line"),
 			tr("<strong>Game Fixes Settings</strong><hr>Game Fixes can work around incorrect emulation in some titles.<br>However, they can "
 			   "also cause problems in games if used incorrectly.<br>It is best to leave them all disabled unless advised otherwise.") +
-				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game, as its translation of the game's code was "
-				   "checked with them; they are not changed here yet.</b>"));
+				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game. Those PCSX2's core carries out itself, of "
+				   "its timing, its DMA, GIF and VIF and the picture, can be changed here; those of the processors PS2Native carries out "
+				   "are not changed here yet.</b>"));
 	}
 
 	addWidget(m_graphics_settings = new GraphicsSettingsWidget(this, m_ui.settingsContainer), tr("Graphics"), QStringLiteral("image-fill"),
@@ -163,18 +164,20 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 		tr("<strong>Advanced Settings</strong><hr>These are advanced options to determine the configuration of the simulated "
 		   "console.<br><br>Mouse over an option for additional information, and Shift+Wheel to scroll this panel.") +
 			tr("<br><br><b>What PS2Native carries out in PCSX2's place, the processors and the time they count, stays as PCSX2 "
-			   "has it, which the game's code was checked against, but for wait loop detection and INTC spin detection, "
-			   "checked with each setting.</b>"));
+			   "has it, which the game's code was checked against, but for wait loop detection, INTC spin detection, fast memory "
+			   "access and Instant VU1, checked with each setting.</b>"));
 
 	// What PS2Native carries out in PCSX2's place (the EE, its FPU, the VUs,
 	// the IOP, and the time they count), and what the runtime decides itself,
 	// is fixed (docs/adr/0032, decision 2): shown as PCSX2 has it, which the
 	// game's code has been checked against, and not changeable yet. Not among
-	// them: the EE's cycle rate, checked at every rate (G17), and three speed
-	// hacks checked at every value (docs/adr/0069), INTC spin detection, wait
-	// loop detection and EE cycle skipping. Each fixed one says so, in its
-	// help and its tooltip. Kept out of the game's settings file too, so that
-	// a value written there before does not stand.
+	// them: the EE's cycle rate, checked at every rate (G17), and what was
+	// checked at every value since (docs/adr/0069): four speed hacks, INTC
+	// spin detection, wait loop detection, EE cycle skipping and Instant VU1;
+	// fast memory access; the game fixes PCSX2's core carries out itself
+	// (ps2n::game::kChangeableKeys). Each fixed one says so, in its help and
+	// its tooltip. Kept out of the game's settings file too, so that a value
+	// written there before does not stand.
 	{
 		const QString why = tr("Fixed by PS2Native: its translation of the game's code follows PCSX2's with this setting as it is "
 							   "here, and has not been checked with others yet.");
@@ -194,12 +197,13 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			}
 		};
 		fix_named(m_advanced_settings,
-			{"eeRoundingMode", "eeDivRoundingMode", "eeClampMode", "eeRecompiler", "eeFastmem", "eeCache", "pauseOnTLBMiss",
-				"extraMemory", "vu0RoundingMode", "vu0ClampMode", "vu1RoundingMode", "vu1ClampMode", "vuFlagHack", "vu0Recompiler",
-				"vu1Recompiler", "instantVU1", "iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel",
-				"saveStateOnShutdown", "savestateCompressionMethod", "pineEnable"});
+			{"eeRoundingMode", "eeDivRoundingMode", "eeClampMode", "eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory",
+				"vu0RoundingMode", "vu0ClampMode", "vu1RoundingMode", "vu1ClampMode", "vuFlagHack", "vu0Recompiler", "vu1Recompiler",
+				"iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel", "saveStateOnShutdown",
+				"savestateCompressionMethod", "pineEnable"});
 		// (Not among them: PCSX2's VU thread, "MTVU", docs/adr/0051; wait loop
-		// detection and INTC spin detection, docs/adr/0069.)
+		// detection, INTC spin detection, fast memory access and Instant VU1,
+		// docs/adr/0069.)
 		fix_named(m_emulation_settings, {"manuallySetRealTimeClock", "rtcUseSystemLocaleFormat"});
 		// (Nor EE cycle skipping, docs/adr/0069.)
 		if (m_emulation_settings)
@@ -207,11 +211,15 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			for (QDateTimeEdit* clock : m_emulation_settings->findChildren<QDateTimeEdit*>())
 				fix(clock);
 		}
-		// Every game fix: PS2Native applies those PCSX2's database gives the game.
+		// The game fixes of the processors PS2Native carries out: it applies those
+		// PCSX2's database gives the game. Each box is named after its setting.
 		if (m_game_fix_settings_widget)
 		{
 			for (QCheckBox* box : m_game_fix_settings_widget->findChildren<QCheckBox*>())
-				fix(box);
+			{
+				if (!ps2n::game::IsChangeableKey("EmuCore/Gamefixes", box->objectName().toStdString()))
+					fix(box);
+			}
 		}
 
 		// The same list the runtime refuses a game's file by (game_settings.h).
@@ -220,10 +228,13 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			bool changed = false;
 			for (const char* section : ps2n::game::kFixedSections)
 			{
-				if (!m_sif->GetKeyValueList(section).empty())
+				for (const auto& [key, value] : m_sif->GetKeyValueList(section))
 				{
-					m_sif->ClearSection(section);
-					changed = true;
+					if (!ps2n::game::IsChangeableKey(section, key))
+					{
+						m_sif->DeleteValue(section, key.c_str());
+						changed = true;
+					}
 				}
 			}
 			for (const auto& [section, key] : ps2n::game::kFixedKeys)

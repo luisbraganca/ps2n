@@ -6912,3 +6912,108 @@ start with the most simple one(s)?"
 these programs now), "3  ok agreed" (to the settings probably followed already
 as the next step: Instant VU1 off, the game fixes that live in PCSX2's core,
 fast memory access). Committed and pushed; their folders keep their programs.
+
+### The second step: Instant VU1, fast memory access, the core's game fixes (2026-11-28)
+
+- **Read first,** where PCSX2 carries each out:
+  - Instant VU1 off: `vu1ExecMicro` starts VU1 with `ExecuteBlock(1)` instead
+    of running it to its end, and every event test runs it on by the EE's time
+    since (`BaseVUmicroCPU::ExecuteBlock`, at least 16 cycles a stretch); also
+    the VIF's MSCAL and VIF1's DMA, and with VU1 on its thread, `MTVU.cpp`. No
+    file of PCSX2's VU recompiler reads the setting. PS2Native's VU provider
+    takes `Execute(cycles)` as VU0's programs always have it.
+  - Fast memory access off: PS2Native's EE marks a load or store that PCSX2's
+    recompiler compiles as a direct access (`kFastmem`, `rec_blocks.cpp`), and
+    throws its block away at the first fault as PCSX2 does, only with the
+    setting on (`FastmemFault`, `ee_provider.cpp`).
+  - The game fixes: `CPU_INT` (the EE timing hack), `R5900.cpp` (instant
+    DMA), `Dmac.cpp` (DMA busy on a write of a DMA channel's register, the OPH
+    flag on a read of GIF_STAT), `Gif.cpp` (the GIF FIFO), `HwRead.cpp` (the
+    VIF FIFO), `Vif1_Dma.cpp` and `Vif_Transfer.cpp` (the VIF1 stall),
+    `Counters.cpp` (the software renderer for films, with a hardware renderer
+    only), `PerformanceMetrics.cpp` (the internal frame rate). PS2Native's
+    providers raise interrupts and send VU1's packets through the core's
+    functions (`hwIntcIrq`, `_vuXGKICKTransfermVU`), and schedule nothing.
+- **Made changeable:** `vu1Instant` out of `kFixedKeys`; in the sections fixed
+  otherwise, `kChangeableKeys` (`host/game_settings.h`): `EnableFastmem` and
+  the nine fixes, which `FixedSettingsIn` leaves out. The wizard greys out
+  neither Instant VU1 nor fast memory access, nor the nine fixes' boxes (each
+  named after its setting), and deletes from a game's file only the keys still
+  fixed; its pages' notes say which are changeable.
+- **The tests:** `PS2N_SETTING_COMPARISONS` in `tests/tests.cmake`, the
+  first step's five and nine more, for the `programs` and `sdk` suites;
+  `ps2n_add_setting_comparison` for the console-recorded programs: the VU
+  programs with `eeskip3` and `no-vu1instant`, the DMA programs with the seven
+  fixes of the DMA, GIF, VIF and timing, the VIF programs with `no-vu1instant`.
+  207 tests more; `dma/vif/stcycl`'s eight are disabled where the runtime has
+  link-time optimization, as its others are.
+- **The new comparisons:** 207 of 207 passed in the development tree.
+- **What each setting changes in stock runs** (`build\measure\speedhacks-69c.ps1`,
+  lines printed at another EE cycle than at the defaults, `-times`; and
+  `speedhacks-69d.ps1`, the whole record of sync points, registers and all,
+  for the three no line showed):
+
+| Program | Instant VU1 off | Fast memory off | EE timing | Instant DMA | DMA busy | GIF FIFO | VIF FIFO | VIF1 stall | OPH flag |
+|---|---|---|---|---|---|---|---|---|---|
+| `sdk/vu` (90 lines) | 0 lines; 2,835 of 28,470 lines of sync points | 0 | 5 | 8 | 0 | 0 lines; 2,836 lines of sync points | 0 | 0 | 0; none |
+| `sdk/mc` (88) | 0 | 0 | 7 | 14 | 0 | 0 | 0 | 0 | 0 |
+| `sdk/iop_rpc` (69) | 0 | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `dma/dmac/cpcond` (65) | 0 | 0 | 4 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `dma/dmac/tagintr` (67) | 0 | 0 | 0 | 5 | 0 | 0 | 0 | 0 | 0 |
+| `dma/spr/chain` (82) | 0 | 1 | 21 | 22 | 0 | 0 | 0 | 0 | 0 |
+| `dma/vif/basic` (69) | 0; none | 0 | 3 | 6 | 0 | 0; none | 6 | 0 | 0; none |
+| `dma/vif/intstall` (85) | 0 | 0 | 3 | 12 | 10 | 0 | 17 | 26 | 0 |
+| `dma/vif/mskpath3` (62) | 0; none | 0 | 0 | 0 | 0 | 0; none | 7 | 0 | 0; none |
+| `vu/lower/branch` (61) | 0; none | 0 | 0 | 1 | 0 | 0; none | 0 | 0 | 0; none |
+| `bench` (71) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+  Instant VU1 off reached the core (PCSX2's log: "Instant VU1 is disabled").
+  The two fixes of the picture changed nothing in any of these, drawn with no
+  renderer. The OPH flag fix changed none of the programs: none read GIF_STAT.
+- **A game's own settings file** setting all eleven is played; one setting
+  fast memory access and the EE timing hack, which may be changed, with
+  `EnableEE` and `VuAddSubHack`, which may not, is refused for those two alone
+  ("sets what PS2Native fixes: EmuCore/CPU/Recompiler/EnableEE,
+  EmuCore/Gamefixes/VuAddSubHack").
+- **On Killzone,** its session's first 3,000 frames as in the first step
+  (drawn with Direct3D 12, a hardware renderer), stock and compiled at each
+  setting:
+
+| Setting | Against the session written down | Compiled against stock |
+|---|---|---|
+| Instant VU1 off | parts from it at frame 400 | the same at every sync point, registers too |
+| Fast memory access off | parts from it at frame 2,350 | the same |
+| The EE timing hack | parts from it at frame 400 | the same |
+| Instant DMA | parts from it at frame 400 | the same |
+| DMA busy | the session at 60 of 60 fingerprints | the same |
+| The GIF FIFO | the session at 60 of 60 | the same |
+| The VIF FIFO | the session at 60 of 60 | the same |
+| The VIF1 stall | the session at 60 of 60 | the same |
+| The OPH flag | parts from it at frame 400 | the same |
+| The software renderer for films | the session at 60 of 60 | the same |
+| The internal frame rate | the session at 60 of 60 | the same |
+
+  The sound hardware alike at the end in each. The game reads GIF_STAT: there
+  the OPH flag fix acts.
+- **Every test,** this step's comparisons in: the development tree 846 passed,
+  0 failed, 0 skipped, 0 disabled; the module tree 836 passed, 0 failed, 0
+  skipped, 11 disabled.
+- **`tests/programs/gifstat.s`,** then (`build\measure\speedhacks-69e.ps1`,
+  both trees configured again for it): it reads GIF_STAT eight times and
+  prints its OPH and APATH bits, `00000000` with the GIF idle. With the OPH
+  flag fix on, stock PCSX2's recompiler prints `07030507` (the counter had
+  moved on before: the BIOS reads the register too), and so does the program
+  compiled by PS2Native. Its 25 tests pass, the comparison at the fix among
+  them.
+- **Every test of the development tree,** `gifstat` in: 871 passed, 0
+  failed, 0 skipped, 0 disabled; the tools' unit tests 3 of 3.
+- **Every test of the module tree,** configured again: 861 passed, 0 failed,
+  0 skipped, 11 disabled; the tools' unit tests 3 of 3.
+- **Inside WSL** (`build\measure\speedhacks-69f-wsl.ps1`): `~/ps2n` given this
+  working tree, both trees configured again (`build.sh --reconfigure`) and
+  built. Every test of `build/linux-clang`: 871 passed, 0 failed, 0 skipped, 0
+  disabled; of `build/linux-clang-module`: 860 passed, 0 failed, 0 skipped, 11
+  disabled; the tools' unit tests 3 of 3 each time.
+- **The maintainer's answers:** "1. Yes" (to committing and pushing the second
+  step), "2. Ok" (to the rounding and clamping modes and the game fixes of the
+  processors as the next step). Committed and pushed.

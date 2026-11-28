@@ -356,7 +356,8 @@ The numbers are the records' own; each is in the list below.
   aspect ratio's default is 16:9 for every game, not PCSX2's "Auto
   4:3/3:2" (`ps2n::game::SetDefaults`). Made changeable since, each once
   checked against PCSX2: VU1 on PCSX2's VU thread (ADR 0051); INTC spin
-  detection, wait loop detection and EE cycle skipping (ADR 0069).
+  detection, wait loop detection and EE cycle skipping, then Instant VU1, fast
+  memory access and the game fixes PCSX2's core carries out itself (ADR 0069).
 - [ADR 0033](0033-the-wizards-step-ends-what-the-folder-needs-for-others-is-a-step-of-its-own.md):
   P4.5 is done: the maintainer's run of 2026-11-18 (Gran Turismo 3, made
   without a command line, three settings changed) counts for its
@@ -1051,7 +1052,19 @@ The numbers are the records' own; each is in the list below.
   - The session's choices are listed in the ADR, for the maintainer to decide
     otherwise.
   - **The maintainer's answers** ("1. Yes", "2. Nah", "3  ok agreed"):
-    committed and pushed; their game folders keep their programs until a
-    later step or the next release; next, the settings probably followed
-    already (Instant VU1 off, the game fixes in PCSX2's core, fast memory
-    access).
+    committed and pushed (`ccedf6e`); their game folders keep their programs
+    until a later step or the next release; next, the settings probably
+    followed already (Instant VU1 off, the game fixes in PCSX2's core, fast
+    memory access).
+  - **The second step,** at their "3  ok agreed": Instant VU1, fast memory
+    access, and the nine game fixes PCSX2's core carries out itself (its
+    timing, DMA, GIF, VIF and picture), found followed already and made
+    changeable. A comparison with stock PCSX2 at every sync point for each,
+    on every test program and on the console-recorded VU and DMA programs where
+    it acts, and on 3,000 frames of Killzone, all the same as stock; a new
+    program, `gifstat`, for the OPH flag fix. The game fixes of the processors
+    PS2Native carries out stay fixed.
+  - **The maintainer's answers** ("1. Yes", "2. Ok"): the second step
+    committed and pushed; next, the rounding and clamping modes and the game
+    fixes of the processors, each put right where PS2Native is not PCSX2's
+    run.

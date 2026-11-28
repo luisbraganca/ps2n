@@ -38,17 +38,29 @@ namespace ps2n::game
 	// checked at every rate (G17). Nor is PCSX2's VU thread
 	// (EmuCore/Speedhacks/vuThread), the user's to switch as in PCSX2:
 	// PS2Native's VU provider carries VU1 out on it as PCSX2's VU recompiler
-	// does (docs/adr/0051). Nor are three of PCSX2's speed hacks, carried out
-	// as its recompilers carry them out and checked at every value
-	// (docs/adr/0069): INTC spin detection (IntcStat), wait loop detection
-	// (WaitLoop) and EE cycle skipping (EECycleSkip).
+	// does (docs/adr/0051). Nor are others of PCSX2's settings that PS2Native
+	// follows and that were checked against PCSX2 at their other values
+	// (docs/adr/0069): four speed hacks, INTC spin detection (IntcStat), wait
+	// loop detection (WaitLoop), EE cycle skipping (EECycleSkip) and Instant VU1
+	// (vu1Instant); and, in sections fixed otherwise (kChangeableKeys), fast
+	// memory access and the game fixes that PCSX2's core carries out itself.
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
 	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {{"EmuCore/Speedhacks", "vuFlagHack"},
-		{"EmuCore/Speedhacks", "vu1Instant"}, {"EmuCore", "EnablePatches"},
-		{"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"}, {"EmuCore", "SaveStateOnShutdown"},
-		{"EmuCore", "BackupSavestate"}, {"EmuCore", "ManuallySetRealTimeClock"}, {"EmuCore", "UseSystemLocaleFormat"},
-		{"EmuCore", "RtcYear"}, {"EmuCore", "RtcMonth"}, {"EmuCore", "RtcDay"}, {"EmuCore", "RtcHour"},
-		{"EmuCore", "RtcMinute"}, {"EmuCore", "RtcSecond"}};
+		{"EmuCore", "EnablePatches"}, {"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"},
+		{"EmuCore", "SaveStateOnShutdown"}, {"EmuCore", "BackupSavestate"}, {"EmuCore", "ManuallySetRealTimeClock"},
+		{"EmuCore", "UseSystemLocaleFormat"}, {"EmuCore", "RtcYear"}, {"EmuCore", "RtcMonth"}, {"EmuCore", "RtcDay"},
+		{"EmuCore", "RtcHour"}, {"EmuCore", "RtcMinute"}, {"EmuCore", "RtcSecond"}};
+
+	// The keys of the fixed sections that are not fixed (docs/adr/0069): PCSX2's
+	// fast memory access, which PS2Native's EE follows, faults and all; and the
+	// game fixes that live in PCSX2's core (its events, DMA, GIF, VIF and GS),
+	// where PS2Native's providers have nothing of their own.
+	inline constexpr std::pair<const char*, const char*> kChangeableKeys[] = {{"EmuCore/CPU/Recompiler", "EnableFastmem"},
+		{"EmuCore/Gamefixes", "EETimingHack"}, {"EmuCore/Gamefixes", "InstantDMAHack"}, {"EmuCore/Gamefixes", "DMABusyHack"},
+		{"EmuCore/Gamefixes", "GIFFIFOHack"}, {"EmuCore/Gamefixes", "VIFFIFOHack"}, {"EmuCore/Gamefixes", "VIF1StallHack"},
+		{"EmuCore/Gamefixes", "OPHFlagHack"}, {"EmuCore/Gamefixes", "SoftwareRendererFMVHack"},
+		{"EmuCore/Gamefixes", "BlitInternalFPSHack"}};
+	bool IsChangeableKey(std::string_view section, std::string_view key);
 
 	// The fixed settings a game's own settings file sets, "section/key" each.
 	std::vector<std::string> FixedSettingsIn(const SettingsInterface& si);

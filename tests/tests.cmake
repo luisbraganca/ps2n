@@ -159,6 +159,63 @@ endfunction()
 # Programs whose compiled run is known not to be the stock run, and why.
 include("${PS2N_ROOT}/tests/same-as-stock-known-differences.cmake")
 
+# Settings of PCSX2's that a game's settings may change, which PS2Native
+# follows (docs/adr/0069): each a configuration of its own, the program run by
+# stock PCSX2 and compiled with the setting on both sides and compared at every
+# sync point, for PS2Native's own programs and the ps2sdk ones; some for
+# console-recorded programs too (below). A name, and the setting as
+# ps2n-host -pcsx2-setting takes it:
+#   four speed hacks: wait loop detection and INTC spin detection off, EE cycle
+#   skipping at each of its three steps, Instant VU1 off;
+#   fast memory access off;
+#   the game fixes PCSX2's core carries out itself, of its events, DMA, GIF and
+#   VIF (those of the picture alone, the software renderer for films and the
+#   internal frame rate, change nothing a comparison sees).
+set(PS2N_SETTING_COMPARISONS
+	"no-waitloop|EmuCore/Speedhacks/WaitLoop=false"
+	"no-intcspin|EmuCore/Speedhacks/IntcStat=false"
+	"eeskip1|EmuCore/Speedhacks/EECycleSkip=1"
+	"eeskip2|EmuCore/Speedhacks/EECycleSkip=2"
+	"eeskip3|EmuCore/Speedhacks/EECycleSkip=3"
+	"no-vu1instant|EmuCore/Speedhacks/vu1Instant=false"
+	"no-fastmem|EmuCore/CPU/Recompiler/EnableFastmem=false"
+	"fix-eetiming|EmuCore/Gamefixes/EETimingHack=true"
+	"fix-instantdma|EmuCore/Gamefixes/InstantDMAHack=true"
+	"fix-dmabusy|EmuCore/Gamefixes/DMABusyHack=true"
+	"fix-giffifo|EmuCore/Gamefixes/GIFFIFOHack=true"
+	"fix-viffifo|EmuCore/Gamefixes/VIFFIFOHack=true"
+	"fix-vif1stall|EmuCore/Gamefixes/VIF1StallHack=true"
+	"fix-ophflag|EmuCore/Gamefixes/OPHFlagHack=true"
+)
+
+# ps2n_add_setting_comparison(<console-recorded program, as its .elf's path under the tests> <configuration name>)
+# The same comparison for one of the console-recorded programs, the setting
+# taken from PS2N_SETTING_COMPARISONS by its name.
+function(ps2n_add_setting_comparison elf hack)
+	set(setting "")
+	foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
+		string(REPLACE "|" ";" hack_fields "${hack_entry}")
+		list(GET hack_fields 0 entry_name)
+		if(entry_name STREQUAL hack)
+			list(GET hack_fields 1 setting)
+		endif()
+	endforeach()
+	if(setting STREQUAL "")
+		message(FATAL_ERROR "No setting named ${hack} in PS2N_SETTING_COMPARISONS")
+	endif()
+	string(REGEX REPLACE "\\.elf$" "" name "${elf}")
+	string(MAKE_C_IDENTIFIER "${name}" id)
+	set(test "ps2autotests/same-as-stock-${hack}/${name}")
+	ps2n_add_guest_test("${test}" 240 "ps2autotests;same-as-stock"
+		"-DELF=${PS2AUTOTESTS_ROOT}/${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${id}" -DSAME_AS_STOCK=1 "-DPCSX2_SETTINGS=${setting}")
+	if(name IN_LIST PS2AUTOTESTS_DIFFERS_same-as-stock)
+		ps2n_expect_failure("${test}" "The compiled run is not the stock run")
+	endif()
+	if(PS2N_RUNTIME_LTO AND name IN_LIST PS2AUTOTESTS_UNSTEADY_WITH_RUNTIME_LTO)
+		set_tests_properties("${test}" PROPERTIES DISABLED TRUE)
+	endif()
+endfunction()
+
 # ps2n_add_program_tests(<suite> <name> <elf> <expected output> <image id>
 #                        [<arguments for guest_test.cmake>...])
 # Registers <suite>/<configuration>/<name> for every configuration, and the
@@ -241,12 +298,9 @@ function(ps2n_add_program_tests suite name elf expected image)
 			endif()
 		endforeach()
 
-		# The same with three of PCSX2's speed hacks at their other values, both
-		# runs with the setting (docs/adr/0069): wait loop detection off, INTC
-		# spin detection off, and EE cycle skipping at each of its three steps.
-		foreach(hack_entry IN ITEMS "no-waitloop|EmuCore/Speedhacks/WaitLoop=false"
-				"no-intcspin|EmuCore/Speedhacks/IntcStat=false" "eeskip1|EmuCore/Speedhacks/EECycleSkip=1"
-				"eeskip2|EmuCore/Speedhacks/EECycleSkip=2" "eeskip3|EmuCore/Speedhacks/EECycleSkip=3")
+		# The same with other settings of PCSX2's at their other values, both
+		# runs with the setting (PS2N_SETTING_COMPARISONS, docs/adr/0069).
+		foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
 			string(REPLACE "|" ";" hack_fields "${hack_entry}")
 			list(GET hack_fields 0 hack)
 			list(GET hack_fields 1 setting)
@@ -370,26 +424,28 @@ foreach(elf IN LISTS ps2autotests_elfs)
 	endif()
 endforeach()
 
-# The console-recorded VU programs compared with stock PCSX2 with EE cycle
-# skipping at its third step on both sides (docs/adr/0069): at the end of every
-# micro program VU0 runs, and VU1 on the CPU thread, PCSX2's VU recompiler
-# moves the EE's cycle count on by three times the program's cycles, up to
-# 3,000 of them (mVUcleanUp), and so does PS2Native's VU provider.
+# Console-recorded programs compared with stock PCSX2 with a setting of
+# PS2N_SETTING_COMPARISONS on both sides, where it acts on what they do
+# (docs/adr/0069):
+#   the VU programs with EE cycle skipping at its third step (at the end of
+#   every micro program VU0 runs, and VU1 on the CPU thread, the EE's count
+#   moves on by three times the program's cycles, up to 3,000 of them:
+#   mVUcleanUp) and with Instant VU1 off (VU1 then runs a stretch at a time,
+#   as the EE's time passes);
+#   the DMA programs with each game fix of the DMA, GIF and VIF, and the EE
+#   timing hack, which moves the DMA's events; the VIF's with Instant VU1 off
+#   as well, since the VIF starts VU1's programs.
 foreach(elf IN LISTS ps2autotests_elfs)
-	if(NOT elf MATCHES "^vu/")
-		continue()
-	endif()
-	string(REGEX REPLACE "\\.elf$" "" name "${elf}")
-	string(MAKE_C_IDENTIFIER "${name}" id)
-	set(test "ps2autotests/same-as-stock-eeskip3/${name}")
-	ps2n_add_guest_test("${test}" 240 "ps2autotests;same-as-stock"
-		"-DELF=${PS2AUTOTESTS_ROOT}/${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${id}" -DSAME_AS_STOCK=1
-		"-DPCSX2_SETTINGS=EmuCore/Speedhacks/EECycleSkip=3")
-	if(name IN_LIST PS2AUTOTESTS_DIFFERS_same-as-stock)
-		ps2n_expect_failure("${test}" "The compiled run is not the stock run")
-	endif()
-	if(PS2N_RUNTIME_LTO AND name IN_LIST PS2AUTOTESTS_UNSTEADY_WITH_RUNTIME_LTO)
-		set_tests_properties("${test}" PROPERTIES DISABLED TRUE)
+	if(elf MATCHES "^vu/")
+		ps2n_add_setting_comparison("${elf}" eeskip3)
+		ps2n_add_setting_comparison("${elf}" no-vu1instant)
+	elseif(elf MATCHES "^dma/")
+		foreach(fix IN ITEMS eetiming instantdma dmabusy giffifo viffifo vif1stall ophflag)
+			ps2n_add_setting_comparison("${elf}" fix-${fix})
+		endforeach()
+		if(elf MATCHES "^dma/vif/")
+			ps2n_add_setting_comparison("${elf}" no-vu1instant)
+		endif()
 	endif()
 endforeach()
 

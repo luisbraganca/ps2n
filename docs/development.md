@@ -610,10 +610,16 @@ point: place, cycle count, the IOP's PC and cycle count, and the
 registers, VU0's, VU1's and the IOP's among them), for the `programs`
 and `sdk` suites `same-as-stock-ee130`, `-ee180`, `-ee300`, `-ee75` and
 `-ee50` (the same comparison with PCSX2's EE cycle rate at that setting
-on both sides, step G17) and `same-as-stock-no-waitloop`, `-no-intcspin`,
-`-eeskip1`, `-eeskip2` and `-eeskip3` (with PCSX2's wait loop detection off,
-its INTC spin detection off, its EE cycle skipping at 1 to 3, ADR 0069; for
-the console-recorded VU programs `same-as-stock-eeskip3` too), `never-further`
+on both sides, step G17), and one for each setting of PCSX2's that a game's
+settings may change and PS2Native follows, on both sides
+(`PS2N_SETTING_COMPARISONS` in `tests/tests.cmake`, ADR 0069):
+`same-as-stock-no-waitloop`, `-no-intcspin`, `-eeskip1` to `-eeskip3`,
+`-no-vu1instant`, `-no-fastmem`, and `-fix-eetiming`, `-fix-instantdma`,
+`-fix-dmabusy`, `-fix-giffifo`, `-fix-viffifo`, `-fix-vif1stall` and
+`-fix-ophflag` (PCSX2's game fix of that name on); for the console-recorded
+programs too where the setting acts on them: the VU programs with `-eeskip3`
+and `-no-vu1instant`, the DMA programs with each `-fix-` one, the VIF's with
+`-no-vu1instant` as well; `never-further`
 (ADR 0005: the compiled run's output against the stock run's, line by
 line; CTest runs the two it compares first), and for the console-recorded
 VU programs `ps2n-static-microvu` (compiled EE code with PCSX2's VU and
