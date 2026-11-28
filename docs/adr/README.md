@@ -965,6 +965,10 @@ The numbers are the records' own; each is in the list below.
   - The session's choices are listed in the ADR, for the maintainer to decide
     otherwise.
   - **The maintainer's answer** ("1. Yes"): this record committed and pushed.
+  - **Primal's boot** took Silent Hill 3's place among the training runs at
+    their later "Yes do it", once Primal played: seven runs on each system
+    again. Its folders were made from the disc by the wizard of a folder made
+    from `0eb94a6`; the measurement folders' own wizards are 0.2's.
 - [ADR 0066](0066-the-wizards-windows-carry-ps2natives-icon.md): the
   maintainer's words of 2026-11-28, "why isnt our ps2n icon being used buy the
   wizard?", and "2. Yes" to fixing it.

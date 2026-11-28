@@ -851,3 +851,9 @@ rule, knowing it may change if a game can ever be played with the mouse, as
 PCSX2 allows. At their word it was committed, and their eight game folders
 were given it the same day, each checked. docs/app-log.md, "The pointer
 hidden in full screen (ADR 0068)".
+
+That evening, Primal playing, its boot took Silent Hill 3's place among the
+runs the runtime's profile is trained on, on each system, at the
+maintainer's word (ADR 0065). The measurement folders' own wizards turned out
+to be 0.2's, so its folders were made by the wizard of a folder made from the
+current tree. docs/app-log.md, "Primal's boot among the training runs".

@@ -6718,6 +6718,46 @@ their game folders given these programs after the commit).
   and `sync.sh` leaves a clone whose changes are not the commit's as it was.
   Nothing else differed and every one of those files is in the commit, so the
   clone was reset to `0eb94a6` and the step run again.
+
+## Primal's boot among the training runs (ADR 0065)
+
+### Its folders made, and its run tried (2026-11-28)
+
+After ADR 0068's update the session offered: "Primal plays now, so its start
+could also join the runs the runtime's profile is trained on; ADR 0065 left
+that until it played. Say if you want it." The maintainer's answer: "Yes do
+it".
+
+- **The run:** Primal's boot, 3,000 frames with VU1 on PCSX2's VU thread, in
+  Silent Hill 3's former place (`sh3-boot`): the lists' only run from boot,
+  and the only one of a disc in another format, a `.chd`.
+- **First, a folder made by kit15's own wizard:** its programs turned out to be
+  0.2's (`kit15\runtime`, 2026-11-22). Each release's training part brings the
+  measurement folder's game folders up to date, never the folder's own
+  programs. The folder that wizard made had modules for runtime version 4, and
+  the run stopped at once ("was built for another host (version 4, this host's
+  7)"). That folder was taken away.
+- **Then a PS2Native folder made for it** from `build\windows-clang-module` at
+  `0eb94a6` (`kit.ps1 -Out build\measure\kit68`, a path relative to the
+  repository: a full one stopped `kit.ps1`). Its wizard made Primal from the
+  disc, every default accepted (`--auto`, on the hidden desktop): 62 s, 650
+  files, 0.5's programs, modules for version 7. The folder was moved to
+  `kit15\games\primal` and `kit68` taken away. Inside WSL the same from
+  `build/linux-clang-module` (`kit.sh --out build/kit-68`), the wizard on Qt's
+  offscreen platform: 85 s, 693 files, moved to `kit-measure/games/primal`.
+- **The run tried alone** on each system, with the counting runtime 0.5 was
+  trained with (`runtime-profile.ps1 -SkipBuild`, `runtime-profile.sh
+  --skip-build`), into a profile of its own that nothing is built with
+  (`build\measure\primal-boot-65.profdata`; inside WSL, `build/primal-boot-65`).
+  Each loaded Primal's executable (`SCES_511.35`) and ran its 3,000 frames:
+  Windows 7.2 MB of counts, 4,109 functions, in 10 s; Linux 3.5 MB, 3,813
+  functions, in 9 s. The tries cleared the counting trees' raw counts of 0.5's
+  training, as every training does; the profiles made from them are untouched.
+- **The lists:** `primal-boot` after `killzone-play` in `build\pgo\training.txt`
+  on each system: seven runs, every disc, folder and session they name there.
+  The profile itself is made again for the next release, from the tree
+  released.
+- **Scripts:** `build\measure\primal-boot-65.ps1` and `primal-boot-65.sh`.
 - **Not seen on a screen:** the hidden desktop has no pointer to see, and a
   check on the maintainer's own screen would take their mouse. Inside WSL a
   window appears on that screen: there the build and the unit test are the

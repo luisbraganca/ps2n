@@ -260,7 +260,14 @@ is played where that thread is on; a session that is timed against stock
 PCSX2 never among them) each through `game.ps1
 -Modules <game folder>`, and the counts merged sparse; about 10 minutes on
 Windows, 18 on Linux under WSL 2, where each game's folder has to be one
-made on Linux. The build gives the compiler a copy of the profile named
+made on Linux. A new training run's folder is made from its disc by the
+wizard of a PS2Native folder made for it from the tree a release is made
+from (`kit.ps1 -Out` elsewhere, `kit.sh --out`), then moved among the
+others: the measurement folders' own programs (`build\measure\kit15`,
+`build/kit-measure`) are 0.2's, their wizards make modules for an old
+runtime, and only their game folders are brought up to date by each
+release (ADR 0065, Primal's boot; `build\measure\primal-boot-65.ps1`).
+The build gives the compiler a copy of the profile named
 after what it holds, so a profile made again under the same name is
 compiled with (what was compiled with two profiles does not link). `kit.ps1`
 and `kit.sh` say how the tree's runtime was built, and warn when it is not a

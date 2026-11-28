@@ -2,7 +2,8 @@
 
 - Date: 2026-11-28
 - Status: accepted (the maintainer's words, below). Done the same day; this
-  record committed and pushed at their word.
+  record committed and pushed at their word. Primal's boot joined the
+  training runs the same evening, at their later word (the last section).
 
 ## Context
 
@@ -150,3 +151,48 @@ docs/app-log.md, "The project's files cleaned up (ADR 0065)", has the detail.
 
 Asked whether to commit and push this record, with the log and the documents
 that named the deleted folders (recommended: yes), they answered "1. Yes".
+
+## Primal's boot among the training runs (2026-11-28)
+
+ADR 0068's update of their game folders ran the start of the maintainer's
+first session of Primal again, and it was the session. The session then put
+it to them: "Primal plays now, so its start could also join the runs the
+runtime's profile is trained on; ADR 0065 left that until it played. Say if
+you want it." Their answer: "Yes do it".
+
+How it was read: Primal's boot takes Silent Hill 3's former place among the
+training runs, on each system, as this record said it may ("Six training
+runs", above).
+
+What the session chose within it, for the maintainer to decide otherwise:
+
+- **Its boot, not a session.** The lists have play and first sessions.
+  Silent Hill 3's boot was their only run from boot, a kind of run
+  `runtime-profile.ps1` names as worth having, and the only one of a disc in
+  another format, a `.chd`. Primal's is 3,000 frames with VU1 on PCSX2's VU
+  thread, as Silent Hill 3's was.
+- **Its folder made from the disc alone,** as the first sessions' are:
+  `kit15\games\primal`, and inside WSL `kit-measure/games/primal`. It was made
+  by the wizard of a PS2Native folder made for it from the tree a release is
+  made from, at `0eb94a6`, which was then taken away.
+- **Not by the measurement folders' own wizards.** Their programs are 0.2's;
+  only their game folders are a release's, each release bringing them up to
+  date. The one tried first made modules for runtime version 4, where the
+  runtimes are at 7, and its folder was taken away.
+- **The profile is not made again now.** It is made for a release, from the
+  tree released, and the next release's is trained on seven runs again. The
+  runtime the maintainer's folders have stays as it is.
+
+Done the same day (docs/app-log.md, "Primal's boot among the training runs"):
+
+- **On Windows** the folder was made in 62 s. Its run, tried alone with the
+  counting runtime 0.5 was trained with, loaded Primal's executable and ran
+  its 3,000 frames: 7.2 MB of counts, 4,109 functions, in a profile of its own
+  that nothing is built with.
+- **Inside WSL** the folder was made in 85 s, without a window. Its run, tried
+  the same way, loaded Primal's executable and ran its 3,000 frames: 3.5 MB
+  of counts, 3,813 functions.
+- **The lists** (`build\pgo\training.txt`, on each system) have seven runs
+  again, Primal's boot after Killzone's play. Every disc and folder they name
+  is there.
+- **This section committed and pushed** at their answer to doing so, "Yes".
