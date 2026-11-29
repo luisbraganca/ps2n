@@ -169,8 +169,11 @@ namespace ps2n::vu
 			uint32_t viWritten_;
 			uint32_t statWritten_, macWritten_, clipWritten_, pqWritten_;
 			// What HoldVf keeps of VF registers and ACC (32) while the block runs,
-			// for UnholdVf: written before it is read (vu_ops.h).
+			// for UnholdVf; and SaveVf and SaveVi, for RestoreVf and RestoreVi:
+			// written before they are read (vu_ops.h).
 			__m128 held_[33];
+			__m128 saved_[33];
+			uint32_t savedVi_[16];
 
 #define PS2N_VU_EACH4(X) X(0) X(1) X(2) X(3)
 #define PS2N_VU_EACH16(X) PS2N_VU_EACH4(X) X(4) X(5) X(6) X(7) X(8) X(9) X(10) X(11) X(12) X(13) X(14) X(15)
@@ -252,6 +255,8 @@ namespace ps2n::vu
 #undef PS2N_VU_EACH4
 
 			PS2N_VU_OP __m128& held(uint32_t r) { return held_[r]; }
+			PS2N_VU_OP __m128& saved(uint32_t r) { return saved_[r]; }
+			PS2N_VU_OP uint32_t& savedVi(uint32_t vi) { return savedVi_[vi]; }
 			PS2N_VU_OP __m128 vf(uint32_t r) const { return vf_[r]; }
 			PS2N_VU_OP void setVf(uint32_t r, __m128 v)
 			{

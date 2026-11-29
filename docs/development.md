@@ -620,10 +620,11 @@ settings may change and PS2Native follows, on both sides
 mode of that name; the EE FPU's stays fixed), and `-fix-eetiming`,
 `-fix-instantdma`, `-fix-dmabusy`, `-fix-giffifo`, `-fix-viffifo`,
 `-fix-vif1stall`, `-fix-ophflag`, `-fix-fpumul`, `-fix-vuaddsub`,
-`-fix-ibit`, `-fix-vuoverflow` and `-fix-vusync` (PCSX2's game fix of that
-name on); for the console-recorded programs too where the setting acts on
-them: the VU programs with `-eeskip3`, `-no-vu1instant`, each `-round-` and
-`-clamp-` one and `-fix-vuaddsub`, `-fix-ibit` and `-fix-vuoverflow` (not
+`-fix-ibit`, `-fix-vuoverflow`, `-fix-vusync` and `-fix-xgkick` (PCSX2's
+game fix of that name on); for the console-recorded programs too where the
+setting acts on them: the VU programs with `-eeskip3`, `-no-vu1instant`, each
+`-round-` and `-clamp-` one and `-fix-vuaddsub`, `-fix-ibit`,
+`-fix-vuoverflow` and `-fix-xgkick` (not
 `-fix-vusync`: there the stock run depends on where the system put PCSX2's
 memory, ADR 0056), the FPU's that compute (but `arithmetic`) with each
 `-round-` one and `-fix-fpumul`, the DMA programs with each `-fix-` one of
@@ -650,9 +651,11 @@ clamp modes None, Normal, Extra and Extra + Preserve Sign, the last two and
 one each of the first two with a third of the floats NaN; None with the
 I-bit game fix, and with encodings PCSX2's VU recompiler knows nothing of;
 Normal rounding to the nearest, down and up; Normal with the VU add/sub, VU
-overflow and VU sync game fixes; and for VU1 a fifteenth,
-as on PCSX2's VU thread, where what a program's end tells the main thread
-is compared with the rest; a program that
+overflow and VU sync game fixes; and for VU1 two more: as on PCSX2's VU
+thread, where what a program's end tells the main thread is compared with
+the rest, and with the VU XGKick sync game fix, its programs holding XGKICKs
+of GIF packets that write nothing but NOPs, the transfer's registers
+compared with the rest; a program that
 differs is made as small as it still differs in and printed with the
 registers it uses); and `selftest/vu-compiled`, the first 150 of those
 programs per VU and setting with every block compiled ahead of time

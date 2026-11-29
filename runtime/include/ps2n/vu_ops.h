@@ -114,6 +114,14 @@ namespace ps2n::vu
 	// elsewhere nothing.
 	PS2N_API void WaitForVu1();
 
+	// PCSX2's XGKICK game fix (microVU_Lower.inl, runtime/vu_interp.cpp): the
+	// GIF transfer of the XGKICK on its way made as far as
+	// VU1.xgkickcyclecount allows, or whole where `flush` (its own
+	// _vuXGKICKTransfermVU); and an XGKICK of `address` begun, with the cycle
+	// it was begun at, as mVU_XGKICK's code sets them with the fix.
+	PS2N_API void XgkickTransfer(uint32_t flush);
+	PS2N_API void XgkickBegin(Ctx& c, uint32_t address);
+
 	// What the analysis and the settings decided for an instruction, in a
 	// step's "mode" operand.
 	namespace mode
@@ -174,8 +182,11 @@ namespace ps2n::vu
 		{
 			Ctx& c;
 			// What HoldVf keeps of VF registers and ACC (32) while a block runs,
-			// for UnholdVf: written before it is read.
+			// for UnholdVf; and SaveVf and SaveVi, for RestoreVf and RestoreVi:
+			// written before they are read.
 			__m128 held_[33];
+			__m128 saved_[33];
+			uint32_t savedVi_[16];
 
 			PS2N_VU_OP explicit Mem(Ctx& ctx)
 				: c(ctx)
@@ -183,6 +194,8 @@ namespace ps2n::vu
 			}
 
 			PS2N_VU_OP __m128& held(uint32_t r) { return held_[r]; }
+			PS2N_VU_OP __m128& saved(uint32_t r) { return saved_[r]; }
+			PS2N_VU_OP uint32_t& savedVi(uint32_t vi) { return savedVi_[vi]; }
 			PS2N_VU_OP __m128 vf(uint32_t r) const { return _mm_load_ps(c.R->VF[r].F); }
 			PS2N_VU_OP void setVf(uint32_t r, __m128 v) { _mm_store_ps(c.R->VF[r].F, v); }
 			PS2N_VU_OP uint32_t vfLane(uint32_t r, uint32_t lane) const { return c.R->VF[r].UL[lane]; }
@@ -1359,6 +1372,54 @@ namespace ps2n::vu
 			const __m128 now = HeldReg(a, r);
 			SetHeldReg(a, r, lanes, a.held(r));
 			a.held(r) = d::Float(d::Merge(d::Int(a.held(r)), d::Int(now), lanes));
+		}
+
+		// mVU_XGKICK_SYNC, with PCSX2's XGKICK game fix: the transfer on its
+		// way is given the cycles since the last stretch, less one, and goes on
+		// where that makes two or more (compared as signed, as microVU does);
+		// then one more. 99 cycles and `flush` where microVU flushes it.
+		template <class A>
+		PS2N_VU_OP void XgkickSync(A& a, uint32_t cycles, uint32_t flush)
+		{
+			VURegs& r = a.regs();
+			if (!(r.xgkickenable & 1))
+				return;
+			r.xgkickcyclecount += cycles - 1;
+			if (static_cast<int32_t>(r.xgkickcyclecount) >= 2)
+				XgkickTransfer(flush);
+			r.xgkickcyclecount += 1;
+		}
+		// mVU_XGKICK with the fix: the transfer of the address in host register
+		// `h` begun, nothing of it sent yet.
+		template <class A>
+		PS2N_VU_OP void XgkickStart(A& a, uint32_t h)
+		{
+			XgkickBegin(a.c, a.h(h));
+		}
+
+		// A register as microVU's memory has it, before its first write not
+		// written back yet: the machine's, but for the components HoldVf
+		// clamped, which it has as they were.
+		template <class A>
+		PS2N_VU_OP void SaveVf(A& a, uint32_t r, uint32_t held)
+		{
+			const __m128 v = HeldReg(a, r);
+			a.saved(r) = held ? d::Float(d::Merge(d::Int(v), d::Int(a.held(r)), held)) : v;
+		}
+		template <class A>
+		PS2N_VU_OP void RestoreVf(A& a, uint32_t r, uint32_t lanes)
+		{
+			SetHeldReg(a, r, lanes, a.saved(r));
+		}
+		template <class A>
+		PS2N_VU_OP void SaveVi(A& a, uint32_t vi)
+		{
+			a.savedVi(vi) = a.vi(vi);
+		}
+		template <class A>
+		PS2N_VU_OP void RestoreVi(A& a, uint32_t vi)
+		{
+			a.setVi(vi, a.savedVi(vi));
 		}
 	} // namespace step
 } // namespace ps2n::vu

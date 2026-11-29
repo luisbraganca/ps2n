@@ -7241,3 +7241,146 @@ fast memory access). Committed and pushed; their folders keep their programs.
   step), "2. No" (to giving their game folders these programs now), "3. Ok"
   (to the VU XGKick sync fix as the next step). Committed and pushed; their
   folders keep their programs.
+
+### The fourth step: the VU XGKick sync fix (2026-11-29)
+
+- **Read first:** with `XgKickHack` microVU skips the analysis's XGKICK delay
+  (`mVUanalyzeXGkick`), and its code makes the transfer a stretch at a time:
+  `mVU_XGKICK` flushes the transfer on its way (`mVU_XGKICK_SYNC` with 99
+  cycles) and begins the new one in VU1's registers (`xgkickenable`,
+  `xgkickaddr`, `xgkickcyclecount`, `xgkicksizeremaining`, `xgkickendpacket`,
+  `xgkicklastcycle`); before each pair whose `kickcycles` the analysis set (a
+  store, a block's last pair, an M bit's pair) it gives the transfer those
+  cycles less one and calls `_vuXGKICKTransfermVU` where that makes two or
+  more, then adds one; `mVUendProgram` and `mVUDTendProgram` flush it where
+  the program ends, a flush adding the cycles of what it sends to VU1's.
+  Each sync empties the host registers a call may change first
+  (`flushCallerSavedRegisters`). PS2Native's model of the analysis already
+  had `kickcycles`; its planner refused every VU1 block with the fix.
+- **Built:** steps `XgkickSync` (cycles, flush) and `XgkickStart` (the host
+  register of the address), emitted where microVU's code does it, the host
+  registers emptied first in the planner's model; the runtime's
+  `XgkickTransfer` (PCSX2's `_vuXGKICKTransfermVU`) and `XgkickBegin` (the
+  cycle the transfer began at: VU1's cycle and the program's cycles so far,
+  `totalCycles` less `cycles`, in 32 bits, as microVU computes it), exported
+  to modules; `Runner::EndProgram` flushes where a program ends.
+- **The self-test's new mode** (VU1's alone): programs with XGKICKs, data
+  memory holding at every quadword a GIF tag of up to three quadwords of
+  PACKED writes to NOP (register descriptor 15), its end of packet three
+  times in four; no SQ, SQI or SQD, ISW and ISWR into x and y alone; the
+  transfer's registers compared, and printed for a program that differs. At
+  first 310 of its 2,000 programs differed (`xgkick-70a.log`), of two kinds,
+  both at a T bit with FBRST not ending the program:
+  - the cycle count, by 1 to 4: `mVUDoTBit` compiles the end of the program
+    with `incPC(1)`, so the `mVUlow.kickcycles = 99` in `mVUDTendProgram`'s
+    flush is the next pair's: where the program goes on, the transfer is
+    given 99 cycles before it, which a flush at the end then no longer adds;
+  - a VI register (and, the same, a VF register) keeping its old value under
+    microVU: that flush's `flushCallerSavedRegisters` changes the allocator's
+    state for the code after the branch too, though its write-backs run only
+    in the branch: what the host registers a call may change held unwritten
+    is lost where the program goes on.
+
+  Followed: the pair after such a T bit gets 99, and in a block with such a
+  T bit the planner keeps a register's value at its first write not yet
+  written back (`SaveVf`, `SaveVi`) and puts it back after the T bit where
+  microVU loses it (`RestoreVf`, `RestoreVi`), then empties its model of
+  those registers as microVU does. Then 0 of 2,000 on Windows
+  (`xgkick-70b.log`).
+- **Inside WSL** two more differed, in TPC alone: microVU 0, PS2Native the
+  branch's target, both where a branch in a branch's delay slot ends the
+  program at an E bit. `normJumpCompile` stores `arg1regd` in TPC after
+  `mVUendProgram`, and the fix's flush there calls `_vuXGKICKTransfermVU`
+  with its argument in that register; on Linux (`edi`) the function leaves
+  in it what the last function it calls leaves (its disassembly in PCSX2's
+  Linux build: `edi` is set for each call it makes, never restored). On
+  Windows that register (`ecx`, `gprT2`) carries the clip flag after the
+  call, fix or not, as PS2Native already had it. Listed in the execution
+  model's "What is not reproduced"; the mode leaves branches in delay slots
+  out.
+- **Checked on Windows** (`build\measure\settings-70c.ps1`):
+  - The micro programs' self-test, every mode of both VUs: 2,000 programs
+    each, none differing from microVU; the new mode 2,000 programs (20,583
+    pairs).
+  - The new comparisons and the self-tests: 24 passed, none failed or
+    skipped.
+  - The fix's effect on stock runs of the console-recorded VU programs
+    (`vu/lower/branch`, `efu`, `fdivdelay`, `integer`, `random`,
+    `vu/upper/clip`, `vu/games/triace`) and of ps2sdk's `vu`: no line
+    printed otherwise, none at another cycle.
+  - A game's settings file setting the fix: played; one setting the full
+    VU0 sync: refused, as before.
+- **Whole sessions,** the fix forced on both sides, though none of the four
+  games has it in PCSX2's database; the measurement folders' modules,
+  compiled without it, so that VU1's blocks the fix changes ran interpreted:
+
+| Game, session | Against stock PCSX2 | The session | VU1's blocks interpreted |
+|---|---|---|---|
+| Killzone, 9,300 frames, Direct3D 12 | the same at every sync point | at 186 of 186 fingerprints | 508, 700,970,293 runs |
+| Gran Turismo 3, 13,582 frames, Direct3D 12 | the same at every sync point | at 271 of 271 | 291, 821,893,465 runs |
+| Jak and Daxter, 26,413 frames, Direct3D 12 | place and time the same at all 156,469,326 sync points; VU0's registers differ at 8,766,857 of them, the general registers at 2 (below) | at 528 of 528 | 1,700, 4,809,167,989 runs |
+| Agent Under Fire, 82,844 frames, nothing drawn | the same at every sync point | at 1,656 of 1,656 | 256, 3,239,841,730 runs |
+
+- **Jak and Daxter's difference is not the fix's** (`settings-70e.ps1`,
+  `settings-70f.ps1`). Run whole without it, the session differs from stock
+  PCSX2 in the same registers at the same sync points, as often: VU0's at
+  8,766,857, the first at sync point 1,428,398; the general registers at 2,
+  the first at 125,713,799. Its first difference written out: VU0's status
+  register, 0x82 under stock PCSX2 and 0xC2 here, the zero sticky flag; at
+  sync point 1,443,777 stock's register holds 0x02001018, which is 0x8C2 in
+  microVU's own layout. With PCSX2's mVU flag hack off on both sides the
+  first 470 frames are the same at every sync point, stock's register then
+  what PS2Native's is with the hack.
+- **Its causes,** found with a trial runtime, not kept, that wrote the
+  registers at each COP2 instruction, each step and each block's words in a
+  range of the EE's cycles (`settings-70h.ps1`, `settings-70k.ps1`,
+  `settings-70l.ps1`), and with `settings-70j.ps1`, the whole session with
+  the flag hack off on both sides (VU0's registers then differ at 181 sync
+  points, the first at 36,863,384, and the general registers at the same 2):
+  - **VU0's status register left in microVU's layout at a block's end.**
+    With the flag hack PCSX2's EE recompiler keeps the register between a
+    block's VU0 instructions in microVU's own layout, and brings it back to
+    the console's at the block's last instruction that writes the flags
+    (`COP2FlagHackPass`, `x86/iR5900Analysis.cpp`; `setupMacroOp`,
+    `endMacroOp`, `x86/microVU_Macro.inl`). In the block at `00884200` that
+    instruction, a VADDz, is in the delay slot of the BEQL that ends the
+    block. The branch is not taken, the delay slot is not carried out, and
+    the block ends with the register as the VDIV before left it, in
+    microVU's layout (0x1018 for 0xC2). The next block's first such
+    instruction, a VSUBy, converts it again as though it were in the
+    console's (0x60000), its VRSQRT leaves 0x20000, and its VSUB 0x82:
+    worked by hand from the two blocks' words, the stock run's value.
+    PS2Native keeps the register in the console's layout throughout (the
+    execution model, rule 16), as the console holds it.
+  - **Two NaNs added in VU0's macro mode,** the first of the 181: a VMADDz
+    at `008838F0` whose accumulator (0xFFFB00FB) and product (0xFFFFFF02)
+    are both NaN, the game's data loaded by LQC2 and taken for floats.
+    x86 gives the first source's NaN, and which is first depends on the EE
+    recompiler's registers: VF05 gets the accumulator's under stock PCSX2,
+    the product's here. Listed since Phase 3, never seen until now.
+  - **MAX.S of +0 and -0,** the first of the general registers' two (the
+    second was not traced): at `00849A48` `MAX.S f0, f0, f1` of +0 and -0
+    gives +0 on the console and here, -0 under stock PCSX2 (ADR 0005);
+    `MFC1 v1, f0` takes it into v1 (FFFFFFFF80000000 under stock PCSX2, 0
+    here), and a store and a load into VF02. The host counted 442 such
+    instructions in the session.
+
+  The first is new in the execution model's "What is not reproduced", which
+  listed the layout only where VU0 runs a micro program between two such
+  instructions; the second and third were listed, and are now marked seen.
+- **Every test** (`settings-70g.ps1`, and inside WSL `settings-70i-wsl.ps1`,
+  `~/ps2n` given this working tree; the self-test's mode without branches in
+  delay slots, both trees built again and their compiled self-test programs
+  captured again, the trial runtime gone): the development tree 1,125
+  passed, 0 failed, 0 skipped, 0 disabled, on Windows and inside WSL; the
+  module tree 1,115 passed on Windows and 1,114 inside WSL, 0 failed, 0
+  skipped, 11 disabled (`dma/vif/stcycl`'s, as before); the tools' unit
+  tests 3 of 3 each time. The batch's own run of every test
+  (`settings-70c.ps1`) was stopped as it began, on the self-test as it was
+  then.
+- **The maintainer's answers:** "1. Yes" (to committing and pushing the
+  fourth step), "2. No" (to giving their game folders these programs now),
+  "3. No" (to following PCSX2 where its flag hack leaves VU0's status
+  register in a layout of its own at a block's end), "4. Ok" (to the microVU
+  flag hack off as the next step). Committed and pushed; their folders keep
+  their programs; the console's flags kept.

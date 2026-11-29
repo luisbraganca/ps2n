@@ -205,6 +205,7 @@ set(PS2N_SETTING_COMPARISONS
 	"fix-ibit|EmuCore/Gamefixes/IbitHack=true"
 	"fix-vuoverflow|EmuCore/Gamefixes/VUOverflowHack=true"
 	"fix-vusync|EmuCore/Gamefixes/VUSyncHack=true"
+	"fix-xgkick|EmuCore/Gamefixes/XgKickHack=true"
 )
 
 # The settings of an entry of PS2N_SETTING_COMPARISONS as PCSX2_SETTINGS takes
@@ -477,7 +478,7 @@ foreach(elf IN LISTS ps2autotests_elfs)
 		ps2n_add_setting_comparison("${elf}" eeskip3)
 		ps2n_add_setting_comparison("${elf}" no-vu1instant)
 		foreach(hack IN ITEMS round-nearest round-down round-up clamp-none clamp-extra clamp-extrasign
-				fix-vuaddsub fix-ibit fix-vuoverflow)
+				fix-vuaddsub fix-ibit fix-vuoverflow fix-xgkick)
 			ps2n_add_setting_comparison("${elf}" ${hack})
 		endforeach()
 	elseif(elf MATCHES "^cpu/ee_fpu/(compare|convert|muldiv|sqrt)\\.elf$")

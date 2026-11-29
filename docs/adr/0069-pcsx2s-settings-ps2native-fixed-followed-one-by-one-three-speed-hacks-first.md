@@ -7,7 +7,9 @@
   a release. The third, the rounding and clamping modes and the game fixes of
   the processors, at their word: built and checked on 2026-11-29, the EE
   FPU's clamping mode and three game fixes left fixed, committed and pushed
-  at their word. The fourth, the VU XGKick sync fix, at their word.
+  at their word. The fourth, the VU XGKick sync fix, at their word: built and
+  checked on 2026-11-29, committed and pushed at their word. The fifth, the
+  microVU flag hack off, at their word.
 
 ## Context
 
@@ -483,3 +485,181 @@ How they were read:
 - **The fourth step is the VU XGKick sync fix:** carried out in PS2Native's
   VU provider as microVU carries it out (VU1's GIF transfer made a stretch at
   a time as the program runs), checked against PCSX2, then made changeable.
+
+## The fourth step: the VU XGKick sync fix (2026-11-29)
+
+At their "3. Ok". PCSX2's database gives the fix to 115 games, which did not
+run with PS2Native at all: its VU provider made no plan for VU1's blocks with
+it.
+
+What microVU does with it (`x86/microVU_Lower.inl`, `microVU_Compile.inl`,
+`microVU_Branch.inl`), and PS2Native now does the same:
+
+- **Without the fix** an XGKICK's GIF transfer is made whole at once, where
+  the analysis says. **With it** the transfer is made a stretch at a time as
+  the program's cycles pass: the XGKICK begins it in VU1's registers
+  (`xgkickaddr`, `xgkickcyclecount` and the rest), before each pair that ends
+  a stretch of cycles (the analysis's `kickcycles`: a store, a block's last
+  pair) the cycles since are given to it and as much is sent as they allow
+  (`mVU_XGKICK_SYNC`, `_vuXGKICKTransfermVU`), and the next XGKICK and the
+  end of the program send what is left, adding to VU1's cycles. New steps,
+  `XgkickSync` and `XgkickStart`, do it at the same places, the host
+  registers a call may change emptied first as microVU empties them; the
+  runtime does it where a program ends. The transfer is PCSX2's own
+  function, which PS2Native's runtime gives a module (`XgkickTransfer`,
+  `XgkickBegin`).
+- **Two things microVU does at a T bit with the fix,** found by a new mode
+  of the self-test, where 310 of 2,000 programs differed at first. microVU
+  compiles a T bit's end in a branch taken only where the program ends
+  there, and with the pair after the T bit as its current one:
+  - it sets that pair's `kickcycles` to 99, so where the program goes on,
+    the transfer is given 99 cycles before it;
+  - its flush of the transfer empties the host registers a call may change,
+    writing back what they held only where the program ends. Where it goes
+    on, what they held and had not written back is lost: the register keeps
+    the value it had before.
+
+  PS2Native follows both. A step writes a result into the machine's
+  register at once, so in a block with such a T bit the value a register
+  had is kept at its first write not yet written back (`SaveVf`, `SaveVi`)
+  and put back after the T bit where microVU loses it (`RestoreVf`,
+  `RestoreVi`). Which host registers a call may change differs between
+  Windows and Linux, as in microVU.
+- **The self-test's new mode:** VU1's programs with XGKICKs, data memory
+  holding a GIF packet at every quadword (a tag and up to three quadwords of
+  PACKED writes to NOP, its end of packet three times in four), no VF
+  register stored into it and integers only into the first two components
+  of a quadword, so that whatever an XGKICK finds sends the GS nothing that
+  draws; the transfer's registers compared with the rest. All 2,000 programs
+  agree with microVU.
+- **Not reproduced, inside WSL:** two of those programs differed in TPC
+  alone, where a branch in a branch's delay slot ends the program at an E
+  bit while a transfer is on its way. microVU stores a host register in TPC
+  there after the transfer's flush has called PCSX2's function with its
+  argument in that register (`normJumpCompile`), and on Linux the function
+  leaves in it what the last function it calls leaves, as PCSX2's build
+  compiles them. On Windows that register carries the clip flag after the
+  call, fix or not, as PS2Native already had it. Listed in the execution
+  model's "What is not reproduced"; the self-test's mode leaves branches in
+  delay slots out.
+
+Made changeable: `XgKickHack`. The wizard greys out three of the eighteen
+game fixes now: the full VU0 sync, the MPEG skip and the Goemon TLB fix.
+
+The session's choices, for the maintainer to decide otherwise:
+
+- **The module version stays 7.** A module compiled with the fix imports two
+  functions of the runtime's more (`XgkickTransfer`, `XgkickBegin`), which an
+  older runtime lacks, and the fix's plans have steps an older one does not
+  know; a game's folder carries its runtime with its modules, and the
+  version, which guards the layout of what both share, is not what tells
+  those apart. Modules compiled before load and run as before.
+- **The comparisons:** `same-as-stock-fix-xgkick` for every program of
+  PS2Native's own and of ps2sdk, and for the console-recorded VU programs.
+- **Games:** four whole sessions with the fix forced on both sides, though
+  none of the four has it in PCSX2's database: the only way to hold real
+  games' transfers to stock PCSX2 here.
+
+Checked the same day (docs/app-log.md, "The fourth step"):
+
+- **The self-test:** every setting of both VUs agrees with microVU in all
+  2,000 micro programs, the new mode among them.
+- **Every new comparison passes,** and the fix changes no line the
+  console-recorded VU programs and ps2sdk's print, nor when they print it.
+- **Four whole sessions,** by stock PCSX2 and compiled, both with the fix,
+  the measurement folders' modules (compiled without it, so VU1's blocks the
+  fix changes ran interpreted): Killzone's, Gran Turismo 3's and Agent Under
+  Fire's are the same as the stock run at every sync point, registers too,
+  and the session at every fingerprint. Jak and Daxter's is at the stock
+  run's place and time at every one of its 156,469,326 sync points and the
+  session at all 528 fingerprints; VU0's registers differ at 8,766,857 of
+  them and the general registers at 2. Run whole without the fix, the
+  session differs from stock PCSX2 the same way at the same sync points: not
+  the fix's (below).
+- **The runtime** plays a game whose own settings file sets the fix.
+- **Every test passes,** none skipped: 1,125 in the development trees on
+  Windows and inside WSL, 1,115 (Windows) and 1,114 (Linux) in the module
+  trees, where the same 11 comparisons are disabled as before.
+- **Not seen on a screen:** the wizard's pages, as before.
+
+### Found on the way: Jak and Daxter's registers, at every setting
+
+Jak and Daxter's whole session had not been held to stock PCSX2 sync point
+by sync point before. A trial runtime, not kept, wrote the registers at each
+instruction between the last sync point that was the same and the first
+that was not, where each kind of difference begins, and found three causes,
+each listed in the execution model's "What is not reproduced":
+
+- **VU0's status register in microVU's own layout at a block's end,** the
+  first difference, at sync point 1,428,398; all but 181 of VU0's sync
+  points go with the flag hack (below). The sticky flags 0xC2
+  here, as the console keeps them, 0x82 under stock PCSX2. With its mVU flag
+  hack, PCSX2's EE recompiler keeps the register between a block's VU0
+  instructions in a layout of its own and brings it back to the console's at
+  the block's last instruction that writes the flags (`COP2FlagHackPass`,
+  `x86/iR5900Analysis.cpp`). In one block of the game's code that
+  instruction is in the delay slot of the branch-likely that ends the block;
+  where the branch is not taken the delay slot is not carried out, the block
+  ends with the register in microVU's layout, and the next block converts it
+  again as though it were in the console's, which leaves the sticky flags
+  wrong. Worked by hand from the two blocks' words, that gives the stock
+  run's value. PS2Native keeps the console's layout throughout (since step
+  G7). New: the execution model listed the layout as not reproduced only
+  where VU0 runs a micro program between two such instructions. With the
+  flag hack off on both sides, the session differs in VU0's registers at 181
+  sync points.
+- **Two NaNs added in VU0's macro mode,** the first of those 181: a VMADDz
+  whose accumulator and product are both NaN, the game's data taken for
+  floats, leaves VF05 the accumulator's NaN under stock PCSX2 and the
+  product's here. Which of two NaNs x86 gives depends on which host
+  registers hold them, the EE recompiler's, which compiled code does not
+  have: listed since Phase 3, never seen until now.
+- **MAX.S of +0 and -0,** at the first of the general registers' two sync
+  points, with the flag hack or without (the second was not traced): +0 on
+  the console and here, -0 under stock PCSX2 (ADR 0005). `MFC1` takes it
+  into a general register, and a store and a load into VF02. The host
+  counted 442 such instructions in the session.
+
+Place and time are the same at every sync point, and the session at every
+fingerprint. Whether PS2Native follows PCSX2 in the first is put to the
+maintainer; the other two follow from decisions already made.
+
+The session put four things to them, each with its recommendation:
+
+1. Commit and push the fourth step. Recommended: yes.
+2. Give their game folders these programs now. Recommended: not yet. None
+   of their games has the fix in PCSX2's database, so their runs do not
+   change; with the next release.
+3. Whether PS2Native follows PCSX2 where its flag hack leaves VU0's status
+   register in a layout of its own at a block's end. Recommended: no, keep
+   the console's flags as now, listed with the cause. The game runs as
+   under stock PCSX2, in place, in time and in what it shows; following
+   would mean carrying microVU's layout of the register through every VU0
+   instruction, in compiled code too, which changes what every game
+   folder's modules compute. Otherwise yes: a step of its own, and every
+   folder compiled again.
+4. What next. Recommended: the microVU flag hack off, which PCSX2's database
+   gives 77 games: a game's own compile making its EE code for that setting,
+   so that those games run compiled where their blocks with VU0 instructions
+   are interpreted now. Otherwise the EE FPU's clamping mode Full (158
+   games), which needs PS2Native's own counterpart of the second FPU
+   recompiler PCSX2 has for it, a much bigger step.
+
+Their answers, the same day:
+
+> 1. Yes
+> 2. No
+> 3. No
+> 4. Ok
+
+How they were read:
+
+- **The fourth step committed and pushed.**
+- **Their game folders keep their programs,** as recommended, until the next
+  release brings these.
+- **PS2Native keeps VU0's sticky flags as the console holds them** where
+  PCSX2's flag hack leaves the status register in a layout of its own at a
+  block's end: listed with its cause in the execution model, as now.
+- **The fifth step is the microVU flag hack off:** a game's own compile
+  making its EE code for that setting where the game's settings turn the
+  hack off, checked against stock PCSX2, then the setting made changeable.

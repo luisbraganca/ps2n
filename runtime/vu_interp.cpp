@@ -50,6 +50,12 @@ void Xgkick(uint32_t address)
 	mVU_XGKICK_(address);
 }
 
+// With the XGKICK game fix: the transfer on its way (step::XgkickSync).
+void XgkickTransfer(uint32_t flush)
+{
+	_vuXGKICKTransfermVU(flush != 0);
+}
+
 // mVUwaitMTVU, which microVU's code calls where THREAD_VU1.
 void WaitForVu1()
 {
@@ -1156,19 +1162,30 @@ public:
 	bool Run(std::string& what)
 	{
 		const Block& a = b.a;
-		// What changes the code of every block, with the game fix: not followed.
-		if (vu1 && V.settings.xgkickHack)
-			return Fail("the XGKICK game fix", 0, 0, what);
 		// The block's registers in host registers, from none (reset) and the
 		// loads it begins with.
 		ResetGprs();
 		ResetXmms();
 		Preload();
+		const bool xgkickHack = vu1 && V.settings.xgkickHack;
+		// With the XGKICK game fix, a T bit's end in microVU loses what the host
+		// registers a call may change held unwritten, where the program goes on
+		// (vu_steps.inc, SaveVf): the values to put back are kept in such a block.
+		saveFirstWrites_ = xgkickHack && !b.tBits.empty();
+		// What mVUDTendProgram leaves the pair after a T bit: kickcycles 99.
+		uint32_t kickNext = 0;
 		for (uint32_t i = 0; i < a.count; i++)
 		{
 			const OpInfo& op = a.ops[i];
 			if (op.uOp.mBit)
 				Emit(StepOp::MFlag);
+			// With the XGKICK game fix, before a pair that ends a stretch of the
+			// transfer's cycles (the analysis's kickcycles: a store, the block's
+			// last pair; 99 after a T bit).
+			const uint32_t kick = kickNext ? kickNext : op.lOp.kickcycles;
+			kickNext = 0;
+			if (xgkickHack && kick)
+				XgkickSync(kick, false);
 			if (!Execute(op, a.words[i], i))
 			{
 				what = what_;
@@ -1195,6 +1212,30 @@ public:
 						unholdAll();
 						Emit(StepOp::TBit, static_cast<uint32_t>(k), vu1 ? 1 : 0);
 						unholdAll();
+						if (xgkickHack)
+						{
+							// mVUDTendProgram, compiled with the next pair as its
+							// own (incPC): the transfer's flush there
+							// (mVU_XGKICK_SYNC) empties the host registers a call
+							// may change, writing back what they held only where
+							// the program ends. Where it goes on, the values they
+							// held unwritten are lost, and the registers hold
+							// nothing; and the next pair's kickcycles are 99.
+							for (int x = 0; x < kXmmTotal; x++)
+							{
+								const HostXmm& m = xmm_[x];
+								if (kXmmCallerSaved[x] && m.vf > 0 && m.vf <= 32 && m.xyzw)
+									Emit(StepOp::RestoreVf, static_cast<uint32_t>(m.vf), static_cast<uint32_t>(m.xyzw));
+							}
+							for (int g = 0; g < 16; g++)
+							{
+								if (kGprCallerSaved[g] && gpr_[g].vi > 0 && gpr_[g].dirty)
+									Emit(StepOp::RestoreVi, static_cast<uint32_t>(gpr_[g].vi));
+							}
+							FlushCallerSavedXmms();
+							FlushCallerSavedGprs();
+							kickNext = 99;
+						}
 						break;
 					}
 				}
@@ -1352,8 +1393,24 @@ private:
 	// allocGPR: the host register for a VI register read (load), written
 	// (write), both, or neither (a temporary); with backup, the value the
 	// written register had kept for a branch (mVU.VIbackup, all 32 bits).
+	// In a block with a T bit, with the XGKICK game fix (Run): a register's
+	// value is kept at its first write that no host register holds unwritten
+	// yet, which microVU's memory then has (SaveVi, SaveVf).
+	bool saveFirstWrites_ = false;
+	bool DirtyVi(int vi) const
+	{
+		for (const HostGpr& g : gpr_)
+		{
+			if (g.vi == vi && g.dirty)
+				return true;
+		}
+		return false;
+	}
+
 	int AllocGpr(int load = -1, int write = -1, bool backup = false, bool zextIfDirty = false)
 	{
+		if (saveFirstWrites_ && write > 0 && !DirtyVi(write))
+			Emit(StepOp::SaveVi, static_cast<uint32_t>(write));
 		const int thisCounter = counter_++;
 		if (write == 0)
 		{
@@ -1600,6 +1657,8 @@ private:
 	// temporary.
 	int AllocXmm(int load = -1, int write = -1, int xyzw = 0, bool cloneWrite = true)
 	{
+		if (saveFirstWrites_ && write > 0 && write <= 32 && xyzw && !DirtyVf(write))
+			Emit(StepOp::SaveVf, static_cast<uint32_t>(write), static_cast<uint32_t>(HeldOf(write)));
 		counter_++;
 		if (load >= 0)
 		{
@@ -1714,6 +1773,17 @@ private:
 		if (x.held && x.vf > 0)
 			Emit(StepOp::UnholdVf, static_cast<uint32_t>(x.vf), static_cast<uint32_t>(x.held));
 		x.held = 0;
+	}
+	// Whether a host register holds VF register `vf` written and not written
+	// back yet.
+	bool DirtyVf(int vf) const
+	{
+		for (const HostXmm& x : xmm_)
+		{
+			if (x.vf == vf && x.xyzw)
+				return true;
+		}
+		return false;
 	}
 	// The components of VF register `vf` held clamped, in any host register.
 	int HeldOf(int vf) const
@@ -2096,6 +2166,14 @@ private:
 		FlushCallerSavedXmms();
 		FlushCallerSavedGprs();
 		Emit(StepOp::Xgkick);
+	}
+	// mVU_XGKICK_SYNC, with the XGKICK game fix: the host registers a call may
+	// change emptied first (flushCallerSavedRegisters), as for any call.
+	void XgkickSync(uint32_t cycles, bool flush)
+	{
+		FlushCallerSavedXmms();
+		FlushCallerSavedGprs();
+		Emit(StepOp::XgkickSync, cycles, flush ? 1 : 0);
 	}
 
 	// The address of a quadword: an address register and the instruction's
@@ -2658,11 +2736,17 @@ bool Planner::LowerT3(const OpInfo& op, uint32_t code, uint32_t pair, int table)
 				case 27: // XGKICK
 					if (!vu1)
 						return true;
+					// With the game fix the transfer still on its way is made whole
+					// first, as if 99 cycles had passed (mVU_XGKICK_SYNC); the new one
+					// is begun where without it its address waits (VIxgkick) for the
+					// transfer that mVU_XGKICK_DELAY makes at once.
+					if (V.settings.xgkickHack)
+						XgkickSync(99, true);
 					if (op.doXGKICK)
 						XgkickDelay();
 					{
 						const int r = AllocGpr(static_cast<int>(is), -1);
-						Emit(StepOp::SetXgkick, static_cast<uint32_t>(r));
+						Emit(V.settings.xgkickHack ? StepOp::XgkickStart : StepOp::SetXgkick, static_cast<uint32_t>(r));
 						Done(r);
 					}
 					return true;
@@ -3059,6 +3143,13 @@ private:
 				c.statFlag[fStatus] = (c.statFlag[fStatus] & 0xfff3ffffu) | c.divFlag;
 			if (e->doXGKICK)
 				Xgkick(c.VIxgkick); // mVU_XGKICK_DELAY
+			// With the XGKICK game fix the transfer on its way is made whole
+			// (mVU_XGKICK_SYNC with 99 cycles, flushed).
+			if (vu1 && V.settings.xgkickHack)
+			{
+				step::Mem m(c);
+				step::XgkickSync(m, 99, 1);
+			}
 			if (!V.cleared)
 				V.lpState = PipeState{}; // mVU0clearlpStateJIT, mVU1clearlpStateJIT
 		}
@@ -3431,6 +3522,21 @@ const Link* JumpTo(Ctx& c, const Link* fromLink, uint32_t target)
 	jc.prog = QuickAt(V, target / 8).prog;
 	jc.block = to;
 	return to;
+}
+
+// mVU_XGKICK's code with the XGKICK game fix: the transfer begun, nothing of
+// it sent; the cycle it was begun at is VU1's at the program's start and the
+// cycles the program has used, its block's among them (mVU.totalCycles less
+// mVU.cycles, in 32 bits, then added to VU1.cycle).
+void XgkickBegin(Ctx& c, uint32_t address)
+{
+	VURegs& r = *c.R;
+	r.xgkickenable = 1;
+	r.xgkickendpacket = 0;
+	r.xgkicksizeremaining = 0;
+	r.xgkickcyclecount = 0;
+	r.xgkicklastcycle = r.cycle + static_cast<uint32_t>(s_vu[c.index].totalCycles - static_cast<uint32_t>(c.cycles));
+	r.xgkickaddr = (address & 0x3ff) << 4;
 }
 
 BaseVUmicroCPU* Interpreter(int vu)

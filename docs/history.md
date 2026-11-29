@@ -893,5 +893,21 @@ follow. The rounding modes, the VUs' clamping modes and five game fixes became
 changeable, each the stock run on the test programs and on Gran Turismo 3. At
 the maintainer's word it was committed, their folders were left as they were,
 and the VU XGKick sync fix, without which 115 games of PCSX2's database do
-not run at all, was taken next.
+not run at all, was taken next. PS2Native's VU provider came to carry it out
+as microVU does, the XGKICK's transfer to the GS made a stretch at a time as
+the program's cycles pass; a new mode of the self-test found what microVU
+does with it at a T bit where the program goes on, which was followed too.
+Four games' whole sessions with the fix on both sides were the stock run in
+place and time at every sync point, three of them in every register.
+Jak and Daxter's, held so whole for the first time, differs in VU0's
+registers, and twice in the general registers, with the fix or without. A
+trial runtime that wrote the registers at each instruction found where each
+kind begins: PCSX2's flag hack leaving VU0's status register in a layout of
+its own at a block's end, because a branch-likely's delay slot is not
+carried out, which all but a few hundred of those differences go with; two
+NaNs coming out the other way round in VU0's macro mode; and MAX.S, where
+PS2Native follows the console. All three are listed with what PS2Native does
+not reproduce. At the maintainer's word it was committed, their folders were
+left as they were, PS2Native kept the flags as the console holds them, and
+the microVU flag hack off was taken next.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

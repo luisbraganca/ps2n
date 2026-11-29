@@ -1089,3 +1089,22 @@ The numbers are the records' own; each is in the list below.
   - **The maintainer's answers** ("1. Yes", "2. No", "3. Ok"): the third step
     committed and pushed; their game folders keep their programs until the
     next release; next, the VU XGKick sync fix.
+  - **The fourth step,** at their "3. Ok": the VU XGKick sync fix carried out
+    by PS2Native's VU provider as microVU carries it out (steps
+    `XgkickSync`, `XgkickStart`; what microVU does with it at a T bit where
+    the program goes on, followed with `SaveVf`, `RestoreVf`, `SaveVi`,
+    `RestoreVi`), held to microVU by a new mode of the self-test and to stock
+    PCSX2 on four games' whole sessions with the fix on both sides, and made
+    changeable. Not reproduced, on Linux: the TPC microVU stores where a
+    branch in a delay slot ends a program at an E bit while a transfer is on
+    its way. The module version stays 7 (the session's choice). Found on the
+    way: Jak and Daxter's session, held to stock PCSX2 whole for the first
+    time, differs in registers at every setting, from three causes listed in
+    the execution model; one of them new, PCSX2's flag hack leaving VU0's
+    status register in a layout of its own at a block's end where a
+    branch-likely's delay slot is not carried out.
+  - **The maintainer's answers** ("1. Yes", "2. No", "3. No", "4. Ok"): the
+    fourth step committed and pushed; their game folders keep their programs
+    until the next release; VU0's sticky flags kept as the console holds
+    them, not as PCSX2's flag hack leaves them; next, the microVU flag hack
+    off.

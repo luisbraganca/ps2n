@@ -138,6 +138,21 @@ PS2N_VU_STEP_CONTROL(Leave, 3) // how, the conditional branch's opcode, what the
 PS2N_VU_STEP(ClampVf, 3) // r, components, mode: clamped as microVU clamps an operand, for good
 PS2N_VU_STEP(HoldVf, 4) // r, components, mode, 1 where none of r is kept yet: the same, kept as they were beside
 PS2N_VU_STEP(UnholdVf, 2) // r, components: exchanged with those kept beside, so as they were before HoldVf
+// With PCSX2's XGKICK game fix microVU makes an XGKICK's GIF transfer a stretch at a time as the
+// program's cycles pass (mVU_XGKICK_SYNC, _vuXGKICKTransfermVU): before a pair that ends a stretch of
+// cycles (a store, the block's last), at the next XGKICK, and where the program ends (the runtime's).
+PS2N_VU_STEP(XgkickSync, 2) // cycles, 1 to flush: the transfer on its way given them
+PS2N_VU_STEP(XgkickStart, 1) // h: the XGKICK of the address there begun
+// With the game fix microVU's code for a T bit's end (mVUDTendProgram, in a branch taken only where the
+// program ends there) empties the host registers a call may change (mVU_XGKICK_SYNC's flush), and for the
+// code after it, where the program goes on, they then hold nothing: what they held that was not written back
+// yet is lost there. A step writes a result into the machine's register at once, so in a block with such a
+// T bit the value a register had is kept at its first write not written back yet, and put back after the T
+// bit where microVU lost it (runtime/vu_interp.cpp, Planner::Run). "r": a VF register, or 32 for ACC.
+PS2N_VU_STEP(SaveVf, 2) // r, components held clamped (HoldVf), taken as they were: kept as microVU's memory has it
+PS2N_VU_STEP(RestoreVf, 2) // r, components: as SaveVf kept them
+PS2N_VU_STEP(SaveVi, 1) // vi: kept
+PS2N_VU_STEP(RestoreVi, 1) // vi: as SaveVi kept it
 
 #ifdef PS2N_VU_STEP_CONTROL_DEFAULTED
 #undef PS2N_VU_STEP_CONTROL

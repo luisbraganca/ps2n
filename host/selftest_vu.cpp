@@ -9,7 +9,8 @@
 // memory. The program is run on microVU, the machine is put back as it
 // was, and the program is run on the interpreter; then everything the VU
 // holds is compared, its cycle count and TPC among it. The programs leave
-// out what has an effect outside the VU (XGKICK), indirect jumps, what the
+// out what has an effect outside the VU (XGKICK, but in the mode of PCSX2's
+// XGKICK game fix, with GIF packets of nothing but NOPs: s_xgkick), indirect jumps, what the
 // interpreter does not carry out yet (the M bit, the T bit on a branch),
 // and the forms whose results microVU takes from what its XMM allocator
 // happens to hold, which the interpreter refuses and assemblers do not
@@ -132,6 +133,24 @@ namespace
 	bool s_unknownOften = false;
 	// VU1 as on PCSX2's VU thread: the mode's cases are run whole.
 	bool s_vuThread = false;
+	// With PCSX2's XGKICK game fix (docs/adr/0069): VU1's programs hold
+	// XGKICKs, whose GIF transfers go on as the program's cycles pass. Data
+	// memory holds a GIF packet at every quadword (a tag of up to three
+	// quadwords of PACKED writes to NOP, its end of packet three times in
+	// four), no VF register is stored into it, and an integer only into the
+	// first two components of a quadword, where it makes a tag's packet longer,
+	// too long to be sent at all, or a write of PRIM: whatever an XGKICK finds
+	// sends the GS nothing that draws. What the transfer leaves in VU1's
+	// registers is compared with the rest.
+	bool s_xgkick = false;
+	constexpr u32 kXgkickRow = 27; // the fourth table's first column
+
+	// The components ISW and ISWR may write into data memory with s_xgkick.
+	u32 TagDest(Rng& rng)
+	{
+		static constexpr u32 kMasks[] = {8, 4, 12};
+		return kMasks[rng.Below(3)];
+	}
 
 	u32 UnknownUpper(Rng& rng)
 	{
@@ -199,7 +218,10 @@ namespace
 		const u32 imm11 = rng.Below(64) - 32;
 		for (;;)
 		{
-			switch (rng.Below(10))
+			const u32 kind = rng.Below(10);
+			if (kind == 4 && s_xgkick && vu1) // XGKICK is
+				return (0x40u << 25) | (is << 11) | (kXgkickRow << 6) | 0x3C;
+			switch (kind)
 			{
 				case 0: // loads, stores and the integer immediates
 				{
@@ -207,8 +229,11 @@ namespace
 					const u32 op = kOps[rng.Below(6)];
 					if (op == 0x08 || op == 0x09)
 						return (op << 25) | (((rng.Next32() >> 11) & 0xF) << 21) | (it << 16) | (is << 11) | (rng.Next32() & 0x7ff);
+					if (s_xgkick && op == 0x01) // SQ
+						continue;
 					const u32 a = (op == 0x01) ? ((fs << 11) | (it << 16)) : ((ft << 16) | (is << 11));
-					return (op << 25) | (dest << 21) | a | (imm11 & 0x7ff);
+					const u32 d = (s_xgkick && op == 0x05) ? TagDest(rng) : dest; // ISW
+					return (op << 25) | (d << 21) | a | (imm11 & 0x7ff);
 				}
 				case 1: // the flag instructions
 				{
@@ -247,12 +272,16 @@ namespace
 						{1, 13}, {1, 14}, {1, 15}, {1, 16}, {1, 26}, {1, 28}, {1, 29}, {1, 30}, {1, 31}, {2, 13}, {2, 14}, {2, 15}, {2, 16},
 						{2, 28}, {2, 29}, {2, 30}, {2, 31}, {3, 13}, {3, 14}, {3, 15}, {3, 16}, {3, 28}, {3, 30}};
 					const auto& t = kT3[rng.Below(static_cast<u32>(std::size(kT3)))];
+					if (s_xgkick && t.row == 13 && (t.table == 1 || t.table == 3)) // SQI, SQD
+						continue;
 					const bool reg5 = t.table == 0 ? (t.row == 14 || t.row == 15 || t.row == 30 || t.row == 31)
 												   : t.table == 1 ? (t.row == 14 || t.row == 30 || t.row == 31)
 																  : t.table == 2 ? (t.row == 14 || t.row == 16 || t.row == 30 || t.row == 31)
 																				 : (t.row == 16);
 					const bool sum = t.row == 28 || (t.table == 2 && t.row == 29); // the EFU's sums
 					u32 fields = reg5 ? ((rng.Below(16)) << 21) : ((sum ? MultiDest(rng) : dest) << 21); // fsf, ftf where an instruction has them
+					if (s_xgkick && t.table == 3 && t.row == 15) // ISWR
+						fields = TagDest(rng) << 21;
 					// ESUM of VF00 without w: what microVU gives depends on its
 					// allocator again (zeros, or VF00 whole).
 					if (t.table == 2 && t.row == 29 && fs == 0)
@@ -279,6 +308,10 @@ namespace
 		u64 cycle;
 		u32 stat; // this VU's bits of VPU_STAT: busy, D, T
 		u32 told = 0; // as on PCSX2's VU thread: what the program's end told the main thread (VU_Thread::mtvuInterrupts)
+		// VU1's: the XGKICK game fix's transfer (address, distance to the end
+		// of memory, size left, cycles, on its way, end of packet; its cycle).
+		u32 xgkick[6] = {};
+		u64 xgkickLast = 0;
 		std::vector<u8> mem;
 		alignas(16) u8 vu1Regs[32 * 16 + 32 * 16]; // VU0 reaches VU1's registers
 	};
@@ -306,6 +339,16 @@ namespace
 		std::memcpy(R.Mem, m.mem.data(), m.mem.size());
 		if (vu == 0)
 			std::memcpy(VU1.VF, m.vu1Regs, sizeof(m.vu1Regs));
+		else
+		{
+			R.xgkickaddr = m.xgkick[0];
+			R.xgkickdiff = m.xgkick[1];
+			R.xgkicksizeremaining = m.xgkick[2];
+			R.xgkickcyclecount = m.xgkick[3];
+			R.xgkickenable = m.xgkick[4];
+			R.xgkickendpacket = m.xgkick[5];
+			R.xgkicklastcycle = m.xgkickLast;
+		}
 	}
 
 	Machine Read(int vu)
@@ -326,6 +369,16 @@ namespace
 		m.told = vu ? vu1Thread.mtvuInterrupts.load(std::memory_order_relaxed) : 0;
 		m.mem.assign(R.Mem, R.Mem + MemSize(vu));
 		std::memcpy(m.vu1Regs, VU1.VF, sizeof(m.vu1Regs));
+		if (vu)
+		{
+			m.xgkick[0] = R.xgkickaddr;
+			m.xgkick[1] = R.xgkickdiff;
+			m.xgkick[2] = R.xgkicksizeremaining;
+			m.xgkick[3] = R.xgkickcyclecount;
+			m.xgkick[4] = R.xgkickenable;
+			m.xgkick[5] = R.xgkickendpacket;
+			m.xgkickLast = R.xgkicklastcycle;
+		}
 		return m;
 	}
 
@@ -359,15 +412,29 @@ namespace
 		m.VI[REG_TPC] = 0;
 		m.cycle = 1000;
 		m.stat = vu ? 0x100u : 0x1u;
-		for (u8& b : m.mem)
-			b = static_cast<u8>(rng.Next32());
+		// No transfer on its way when a case begins.
+		std::fill(std::begin(m.xgkick), std::end(m.xgkick), 0u);
+		m.xgkickLast = 0;
+		if (s_xgkick)
+		{
+			for (size_t q = 0; q + 16 <= m.mem.size(); q += 16)
+			{
+				const u32 tag[4] = {rng.Below(4) | (rng.Below(4) != 0 ? 0x8000u : 0u), 0x10000000u, 0xffffffffu, 0xffffffffu};
+				std::memcpy(&m.mem[q], tag, sizeof(tag));
+			}
+		}
+		else
+		{
+			for (u8& b : m.mem)
+				b = static_cast<u8>(rng.Next32());
+		}
 		return m;
 	}
 
 	// The first difference between two machines, in words.
 	std::string Compare(int vu, const Machine& a, const Machine& b)
 	{
-		char text[200];
+		char text[320];
 		for (int r = 0; r < 32; r++)
 		{
 			for (int c = 0; c < 4; c++)
@@ -409,6 +476,14 @@ namespace
 					a.statusflags[i], a.macflags[i], a.clipflags[i], b.statusflags[i], b.macflags[i], b.clipflags[i]);
 				return text;
 			}
+		}
+		if (std::memcmp(a.xgkick, b.xgkick, sizeof(a.xgkick)) != 0 || a.xgkickLast != b.xgkickLast)
+		{
+			std::snprintf(text, sizeof(text),
+				"the XGKICK fix's transfer (address, size left, cycles, on its way, end; cycle): microVU %04x %x %d %u %u %llu, PS2Native %04x %x %d %u %u %llu",
+				a.xgkick[0], a.xgkick[2], static_cast<int>(a.xgkick[3]), a.xgkick[4], a.xgkick[5], static_cast<unsigned long long>(a.xgkickLast),
+				b.xgkick[0], b.xgkick[2], static_cast<int>(b.xgkick[3]), b.xgkick[4], b.xgkick[5], static_cast<unsigned long long>(b.xgkickLast));
+			return text;
 		}
 		if (a.cycle != b.cycle)
 		{
@@ -689,8 +764,12 @@ namespace
 				}
 				else
 				{
-					// Sometimes a branch in a branch's delay slot.
-					const bool mayBranch = !afterEvil && (!delaySlot || rng.Below(4) == 0);
+					// Sometimes a branch in a branch's delay slot; not in the mode of
+					// the XGKICK game fix, where on Linux the TPC microVU stores, when
+					// such a branch ends the program at an E bit, is what its call
+					// of the transfer left in a register (docs/execution-model.md,
+					// "What is not reproduced").
+					const bool mayBranch = !afterEvil && (!delaySlot || (!s_xgkick && rng.Below(4) == 0));
 					lower = RandomLower(rng, vu != 0, i, count, mayBranch, branched);
 				}
 				// In the mode of the encodings microVU knows nothing of: one in the
@@ -790,6 +869,14 @@ namespace
 					const u32 sb[4] = {mb.VI[REG_I], mb.VI[REG_Q], mb.pending_q, mb.VI[REG_P]};
 					row("IQqP", s0, sa, sb);
 					std::fprintf(stderr, "selftest:     vi01-05 %04x %04x %04x %04x %04x, FBRST %03x\n", m0.VI[1], m0.VI[2], m0.VI[3], m0.VI[4], m0.VI[5], small.fbrst);
+					if (s_xgkick)
+					{
+						std::fprintf(stderr,
+							"selftest:     XGKICK (address, size left, cycles, on its way, end; VU1's cycle) -> microVU %04x %x %d %u %u; %llu, "
+							"PS2Native %04x %x %d %u %u; %llu\n",
+							ma.xgkick[0], ma.xgkick[2], static_cast<int>(ma.xgkick[3]), ma.xgkick[4], ma.xgkick[5], static_cast<unsigned long long>(ma.cycle),
+							mb.xgkick[0], mb.xgkick[2], static_cast<int>(mb.xgkick[3]), mb.xgkick[4], mb.xgkick[5], static_cast<unsigned long long>(mb.cycle));
+					}
 				}
 				for (u32 i = 0; i < small.count + 2; i++) // the E bit's pair and its delay slot too
 				{
@@ -834,13 +921,14 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	Rng rngThread{seed ^ 0x4D545655ull};
 	const bool vuThread = EmuConfig.Speedhacks.vuThread;
 	// And so has each mode after those (docs/adr/0069): the other clamp modes,
-	// the other rounding modes, and three game fixes of the VUs. (The fourth,
-	// XGKICK's, PS2Native does not carry out: its provider refuses it.)
+	// the other rounding modes, and four game fixes of the VUs, the XGKICK
+	// game fix's VU1's alone (s_xgkick).
 	Rng rngExtra{seed ^ 0x4558545241ull}, rngExtraSign{seed ^ 0x4558545253ull}, rngNearest{seed ^ 0x524E454152ull},
 		rngDown{seed ^ 0x52444F574Eull}, rngUp{seed ^ 0x525550ull}, rngAddSub{seed ^ 0x46414444ull},
-		rngVuOverflow{seed ^ 0x46564F56ull}, rngVuSync{seed ^ 0x46565359ull}, rngNormalNans{seed ^ 0x4E4F524D4Eull};
+		rngVuOverflow{seed ^ 0x46564F56ull}, rngVuSync{seed ^ 0x46565359ull}, rngNormalNans{seed ^ 0x4E4F524D4Eull},
+		rngXgkick{seed ^ 0x46584B49ull};
 	const FPControlRegister fpcr0 = EmuConfig.Cpu.VU0FPCR, fpcr1 = EmuConfig.Cpu.VU1FPCR;
-	const bool addSub = fixes.VuAddSubHack, vuOverflow = fixes.VUOverflowHack, vuSync = fixes.VUSyncHack;
+	const bool addSub = fixes.VuAddSubHack, vuOverflow = fixes.VUOverflowHack, vuSync = fixes.VUSyncHack, xgkick = fixes.XgKickHack;
 	struct Mode
 	{
 		bool overflow, ibit, nans, unknown, thread;
@@ -848,7 +936,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		Rng* rng = nullptr; // its own random numbers; none: the shared ones, or those above
 		bool extra = false, sign = false; // with overflow: the clamp modes Extra, and Extra + Preserve Sign
 		int round = -1; // an FPRoundMode for both VUs' programs, or -1 for theirs as they stand
-		bool addSub = false, vuOverflow = false, vuSync = false; // game fixes
+		bool addSub = false, vuOverflow = false, vuSync = false, xgkick = false; // game fixes
 	};
 	const Mode kModes[] = {
 		{false, false, false, false, false, "clamp mode None"},
@@ -868,6 +956,8 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		{true, false, false, false, false, "clamp mode Normal and the VU add/sub game fix", &rngAddSub, false, false, -1, true},
 		{true, false, false, false, false, "clamp mode Normal and the VU overflow game fix", &rngVuOverflow, false, false, -1, false, true},
 		{true, false, false, false, false, "clamp mode Normal and the VU sync game fix", &rngVuSync, false, false, -1, false, false, true},
+		{true, false, false, false, false, "clamp mode Normal and the VU XGKick sync game fix, with XGKICKs", &rngXgkick, false, false, -1, false,
+			false, false, true},
 	};
 	// Both sides anew where the setting of PCSX2's VU thread changes: microVU
 	// makes its way into and out of a program then (mVUreset), and the two
@@ -899,7 +989,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	{
 		for (const auto& mode : kModes)
 		{
-			if (mode.thread && vu == 0)
+			if ((mode.thread || mode.xgkick) && vu == 0)
 				continue;
 			rec.vu0Overflow = rec.vu1Overflow = mode.overflow;
 			rec.vu0ExtraOverflow = rec.vu1ExtraOverflow = mode.extra;
@@ -908,6 +998,8 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 			fixes.VuAddSubHack = mode.addSub;
 			fixes.VUOverflowHack = mode.vuOverflow;
 			fixes.VUSyncHack = mode.vuSync;
+			fixes.XgKickHack = mode.xgkick;
+			s_xgkick = mode.xgkick;
 			s_nanOften = mode.nans;
 			s_unknownOften = mode.unknown;
 			s_vuThread = mode.thread;
@@ -927,6 +1019,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	vu1Thread.mtvuInterrupts.store(0, std::memory_order_relaxed);
 	s_nanOften = false;
 	s_unknownOften = false;
+	s_xgkick = false;
 	rec.vu0Overflow = o0;
 	rec.vu0ExtraOverflow = e0;
 	rec.vu0SignOverflow = s0;
@@ -937,6 +1030,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	fixes.VuAddSubHack = addSub;
 	fixes.VUOverflowHack = vuOverflow;
 	fixes.VUSyncHack = vuSync;
+	fixes.XgKickHack = xgkick;
 	VU0.VI[REG_FBRST].UL = fbrst;
 	VU0.VI[REG_VPU_STAT].UL &= ~0x707u;
 	return failures;

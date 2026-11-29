@@ -44,7 +44,7 @@ namespace ps2n::game
 	// loop detection (WaitLoop), EE cycle skipping (EECycleSkip) and Instant VU1
 	// (vu1Instant); and, in sections fixed otherwise (kChangeableKeys), fast
 	// memory access, the game fixes that PCSX2's core carries out itself, the
-	// rounding modes, the VUs' clamping modes, and five game fixes of the VUs
+	// rounding modes, the VUs' clamping modes, and six game fixes of the VUs
 	// and the FPU.
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
 	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {{"EmuCore/Speedhacks", "vuFlagHack"},
@@ -63,9 +63,8 @@ namespace ps2n::game
 	// do. Not the EE FPU's clamping mode: in its modes None and Extra + Preserve
 	// Sign what PCSX2's recompiler computes depends on which of the FPU's
 	// registers its allocator holds in host registers, which PS2Native does not
-	// follow, and with Full none of the game's compiled code runs. Nor the
-	// XGKICK game fix, which PS2Native's VU provider refuses, nor the full VU0
-	// sync, which the game's compiled code is made for.
+	// follow, and with Full none of the game's compiled code runs. Nor the full
+	// VU0 sync, which the game's compiled code is made for.
 	inline constexpr std::pair<const char*, const char*> kChangeableKeys[] = {{"EmuCore/CPU/Recompiler", "EnableFastmem"},
 		{"EmuCore/Gamefixes", "EETimingHack"}, {"EmuCore/Gamefixes", "InstantDMAHack"}, {"EmuCore/Gamefixes", "DMABusyHack"},
 		{"EmuCore/Gamefixes", "GIFFIFOHack"}, {"EmuCore/Gamefixes", "VIFFIFOHack"}, {"EmuCore/Gamefixes", "VIF1StallHack"},
@@ -75,7 +74,8 @@ namespace ps2n::game
 		{"EmuCore/CPU/Recompiler", "vu0ExtraOverflow"}, {"EmuCore/CPU/Recompiler", "vu0SignOverflow"},
 		{"EmuCore/CPU/Recompiler", "vu1Overflow"}, {"EmuCore/CPU/Recompiler", "vu1ExtraOverflow"},
 		{"EmuCore/CPU/Recompiler", "vu1SignOverflow"}, {"EmuCore/Gamefixes", "FpuMulHack"}, {"EmuCore/Gamefixes", "VuAddSubHack"},
-		{"EmuCore/Gamefixes", "IbitHack"}, {"EmuCore/Gamefixes", "VUOverflowHack"}, {"EmuCore/Gamefixes", "VUSyncHack"}};
+		{"EmuCore/Gamefixes", "IbitHack"}, {"EmuCore/Gamefixes", "VUOverflowHack"}, {"EmuCore/Gamefixes", "VUSyncHack"},
+		{"EmuCore/Gamefixes", "XgKickHack"}};
 	bool IsChangeableKey(std::string_view section, std::string_view key);
 
 	// The fixed settings a game's own settings file sets, "section/key" each.

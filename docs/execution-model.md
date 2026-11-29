@@ -500,19 +500,35 @@ record keeps such a block usable until the next event test
   the block brings VU0 up to date, microVU writes the register in the
   console's layout where VU0 stops (`mVUendProgram`,
   `x86/microVU_Branch.inl`), and its code for the second instruction reads
-  that as its own layout, where PS2Native reads it as what it is.
+  that as its own layout, where PS2Native reads it as what it is. And where
+  the block's last VU0 instruction that writes the status flags, the one
+  that brings the register back to the console's layout, is in the delay
+  slot of a branch-likely that is not taken, the block ends with the
+  register in microVU's layout; the next block's first such instruction
+  converts it again as though it were in the console's (`setupMacroOp`,
+  `x86/microVU_Macro.inl`), and the sticky flags come out wrong, some lost,
+  some gained. PS2Native keeps them, as the console does. Seen in Jak and
+  Daxter's session (ADR 0069): VU0's registers differ from the stock run's
+  at 8,766,857 of its 156,469,326 sync points, from sync point 1,428,398 on,
+  where the block at `00884200` ends so, place and time the same at all.
+  With PCSX2's mVU flag hack off on both sides they differ at 181, the first
+  of them a swap of two NaNs (the vector units' "What is not reproduced").
 - Where PS2Native's instruction semantics deliberately follow the console
   and not the recompiler
   ([ADR 0005](adr/0005-never-further-from-the-console-than-pcsx2.md)), a run
   differs from stock PCSX2 in what is computed, and from there possibly in
   time.
 
-None of the others has been seen to make a run differ: see "Comparing
-two runs" for how that is tested. The last has: in a game, `MIN.S` of -0
-and +0 leaves -0 in the register here and on the console, and +0 under
-stock PCSX2 (the game log, step G4). The host counts how often the four
-instructions of that kind are given operands for which stock PCSX2 may
-leave something else, and says so after a run.
+Those above that say where they were seen have made a run differ; the
+others have not been seen to: see "Comparing two runs" for how that is
+tested. The last has: in a game, `MIN.S` of -0 and +0 leaves -0 in the
+register here and on the console, and +0 under stock PCSX2 (the game log,
+step G4); in Jak and Daxter's session a `MAX.S` of +0 and -0 leaves +0
+here and -0 under stock PCSX2, which reaches a general register and VF02
+(ADR 0069; the host counted 442 such instructions in the session, place
+and time the same). The host counts how often the four instructions of
+that kind are given operands for which stock PCSX2 may leave something
+else, and says so after a run.
 
 ## Entering and leaving compiled code
 
@@ -1141,8 +1157,32 @@ when it makes the plan, and the steps say what follows from it:
   ERSADD and ERLENG compute in the register they took for VF[fs], so where
   that is VF00 their result is not clamped either (ADR 0069).
 
+**PCSX2's XGKICK game fix** (VU XGKick sync). Without it an XGKICK's GIF
+transfer is made whole at once, where the analysis says (`Xgkick`). With
+it microVU makes the transfer a stretch at a time as the program's cycles
+pass: the XGKICK begins it in VU1's registers (`xgkickaddr`,
+`xgkickcyclecount` and the rest), and before each pair that ends a
+stretch of cycles (the analysis's `kickcycles`: a store, the block's last
+pair) the cycles since are given to it, and as much is sent as they allow
+(`mVU_XGKICK_SYNC`, `_vuXGKICKTransfermVU`); the next XGKICK, and the end
+of the program, send what is left. The steps `XgkickSync` and
+`XgkickStart` do the same at the same places, the host registers a call
+may change emptied first as microVU empties them; the runtime does it
+where a program ends. The transfer is PCSX2's own function, and the GIF's
+(ADR 0069). At a T bit that may end the program microVU compiles the end
+with the pair after the T bit as its current one, and its flush of the
+transfer there does two things to the program where it goes on: that pair
+gives the transfer 99 cycles first, and the host registers a call may
+change are emptied for the code after the T bit too, though what they held
+is written back only where the program ends, so a register they held
+unwritten keeps its value from before. The planner follows both: the pair
+after gets its 99 cycles, and in a block with such a T bit the value a
+register had is kept at its first write not yet written back (`SaveVf`,
+`SaveVi`) and put back after the T bit where microVU loses it
+(`RestoreVf`, `RestoreVi`).
+
 **What is not carried out.** The T and M bits on a branch, the T bit with
-an XGKICK still to come at its block's end, PCSX2's XGKICK game fix, and
+an XGKICK still to come at its block's end, and
 the forms above whose result depends on what microVU's allocator held: a
 block that holds one of them has no plan, and a program that reaches it
 stops the run with an error that names it. An encoding microVU knows
@@ -1158,14 +1198,27 @@ run long enough to fill it could part from the stock run there (the level
 run fills 43.5 MB). The same swap of two NaNs in VU0's macro mode (COP2
 instructions in EE code): there the registers are the EE recompiler's,
 which compiled EE code does not have, so an addition or multiplication of
-two NaNs there can give the other NaN than stock PCSX2's; no run has shown
-it.
+two NaNs there can give the other NaN than stock PCSX2's. Jak and Daxter's
+session shows it (ADR 0069): a VMADDz whose accumulator and product are
+both NaN, the game's data taken for floats, leaves VF05 the accumulator's
+NaN under stock PCSX2 and the product's here. And with the XGKICK game fix,
+on Linux, the TPC microVU stores where a branch in a branch's delay slot
+ends the program at an E bit while a
+transfer is on its way: `normJumpCompile` stores a register (`arg1regd`,
+`edi` there) after `mVUendProgram`, whose flush of the transfer calls
+PCSX2's function with its argument in that register and lets the function
+leave in it what it will (the last function it calls, as the build compiles
+them; 0 in the two programs of the self-test that showed it, ADR 0069). On
+Windows that register is the one the clip flag goes through after the call,
+fix or not, which the provider follows. The self-test's mode of the fix
+leaves branches in delay slots out.
 
 **How it is held to microVU.** The self-test (`host/selftest_vu.cpp`) runs
 random micro programs on microVU and on the provider and compares
-everything the VU holds afterwards, its cycle count included: on 22,000 of
-them, in five settings for each VU and a sixth for VU1 (as on PCSX2's VU
-thread, below), nothing differs. `selftest/vu-compiled` runs the
+everything the VU holds afterwards, its cycle count included: on 2,000 of
+them for each VU in each of its settings (fourteen for VU0, sixteen for
+VU1, among them as on PCSX2's VU thread, below, and with the XGKICK game
+fix), nothing differs. `selftest/vu-compiled` runs the
 first 150 programs of each VU and setting with every block compiled ahead
 of time, and fails if one had to be interpreted; without that capture in
 the build it is skipped, not passed

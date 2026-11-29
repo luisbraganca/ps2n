@@ -141,10 +141,9 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			QStringLiteral("tools-line"),
 			tr("<strong>Game Fixes Settings</strong><hr>Game Fixes can work around incorrect emulation in some titles.<br>However, they can "
 			   "also cause problems in games if used incorrectly.<br>It is best to leave them all disabled unless advised otherwise.") +
-				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game, and all but four can be changed here. "
-				   "Those four stay as the database has them: the VU XGKick sync, which PS2Native does not carry out; the full VU0 "
-				   "sync, which the game's translated code is made for; and the MPEG skip and the Goemon TLB fix, which live in PCSX2's "
-				   "translation of the code.</b>"));
+				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game, and all but three can be changed here. "
+				   "Those three stay as the database has them: the full VU0 sync, which the game's translated code is made for, and "
+				   "the MPEG skip and the Goemon TLB fix, which live in PCSX2's translation of the code.</b>"));
 	}
 
 	addWidget(m_graphics_settings = new GraphicsSettingsWidget(this, m_ui.settingsContainer), tr("Graphics"), QStringLiteral("image-fill"),
@@ -176,7 +175,7 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 	// checked at every value since (docs/adr/0069): four speed hacks, INTC
 	// spin detection, wait loop detection, EE cycle skipping and Instant VU1;
 	// fast memory access; the game fixes PCSX2's core carries out itself; the
-	// rounding modes and the VUs' clamping modes; five game fixes of the VUs
+	// rounding modes and the VUs' clamping modes; six game fixes of the VUs
 	// and the FPU (ps2n::game::kChangeableKeys). Each fixed one says so, in its
 	// help and its tooltip. Kept out of the game's settings file too, so that a
 	// value written there before does not stand.
