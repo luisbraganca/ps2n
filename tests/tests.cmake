@@ -170,7 +170,15 @@ include("${PS2N_ROOT}/tests/same-as-stock-known-differences.cmake")
 #   fast memory access off;
 #   the game fixes PCSX2's core carries out itself, of its events, DMA, GIF and
 #   VIF (those of the picture alone, the software renderer for films and the
-#   internal frame rate, change nothing a comparison sees).
+#   internal frame rate, change nothing a comparison sees);
+#   the rounding modes, the EE FPU's, its division's and the VUs' together,
+#   at each value but their defaults (division's towards zero with the others
+#   to the nearest);
+#   the VUs' clamping modes, both VUs' together, at each value but their
+#   default (the EE FPU's stays fixed: docs/execution-model.md, "What is not
+#   reproduced");
+#   the game fixes of the VUs and the FPU that PS2Native carries out.
+# Several settings to a configuration are separated by commas.
 set(PS2N_SETTING_COMPARISONS
 	"no-waitloop|EmuCore/Speedhacks/WaitLoop=false"
 	"no-intcspin|EmuCore/Speedhacks/IntcStat=false"
@@ -186,7 +194,27 @@ set(PS2N_SETTING_COMPARISONS
 	"fix-viffifo|EmuCore/Gamefixes/VIFFIFOHack=true"
 	"fix-vif1stall|EmuCore/Gamefixes/VIF1StallHack=true"
 	"fix-ophflag|EmuCore/Gamefixes/OPHFlagHack=true"
+	"round-nearest|EmuCore/CPU/FPU.Roundmode=0,EmuCore/CPU/FPUDiv.Roundmode=3,EmuCore/CPU/VU0.Roundmode=0,EmuCore/CPU/VU1.Roundmode=0"
+	"round-down|EmuCore/CPU/FPU.Roundmode=1,EmuCore/CPU/FPUDiv.Roundmode=1,EmuCore/CPU/VU0.Roundmode=1,EmuCore/CPU/VU1.Roundmode=1"
+	"round-up|EmuCore/CPU/FPU.Roundmode=2,EmuCore/CPU/FPUDiv.Roundmode=2,EmuCore/CPU/VU0.Roundmode=2,EmuCore/CPU/VU1.Roundmode=2"
+	"clamp-none|EmuCore/CPU/Recompiler/vu0Overflow=false,EmuCore/CPU/Recompiler/vu1Overflow=false"
+	"clamp-extra|EmuCore/CPU/Recompiler/vu0ExtraOverflow=true,EmuCore/CPU/Recompiler/vu1ExtraOverflow=true"
+	"clamp-extrasign|EmuCore/CPU/Recompiler/vu0ExtraOverflow=true,EmuCore/CPU/Recompiler/vu0SignOverflow=true,EmuCore/CPU/Recompiler/vu1ExtraOverflow=true,EmuCore/CPU/Recompiler/vu1SignOverflow=true"
+	"fix-fpumul|EmuCore/Gamefixes/FpuMulHack=true"
+	"fix-vuaddsub|EmuCore/Gamefixes/VuAddSubHack=true"
+	"fix-ibit|EmuCore/Gamefixes/IbitHack=true"
+	"fix-vuoverflow|EmuCore/Gamefixes/VUOverflowHack=true"
+	"fix-vusync|EmuCore/Gamefixes/VUSyncHack=true"
 )
+
+# The settings of an entry of PS2N_SETTING_COMPARISONS as PCSX2_SETTINGS takes
+# them: a list, its semicolons kept through add_test.
+function(ps2n_setting_list entry out)
+	string(REPLACE "|" ";" fields "${entry}")
+	list(GET fields 1 setting)
+	string(REPLACE "," "$<SEMICOLON>" setting "${setting}")
+	set(${out} "${setting}" PARENT_SCOPE)
+endfunction()
 
 # ps2n_add_setting_comparison(<console-recorded program, as its .elf's path under the tests> <configuration name>)
 # The same comparison for one of the console-recorded programs, the setting
@@ -197,7 +225,7 @@ function(ps2n_add_setting_comparison elf hack)
 		string(REPLACE "|" ";" hack_fields "${hack_entry}")
 		list(GET hack_fields 0 entry_name)
 		if(entry_name STREQUAL hack)
-			list(GET hack_fields 1 setting)
+			ps2n_setting_list("${hack_entry}" setting)
 		endif()
 	endforeach()
 	if(setting STREQUAL "")
@@ -303,7 +331,7 @@ function(ps2n_add_program_tests suite name elf expected image)
 		foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
 			string(REPLACE "|" ";" hack_fields "${hack_entry}")
 			list(GET hack_fields 0 hack)
-			list(GET hack_fields 1 setting)
+			ps2n_setting_list("${hack_entry}" setting)
 			set(test "${suite}/same-as-stock-${hack}/${name}")
 			ps2n_add_guest_test("${test}" 240 "${suite};same-as-stock"
 				"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DSAME_AS_STOCK=1 "-DPCSX2_SETTINGS=${setting}" ${ARGN})
@@ -434,11 +462,28 @@ endforeach()
 #   as the EE's time passes);
 #   the DMA programs with each game fix of the DMA, GIF and VIF, and the EE
 #   timing hack, which moves the DMA's events; the VIF's with Instant VU1 off
-#   as well, since the VIF starts VU1's programs.
+#   as well, since the VIF starts VU1's programs;
+#   the VU programs in the other rounding modes and the VUs' other clamping
+#   modes, and with the game fixes of the VUs but the VU sync fix: where that
+#   acts on them, the stock run depends on where the system put PCSX2's memory
+#   (docs/adr/0056; on 2026-11-29 four of them parted from it on Windows and
+#   two others inside WSL, each printing what stock PCSX2 printed);
+#   the FPU's that compute, in the other rounding modes and with the FPU
+#   multiply fix (but arithmetic, whose run parts from the stock run, where
+#   PS2Native's ABS.S, NEG.S, MAX.S and MIN.S follow the console: the self-test
+#   holds each of its instructions to PCSX2's recompiler in each mode instead).
 foreach(elf IN LISTS ps2autotests_elfs)
 	if(elf MATCHES "^vu/")
 		ps2n_add_setting_comparison("${elf}" eeskip3)
 		ps2n_add_setting_comparison("${elf}" no-vu1instant)
+		foreach(hack IN ITEMS round-nearest round-down round-up clamp-none clamp-extra clamp-extrasign
+				fix-vuaddsub fix-ibit fix-vuoverflow)
+			ps2n_add_setting_comparison("${elf}" ${hack})
+		endforeach()
+	elseif(elf MATCHES "^cpu/ee_fpu/(compare|convert|muldiv|sqrt)\\.elf$")
+		foreach(hack IN ITEMS round-nearest round-down round-up fix-fpumul)
+			ps2n_add_setting_comparison("${elf}" ${hack})
+		endforeach()
 	elseif(elf MATCHES "^dma/")
 		foreach(fix IN ITEMS eetiming instantdma dmabusy giffifo viffifo vif1stall ophflag)
 			ps2n_add_setting_comparison("${elf}" fix-${fix})

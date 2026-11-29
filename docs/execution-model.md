@@ -464,6 +464,20 @@ record keeps such a block usable until the next event test
   `VOPMULA` with a single component computes depends on what it holds
   ([ops_vu0.h](../runtime/include/ps2n/ops_vu0.h)). PS2Native's VU0
   instructions are the recompiler's for a block of that instruction alone.
+- The same of the recompiler's FPU instructions in PCSX2's other clamp
+  modes for the FPU (`x86/iFPU.cpp`). With None, which of two NaNs an
+  addition or multiplication gives depends on whether the host register it
+  computes in held `ft` before (`recCommutativeOp`, `FPU_MUL_REV`); with
+  Extra + Preserve Sign, it clamps both operands where they are held, and a
+  register it holds stays clamped for the instructions after
+  (`fpuFloat2`). Both come from which FPU registers its allocator holds in
+  host registers at that instruction. PS2Native computes each instruction
+  on its own, as the recompiler does in its default mode, Normal, where the
+  result is clamped and neither shows. Seen in `cpu/ee_fpu/muldiv` (ADR
+  0069): its run is not the stock run with either, on Windows and inside
+  WSL. The wizard does not let the mode be changed; PCSX2's database gives
+  a game None (8 entries) or Extra + Preserve Sign (100), none of the
+  maintainer's.
 - Where PCSX2's VUSyncHack or FullVU0SyncHack game fix is on: how far the EE
   is ahead of VU0 before a COP2 instruction, which decides whether VU0 runs on
   first.
@@ -474,6 +488,13 @@ record keeps such a block usable until the next event test
     the other, depending on where the system put PCSX2's memory.
   - PS2Native subtracts the field alone (`Cop2Prologue`,
     [ADR 0056](adr/0056-jak-and-daxter-at-a-130-ee-cycle-rate-its-interpreted-code-looked-for-next-nextblockcycles-kept-alone.md)).
+  - Seen with VUSyncHack on console-recorded VU programs (ADR 0069): on
+    Windows four parted from the stock run, inside WSL two others. On
+    Windows VU0's memory lay below that bound in each stock run, so stock
+    PCSX2 never ran VU0 on there; both runs printed the same lines, and VU0
+    ran on at other times. Those programs are not compared with stock PCSX2
+    at that fix: the run they would be held to depends on where the system
+    puts its memory.
 - The status register in microVU's own layout between two VU0 instructions
   of a block (rule 16). Should VU0 run its micro program in between, when
   the block brings VU0 up to date, microVU writes the register in the
@@ -1102,6 +1123,23 @@ when it makes the plan, and the steps say what follows from it:
   multiplication gives depends on the registers. A step says whether the
   emitter swaps them, and they are swapped on a processor with AVX, as
   PCSX2 decides from the processor.
+- *Operands clamped where they are held.* In the clamp modes Extra and
+  Extra + Preserve Sign, microVU clamps the operands of an addition,
+  subtraction, multiplication or division in the host registers that hold
+  them (`clampOp`, `mVUclamp3`). Most are copies; two are the registers it
+  caches a register in: ACC's, the second operand of MADD's addition, and
+  the divisor's, where a DIV divides by its x component (only where it
+  divides: not where the divisor compares equal to zero, as a denormal
+  does). The instructions after read the register clamped from there, and
+  it goes back to the machine's register where microVU writes it back. The
+  steps clamp the machine's register so: for good where the host register
+  is to be written back (`ClampVf`), and otherwise with what it held kept
+  beside (`HoldVf`), which goes back where microVU lets the host register
+  go without writing it (`UnholdVf`: given up for another, at the block's
+  end, before a T bit that may end the program). A register loaded from
+  VF00 microVU never clamps (`checkVFClamp`): the reciprocals ERCPR, ERSQRT,
+  ERSADD and ERLENG compute in the register they took for VF[fs], so where
+  that is VF00 their result is not clamped either (ADR 0069).
 
 **What is not carried out.** The T and M bits on a branch, the T bit with
 an XGKICK still to come at its block's end, PCSX2's XGKICK game fix, and

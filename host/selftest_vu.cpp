@@ -17,8 +17,10 @@
 // VF00 without w). The T bit elsewhere is in them, with its
 // interrupt enabled in half of the cases, and now and then a branch in a
 // branch's delay slot. Their branches go forward, so that every program
-// ends. Each mode is run three ways: clamp mode None, the same with the
-// I-bit game fix (Killzone's settings), clamp mode Normal. A program that
+// ends. Programs are run in several settings (CheckVuPrograms): the clamp
+// modes, the I-bit game fix (Killzone's settings), a third of the floats
+// NaN, encodings microVU knows nothing of, the other rounding modes, and the
+// VU add/sub, VU overflow and VU sync game fixes. A program that
 // differs is made as small as it still differs in and printed, with the
 // registers it uses as they began and as each side left them.
 //
@@ -831,17 +833,41 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	// So has the mode after it, VU1's alone.
 	Rng rngThread{seed ^ 0x4D545655ull};
 	const bool vuThread = EmuConfig.Speedhacks.vuThread;
-	static const struct
+	// And so has each mode after those (docs/adr/0069): the other clamp modes,
+	// the other rounding modes, and three game fixes of the VUs. (The fourth,
+	// XGKICK's, PS2Native does not carry out: its provider refuses it.)
+	Rng rngExtra{seed ^ 0x4558545241ull}, rngExtraSign{seed ^ 0x4558545253ull}, rngNearest{seed ^ 0x524E454152ull},
+		rngDown{seed ^ 0x52444F574Eull}, rngUp{seed ^ 0x525550ull}, rngAddSub{seed ^ 0x46414444ull},
+		rngVuOverflow{seed ^ 0x46564F56ull}, rngVuSync{seed ^ 0x46565359ull}, rngNormalNans{seed ^ 0x4E4F524D4Eull};
+	const FPControlRegister fpcr0 = EmuConfig.Cpu.VU0FPCR, fpcr1 = EmuConfig.Cpu.VU1FPCR;
+	const bool addSub = fixes.VuAddSubHack, vuOverflow = fixes.VUOverflowHack, vuSync = fixes.VUSyncHack;
+	struct Mode
 	{
 		bool overflow, ibit, nans, unknown, thread;
 		const char* what;
-	} kModes[] = {
+		Rng* rng = nullptr; // its own random numbers; none: the shared ones, or those above
+		bool extra = false, sign = false; // with overflow: the clamp modes Extra, and Extra + Preserve Sign
+		int round = -1; // an FPRoundMode for both VUs' programs, or -1 for theirs as they stand
+		bool addSub = false, vuOverflow = false, vuSync = false; // game fixes
+	};
+	const Mode kModes[] = {
 		{false, false, false, false, false, "clamp mode None"},
 		{false, true, false, false, false, "clamp mode None and the I-bit game fix (Killzone's)"},
 		{true, false, false, false, false, "clamp mode Normal"},
 		{false, false, true, false, false, "clamp mode None, a third of the floats NaN"},
 		{false, false, false, true, false, "clamp mode None, with encodings PCSX2's VU recompiler knows nothing of"},
 		{false, false, false, false, true, "clamp mode None, as on PCSX2's VU thread"},
+		{true, false, true, false, false, "clamp mode Normal, a third of the floats NaN", &rngNormalNans},
+		{true, false, true, false, false, "clamp mode Extra, a third of the floats NaN", &rngExtra, true},
+		{true, false, true, false, false, "clamp mode Extra + Preserve Sign, a third of the floats NaN", &rngExtraSign, true, true},
+		{true, false, false, false, false, "clamp mode Normal, rounding to the nearest", &rngNearest, false, false,
+			static_cast<int>(FPRoundMode::Nearest)},
+		{true, false, false, false, false, "clamp mode Normal, rounding down", &rngDown, false, false,
+			static_cast<int>(FPRoundMode::NegativeInfinity)},
+		{true, false, false, false, false, "clamp mode Normal, rounding up", &rngUp, false, false, static_cast<int>(FPRoundMode::PositiveInfinity)},
+		{true, false, false, false, false, "clamp mode Normal and the VU add/sub game fix", &rngAddSub, false, false, -1, true},
+		{true, false, false, false, false, "clamp mode Normal and the VU overflow game fix", &rngVuOverflow, false, false, -1, false, true},
+		{true, false, false, false, false, "clamp mode Normal and the VU sync game fix", &rngVuSync, false, false, -1, false, false, true},
 	};
 	// Both sides anew where the setting of PCSX2's VU thread changes: microVU
 	// makes its way into and out of a program then (mVUreset), and the two
@@ -854,6 +880,20 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		CpuMicroVU1.Reset();
 		ps2n::vu::Interpreter(1)->Reset();
 	};
+	// The same where the VUs' rounding changes: microVU sets the host's
+	// rounding to theirs on its way into a program only where it differs from
+	// the EE's, which it decides when it makes its way in (mVUdispatcherAB).
+	const auto setRounding = [&](FPControlRegister vu0, FPControlRegister vu1) {
+		if (EmuConfig.Cpu.VU0FPCR.bitmask == vu0.bitmask && EmuConfig.Cpu.VU1FPCR.bitmask == vu1.bitmask)
+			return;
+		VU0.VI[REG_VPU_STAT].UL &= ~0x707u;
+		EmuConfig.Cpu.VU0FPCR = vu0;
+		EmuConfig.Cpu.VU1FPCR = vu1;
+		CpuMicroVU0.Reset();
+		CpuMicroVU1.Reset();
+		ps2n::vu::Interpreter(0)->Reset();
+		ps2n::vu::Interpreter(1)->Reset();
+	};
 	int failures = 0;
 	for (int vu = 0; vu < 2; vu++)
 	{
@@ -862,18 +902,28 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 			if (mode.thread && vu == 0)
 				continue;
 			rec.vu0Overflow = rec.vu1Overflow = mode.overflow;
-			rec.vu0ExtraOverflow = rec.vu1ExtraOverflow = false;
-			rec.vu0SignOverflow = rec.vu1SignOverflow = false;
+			rec.vu0ExtraOverflow = rec.vu1ExtraOverflow = mode.extra;
+			rec.vu0SignOverflow = rec.vu1SignOverflow = mode.sign;
 			fixes.IbitHack = mode.ibit;
+			fixes.VuAddSubHack = mode.addSub;
+			fixes.VUOverflowHack = mode.vuOverflow;
+			fixes.VUSyncHack = mode.vuSync;
 			s_nanOften = mode.nans;
 			s_unknownOften = mode.unknown;
 			s_vuThread = mode.thread;
 			setVuThread(mode.thread);
-			failures += CheckPrograms(vu, trials, run, mode.thread ? rngThread : mode.unknown ? rngUnknown : rng, mode.what);
+			if (mode.round < 0)
+				setRounding(fpcr0, fpcr1);
+			else
+				setRounding(FPControlRegister(fpcr0).SetRoundMode(static_cast<FPRoundMode>(mode.round)),
+					FPControlRegister(fpcr1).SetRoundMode(static_cast<FPRoundMode>(mode.round)));
+			Rng& r = mode.rng ? *mode.rng : mode.thread ? rngThread : mode.unknown ? rngUnknown : rng;
+			failures += CheckPrograms(vu, trials, run, r, mode.what);
 		}
 	}
 	s_vuThread = false;
 	setVuThread(vuThread);
+	setRounding(fpcr0, fpcr1);
 	vu1Thread.mtvuInterrupts.store(0, std::memory_order_relaxed);
 	s_nanOften = false;
 	s_unknownOften = false;
@@ -884,6 +934,9 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	rec.vu1ExtraOverflow = e1;
 	rec.vu1SignOverflow = s1;
 	fixes.IbitHack = ibit;
+	fixes.VuAddSubHack = addSub;
+	fixes.VUOverflowHack = vuOverflow;
+	fixes.VUSyncHack = vuSync;
 	VU0.VI[REG_FBRST].UL = fbrst;
 	VU0.VI[REG_VPU_STAT].UL &= ~0x707u;
 	return failures;

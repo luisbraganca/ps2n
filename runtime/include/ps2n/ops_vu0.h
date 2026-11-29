@@ -431,8 +431,24 @@ namespace ps2n::ee::vu0
 		}
 
 		// ADD_SS_TriAceHack: VADDi of one component with PCSX2's VU add/sub game
-		// fix (runtime/ops_vu0.cpp).
-		__m128 TriAceAdd(__m128 to, __m128 from, uint32_t dest);
+		// fix. Of the two, the one whose exponent is smaller by 25 or more is
+		// replaced by a zero of its sign, and nothing is clamped. Inline: the
+		// micro code's steps call it too, compiled into a module, which imports
+		// nothing that is not PS2N_API (ADR 0069).
+		PS2N_VU0_INLINE __m128 TriAceAdd(__m128 to, __m128 from, uint32_t dest)
+		{
+			const int lane = dest == 8 ? 0 : (dest == 4 ? 1 : (dest == 2 ? 2 : 3));
+			alignas(16) uint32_t a[4], b[4];
+			_mm_store_si128(reinterpret_cast<__m128i*>(a), Int(to));
+			_mm_store_si128(reinterpret_cast<__m128i*>(b), Int(from));
+			uint32_t x = a[lane], y = b[lane];
+			const int diff = static_cast<int>((y >> 23) & 0xFF) - static_cast<int>((x >> 23) & 0xFF);
+			if (diff <= -25)
+				y &= 0x80000000u;
+			else if (diff >= 25)
+				x &= 0x80000000u;
+			return Broadcast(Bits(ADDSS(Scalar(x), Scalar(y))));
+		}
 
 		enum class Kind
 		{

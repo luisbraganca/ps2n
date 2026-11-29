@@ -1176,12 +1176,25 @@ public:
 			}
 			if (op.uOp.tBit && !op.isBdelay && !op.lOp.branch)
 			{
-				// mVUDoTBit: with the T bit enabled, the program ends here.
+				// mVUDoTBit: with the T bit enabled, the program ends here, and
+				// microVU lets go the registers it caches without writing back the
+				// ones it did not write: what they held clamped goes back first,
+				// and is put back after, where the program goes on (UnholdVf
+				// exchanges the two).
 				for (size_t k = 0; k < b.tBits.size(); k++)
 				{
 					if (b.tBits[k].pair == i)
 					{
+						auto unholdAll = [&] {
+							for (const HostXmm& x : xmm_)
+							{
+								if (x.held && x.vf > 0)
+									Emit(StepOp::UnholdVf, static_cast<uint32_t>(x.vf), static_cast<uint32_t>(x.held));
+							}
+						};
+						unholdAll();
 						Emit(StepOp::TBit, static_cast<uint32_t>(k), vu1 ? 1 : 0);
+						unholdAll();
 						break;
 					}
 				}
@@ -1189,6 +1202,10 @@ public:
 			if (op.doXGKICK && !op.lOp.isKick)
 				XgkickDelay();
 		}
+		// The block's end: microVU writes back what it wrote and lets go the
+		// rest, what it held clamped there (LetGo).
+		for (int x = 0; x < kXmmTotal; x++)
+			LetGo(x);
 		// How the program goes on from the block (the step Leave), and what
 		// its link does first where it has one (mVUsetupBranch).
 		const uint32_t setup = SetupOf(b);
@@ -1469,6 +1486,11 @@ private:
 		int count = 0;
 		bool needed = false;
 		bool isZero = false;
+		// Not microVU's: the components microVU clamped where the register holds
+		// them, which the machine's register has clamped too while the ones it
+		// had before are kept beside (HoldVf), until the host register is
+		// written back (for good) or let go (they go back: LetGo). Clamped.
+		int held = 0;
 	};
 	static constexpr int kXmmTotal = 15;
 	static constexpr int kXmmPQ = 15;
@@ -1502,7 +1524,11 @@ private:
 		}
 		return FindFreeXmmRec(0);
 	}
-	void ClearXmm(int i) { xmm_[i] = HostXmm{}; } // clearReg
+	void ClearXmm(int i) // clearReg
+	{
+		LetGo(i);
+		xmm_[i] = HostXmm{};
+	}
 	void WriteBackXmm(int i, bool invalidateRegs = true) // writeBackReg
 	{
 		HostXmm& x = xmm_[i];
@@ -1552,6 +1578,9 @@ private:
 				continue;
 			if (mergeRegs == 1)
 			{
+				// The components written are merged into the register that
+				// caches the same VF register, which is then written back whole.
+				Written(j);
 				xmm_[j].xyzw = 0xf;
 				xmm_[j].count = counter_;
 				mergeRegs = 2;
@@ -1586,15 +1615,19 @@ private:
 						{
 							z = FindFreeXmm();
 							WriteBackXmm(z);
+							LetGo(z);
 							m.count = counter_;
 						}
-						else if (load != write || xyzw != 0xf)
+						else
 						{
-							WriteBackXmm(i);
+							if (load != write || xyzw != 0xf)
+								WriteBackXmm(i);
+							Written(z); // the cached register itself, to be written back
 						}
 						xmm_[z].vf = write;
 						xmm_[z].xyzw = xyzw;
 						xmm_[z].isZero = load == 0;
+						Overwritten(z, write, xyzw);
 					}
 					xmm_[z].count = counter_;
 					xmm_[z].needed = true;
@@ -1604,10 +1637,12 @@ private:
 		}
 		const int x = FindFreeXmm();
 		WriteBackXmm(x);
+		LetGo(x);
 		if (write >= 0)
 		{
 			xmm_[x].vf = write;
 			xmm_[x].xyzw = xyzw;
+			Overwritten(x, write, xyzw);
 		}
 		else
 		{
@@ -1618,6 +1653,78 @@ private:
 		xmm_[x].count = counter_;
 		xmm_[x].needed = true;
 		return x;
+	}
+
+	// ---- what microVU clamps where it holds it (the clamp modes Extra) ----------------------
+	// clampOp (microVU_Misc.inl) clamps the operands of an addition,
+	// subtraction, multiplication or division in the host registers that hold
+	// them (mVUclamp3). Most are copies; two are the registers microVU caches a
+	// register in: ACC's, the second operand of MADD's addition (FMACc), and
+	// the divisor's where a DIV divides by its x component (DIV). What such a
+	// register holds is then clamped: for the instructions after, which read
+	// it there, and for the machine's register where it is written back. The
+	// steps compute on the machine's registers, so it is clamped there now: for
+	// good where the host register is to be written back (ClampVf), and else
+	// with what it held kept beside (HoldVf), to go back where microVU lets
+	// the host register go without writing it back (LetGo: evicted, cleared,
+	// at the block's end, and before a T bit that may end the program).
+	//
+	// Components `lanes` of host register `i` clamped where microVU holds them;
+	// `also`, mode::kUnlessZero where that is done only as the code runs.
+	void Clamped(int i, int lanes, uint32_t also = 0)
+	{
+		if (i < 0 || i >= kXmmTotal || xmm_[i].vf <= 0 || xmm_[i].vf > 32 || xmm_[i].isZero)
+			return;
+		HostXmm& x = xmm_[i];
+		const uint32_t r = static_cast<uint32_t>(x.vf);
+		if (x.xyzw) // to be written back: those components, for good
+		{
+			if (lanes & x.xyzw)
+				Emit(StepOp::ClampVf, r, static_cast<uint32_t>(lanes & x.xyzw), ClampBits() | also);
+			return;
+		}
+		const int hold = lanes & ~x.held;
+		if (hold)
+		{
+			Emit(StepOp::HoldVf, r, static_cast<uint32_t>(hold), ClampBits() | also, HeldOf(x.vf) ? 0 : 1);
+			x.held |= hold;
+		}
+	}
+	// Host register `i` is to be written back: what it holds clamped is the
+	// machine's for good.
+	void Written(int i) { xmm_[i].held = 0; }
+	// Host register `i`, written as `vf`, components `xyzw`: the instruction's
+	// step writes them in the machine's register, so another host register
+	// that holds them clamped has nothing of them to give back.
+	void Overwritten(int i, int vf, int xyzw)
+	{
+		if (vf <= 0)
+			return;
+		for (int k = 0; k < kXmmTotal; k++)
+		{
+			if (k != i && xmm_[k].vf == vf)
+				xmm_[k].held &= ~xyzw;
+		}
+	}
+	// microVU lets host register `i` go without writing it back: what it held
+	// clamped goes back as it was.
+	void LetGo(int i)
+	{
+		HostXmm& x = xmm_[i];
+		if (x.held && x.vf > 0)
+			Emit(StepOp::UnholdVf, static_cast<uint32_t>(x.vf), static_cast<uint32_t>(x.held));
+		x.held = 0;
+	}
+	// The components of VF register `vf` held clamped, in any host register.
+	int HeldOf(int vf) const
+	{
+		int lanes = 0;
+		for (const HostXmm& x : xmm_)
+		{
+			if (x.vf == vf)
+				lanes |= x.held;
+		}
+		return lanes;
 	}
 	void FlushCallerSavedXmms() // flushCallerSavedRegisters, its VF half
 	{
@@ -1662,6 +1769,12 @@ private:
 				const int t = ftf ? AllocXmm(ft, 0, one(ftf)) : AllocXmm(ft);
 				const int s = AllocXmm(fs, 0, one(fsf));
 				const int t1 = AllocXmm();
+				// The division clamps its operands where they are (clampOp): by x,
+				// the divisor's is the register that caches it (Clamped). Where the
+				// divisor compares equal to zero microVU divides not, and a
+				// denormal divisor stays as it is (mode::kUnlessZero).
+				if (!ftf && clamp.extra)
+					Clamped(t, 8, mode::kUnlessZero);
 				DoneXmm(s);
 				DoneXmm(t);
 				DoneXmm(t1);
@@ -1926,6 +2039,11 @@ private:
 		const bool swapMul = !single && Swapped(sReg, f.ft);
 		const bool swapAdd = !single && Swapped(sReg, accReg);
 		FlagTemps(op, dest, f.tempFt >= 0, false);
+		// In the clamp modes Extra the addition clamps both its operands where
+		// they are (clampOp): ACC in the register that caches it, the
+		// destination's component (moved to the first lane) or all four.
+		if (clamp.extra)
+			Clamped(accReg, single ? static_cast<int>(dest) : 0xf);
 		DoneXmm(sReg);
 		DoneXmm(f.ft);
 		DoneXmm(accReg);

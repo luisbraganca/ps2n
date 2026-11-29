@@ -13,7 +13,8 @@ This starts the command on another desktop of the same session (CreateDesktop),
 where everything it starts in turn stays too, and waits for it. Every two
 seconds it looks at that desktop: a ps2n-host that has a dialog box open there
 would wait for a click that never comes, so it is stopped, and the log says
-so. Only there: nothing on the visible desktop is touched.
+so, with what the box said (an assertion of PCSX2's names itself there and
+nowhere else). Only there: nothing on the visible desktop is touched.
 
 Give it a whole command line (-Command), or one of this folder's scripts
 (-Script, with -Arguments and -Output), which it wraps so that everything the
@@ -91,6 +92,7 @@ public static class Ps2nHidden {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
   public static int Run(string command, string desktop, string log) {
     // GENERIC_ALL: the desktop is this process's own.
     IntPtr desk = CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000u, IntPtr.Zero);
@@ -108,7 +110,10 @@ public static class Ps2nHidden {
           var p = Process.GetProcessById((int)pid);
           if (p.ProcessName == "ps2n-host") {
             var t = new StringBuilder(256); GetWindowText(h, t, 256);
-            System.IO.File.AppendAllText(log, DateTime.Now.ToString("HH:mm:ss") + " a dialog of ps2n-host " + pid + " ('" + t + "'): stopped\n");
+            // A message box's text is its static control 0xFFFF (an assertion of PCSX2's says which).
+            var m = new StringBuilder(1024); GetWindowText(GetDlgItem(h, 0xFFFF), m, 1024);
+            System.IO.File.AppendAllText(log, DateTime.Now.ToString("HH:mm:ss") + " a dialog of ps2n-host " + pid + " ('" + t + "'): stopped; it said: " +
+              m.ToString().Replace("\r", " ").Replace("\n", " ") + "\n");
             p.Kill();
           }
         } catch (Exception) {}

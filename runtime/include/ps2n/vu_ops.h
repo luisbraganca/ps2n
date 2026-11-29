@@ -132,6 +132,7 @@ namespace ps2n::vu
 		inline constexpr uint32_t kSubtract = 1u << 16; // FMACb: MSUBA, not MADDA
 		inline constexpr uint32_t kWriteQ = 1u << 17; // which instance of Q is written
 		inline constexpr uint32_t kWriteP = 1u << 18; // which instance of P
+		inline constexpr uint32_t kUnlessZero = 1u << 19; // ClampVf, HoldVf: not where x compares equal to zero (DIV's divisor)
 	} // namespace mode
 
 	// Where an instruction's flags go, in a step's "flags" operand.
@@ -172,7 +173,16 @@ namespace ps2n::vu
 		struct Mem
 		{
 			Ctx& c;
+			// What HoldVf keeps of VF registers and ACC (32) while a block runs,
+			// for UnholdVf: written before it is read.
+			__m128 held_[33];
 
+			PS2N_VU_OP explicit Mem(Ctx& ctx)
+				: c(ctx)
+			{
+			}
+
+			PS2N_VU_OP __m128& held(uint32_t r) { return held_[r]; }
 			PS2N_VU_OP __m128 vf(uint32_t r) const { return _mm_load_ps(c.R->VF[r].F); }
 			PS2N_VU_OP void setVf(uint32_t r, __m128 v) { _mm_store_ps(c.R->VF[r].F, v); }
 			PS2N_VU_OP uint32_t vfLane(uint32_t r, uint32_t lane) const { return c.R->VF[r].UL[lane]; }
@@ -1123,10 +1133,13 @@ namespace ps2n::vu
 			return v;
 		}
 
-		// 1 / x: one loaded into its own register, then SSE_DIVSS.
-		PS2N_VU_OP __m128 Rcp(__m128 x, const d::Clamp& c)
+		// 1 / x: one loaded into its own register, then SSE_DIVSS. ERCPR,
+		// ERSQRT, ERSADD and ERLENG load it into the register they took for
+		// VF[fs], which is clamped only where that is not VF00 (`toClampable`,
+		// checkVFClamp); EEXP into a temporary one.
+		PS2N_VU_OP __m128 Rcp(__m128 x, const d::Clamp& c, bool toClampable = true)
 		{
-			return d::Compute(d::Arith::Div, d::Scalar(0x3f800000u), true, x, true, c);
+			return d::Compute(d::Arith::Div, d::Scalar(0x3f800000u), toClampable, x, true, c);
 		}
 
 		// mVU_EATAN_: the series of `t` in odd powers, plus pi / 4.
@@ -1157,9 +1170,9 @@ namespace ps2n::vu
 			switch (static_cast<EfuOp>(which))
 			{
 				case EfuOp::Esadd: p = DPPS71(a.vf(fs)); break;
-				case EfuOp::Ersadd: p = Rcp(DPPS71(a.vf(fs)), c); break;
+				case EfuOp::Ersadd: p = Rcp(DPPS71(a.vf(fs)), c, fsClampable); break;
 				case EfuOp::Eleng: p = d::SQRTSS(DPPS71(a.vf(fs))); break;
-				case EfuOp::Erleng: p = Rcp(d::SQRTSS(DPPS71(a.vf(fs))), c); break;
+				case EfuOp::Erleng: p = Rcp(d::SQRTSS(DPPS71(a.vf(fs))), c, fsClampable); break;
 				case EfuOp::EatanXY:
 				case EfuOp::EatanXZ:
 				{
@@ -1183,8 +1196,8 @@ namespace ps2n::vu
 					break;
 				}
 				case EfuOp::Esqrt: p = d::SQRTSS(_mm_and_ps(d::Scalar(a.vfLane(fs, fsf)), d::All(0x7fffffffu))); break;
-				case EfuOp::Ersqrt: p = Rcp(d::SQRTSS(_mm_and_ps(d::Scalar(a.vfLane(fs, fsf)), d::All(0x7fffffffu))), c); break;
-				case EfuOp::Ercpr: p = Rcp(d::Scalar(a.vfLane(fs, fsf)), c); break;
+				case EfuOp::Ersqrt: p = Rcp(d::SQRTSS(_mm_and_ps(d::Scalar(a.vfLane(fs, fsf)), d::All(0x7fffffffu))), c, fsClampable); break;
+				case EfuOp::Ercpr: p = Rcp(d::Scalar(a.vfLane(fs, fsf)), c, fsClampable); break;
 				case EfuOp::Esin: // x + s2 x^3 + s3 x^5 + s4 x^7 + s5 x^9
 				{
 					const __m128 x = d::Scalar(a.vfLane(fs, fsf));
@@ -1291,6 +1304,61 @@ namespace ps2n::vu
 		PS2N_VU_OP void SetXgkick(A& a, uint32_t h)
 		{
 			a.c.VIxgkick = a.h(h);
+		}
+
+		// What microVU's clamp modes Extra clamp of a VF register or of ACC (`r`
+		// 32) in the host register microVU caches it in: an operand clamped
+		// where it is (clampOp, mVUclamp3), which the instructions after read
+		// from there, and which goes back to the register where that is written
+		// back (runtime/vu_interp.cpp, Planner::Clamped).
+		template <class A>
+		PS2N_VU_OP __m128 HeldReg(A& a, uint32_t r)
+		{
+			return r == 32 ? a.acc() : a.vf(r);
+		}
+		template <class A>
+		PS2N_VU_OP void SetHeldReg(A& a, uint32_t r, uint32_t lanes, __m128 v)
+		{
+			if (r == 32)
+				WriteACC(a, lanes, v);
+			else
+				WriteVF(a, r, lanes, v);
+		}
+		// Whether the clamp is made: a DIV's divisor (mode::kUnlessZero) only
+		// where microVU divides, not where it compares equal to zero under the
+		// control register, as a denormal does, which the clamp would make zero.
+		template <class A>
+		PS2N_VU_OP bool HeldClamps(A& a, uint32_t r, uint32_t m)
+		{
+			return !(m & mode::kUnlessZero) || !d::IsZero(HeldReg(a, r));
+		}
+		// For good: microVU writes the host register back.
+		template <class A>
+		PS2N_VU_OP void ClampVf(A& a, uint32_t r, uint32_t lanes, uint32_t m)
+		{
+			if (HeldClamps(a, r, m))
+				SetHeldReg(a, r, lanes, d::Clamp3(HeldReg(a, r), ClampOf(m), true));
+		}
+		// Until microVU lets the host register go: the components as they were
+		// are kept beside (the accessor's held()), for UnholdVf; with those of
+		// the register kept already, where some are (`first` 0).
+		template <class A>
+		PS2N_VU_OP void HoldVf(A& a, uint32_t r, uint32_t lanes, uint32_t m, uint32_t first)
+		{
+			const __m128 v = HeldReg(a, r);
+			a.held(r) = first ? v : d::Float(d::Merge(d::Int(a.held(r)), d::Int(v), lanes));
+			if (HeldClamps(a, r, m))
+				SetHeldReg(a, r, lanes, d::Clamp3(v, ClampOf(m), true));
+		}
+		// The components kept beside exchanged with the register's: as they
+		// were, and what they held clamped kept in turn, for a second UnholdVf
+		// to put back (a T bit's, where the program goes on).
+		template <class A>
+		PS2N_VU_OP void UnholdVf(A& a, uint32_t r, uint32_t lanes)
+		{
+			const __m128 now = HeldReg(a, r);
+			SetHeldReg(a, r, lanes, a.held(r));
+			a.held(r) = d::Float(d::Merge(d::Int(a.held(r)), d::Int(now), lanes));
 		}
 	} // namespace step
 } // namespace ps2n::vu

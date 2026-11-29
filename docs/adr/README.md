@@ -357,7 +357,9 @@ The numbers are the records' own; each is in the list below.
   4:3/3:2" (`ps2n::game::SetDefaults`). Made changeable since, each once
   checked against PCSX2: VU1 on PCSX2's VU thread (ADR 0051); INTC spin
   detection, wait loop detection and EE cycle skipping, then Instant VU1, fast
-  memory access and the game fixes PCSX2's core carries out itself (ADR 0069).
+  memory access and the game fixes PCSX2's core carries out itself, then the
+  rounding modes, the VUs' clamping modes and five game fixes of the VUs and
+  the FPU (ADR 0069).
 - [ADR 0033](0033-the-wizards-step-ends-what-the-folder-needs-for-others-is-a-step-of-its-own.md):
   P4.5 is done: the maintainer's run of 2026-11-18 (Gran Turismo 3, made
   without a command line, three settings changed) counts for its
@@ -1068,3 +1070,22 @@ The numbers are the records' own; each is in the list below.
     committed and pushed; next, the rounding and clamping modes and the game
     fixes of the processors, each put right where PS2Native is not PCSX2's
     run.
+  - **The third step,** at their "2. Ok": the four rounding modes, the VUs'
+    clamping modes, and the FPU multiply, VU add/sub, I-bit, VU overflow and
+    VU sync fixes made changeable. Put right on the way: micro code in the
+    VUs' Extra clamping modes, whose operands microVU clamps where it holds
+    them (ACC for MADD, a DIV's divisor; steps `ClampVf`, `HoldVf`,
+    `UnholdVf`), with the EFU's reciprocals of VF00 and a denormal divisor;
+    and the VU add/sub fix's step, which a module could not link. Left fixed:
+    the EE FPU's clamping mode, whose other modes give results in PCSX2 that
+    depend on its register allocation (listed in the execution model); the
+    XGKick sync fix, which PS2Native's VU provider does not carry out (the
+    list of settings still fixed had it wrong); the full VU0 sync. With the
+    VU sync fix stock PCSX2's run depends on where its memory lies (ADR
+    0056), so the console-recorded VU programs are not compared at it. The
+    second step's record had said its Killzone runs were drawn with Direct3D
+    12; they had the null renderer (corrected, the two picture fixes run
+    again with Direct3D 12).
+  - **The maintainer's answers** ("1. Yes", "2. No", "3. Ok"): the third step
+    committed and pushed; their game folders keep their programs until the
+    next release; next, the VU XGKick sync fix.

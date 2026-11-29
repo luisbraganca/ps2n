@@ -43,7 +43,9 @@ namespace ps2n::game
 	// (docs/adr/0069): four speed hacks, INTC spin detection (IntcStat), wait
 	// loop detection (WaitLoop), EE cycle skipping (EECycleSkip) and Instant VU1
 	// (vu1Instant); and, in sections fixed otherwise (kChangeableKeys), fast
-	// memory access and the game fixes that PCSX2's core carries out itself.
+	// memory access, the game fixes that PCSX2's core carries out itself, the
+	// rounding modes, the VUs' clamping modes, and five game fixes of the VUs
+	// and the FPU.
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
 	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {{"EmuCore/Speedhacks", "vuFlagHack"},
 		{"EmuCore", "EnablePatches"}, {"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"},
@@ -52,14 +54,28 @@ namespace ps2n::game
 		{"EmuCore", "RtcHour"}, {"EmuCore", "RtcMinute"}, {"EmuCore", "RtcSecond"}};
 
 	// The keys of the fixed sections that are not fixed (docs/adr/0069): PCSX2's
-	// fast memory access, which PS2Native's EE follows, faults and all; and the
-	// game fixes that live in PCSX2's core (its events, DMA, GIF, VIF and GS),
-	// where PS2Native's providers have nothing of their own.
+	// fast memory access, which PS2Native's EE follows, faults and all; the game
+	// fixes that live in PCSX2's core (its events, DMA, GIF, VIF and GS), where
+	// PS2Native's providers have nothing of their own; the rounding modes of the
+	// EE's FPU, of its division and of the VUs, and the VUs' clamping modes,
+	// which PS2Native's semantics read as they run; the game fixes of the VUs
+	// and the FPU that PS2Native's semantics carry out as PCSX2's recompilers
+	// do. Not the EE FPU's clamping mode: in its modes None and Extra + Preserve
+	// Sign what PCSX2's recompiler computes depends on which of the FPU's
+	// registers its allocator holds in host registers, which PS2Native does not
+	// follow, and with Full none of the game's compiled code runs. Nor the
+	// XGKICK game fix, which PS2Native's VU provider refuses, nor the full VU0
+	// sync, which the game's compiled code is made for.
 	inline constexpr std::pair<const char*, const char*> kChangeableKeys[] = {{"EmuCore/CPU/Recompiler", "EnableFastmem"},
 		{"EmuCore/Gamefixes", "EETimingHack"}, {"EmuCore/Gamefixes", "InstantDMAHack"}, {"EmuCore/Gamefixes", "DMABusyHack"},
 		{"EmuCore/Gamefixes", "GIFFIFOHack"}, {"EmuCore/Gamefixes", "VIFFIFOHack"}, {"EmuCore/Gamefixes", "VIF1StallHack"},
 		{"EmuCore/Gamefixes", "OPHFlagHack"}, {"EmuCore/Gamefixes", "SoftwareRendererFMVHack"},
-		{"EmuCore/Gamefixes", "BlitInternalFPSHack"}};
+		{"EmuCore/Gamefixes", "BlitInternalFPSHack"}, {"EmuCore/CPU", "FPU.Roundmode"}, {"EmuCore/CPU", "FPUDiv.Roundmode"},
+		{"EmuCore/CPU", "VU0.Roundmode"}, {"EmuCore/CPU", "VU1.Roundmode"}, {"EmuCore/CPU/Recompiler", "vu0Overflow"},
+		{"EmuCore/CPU/Recompiler", "vu0ExtraOverflow"}, {"EmuCore/CPU/Recompiler", "vu0SignOverflow"},
+		{"EmuCore/CPU/Recompiler", "vu1Overflow"}, {"EmuCore/CPU/Recompiler", "vu1ExtraOverflow"},
+		{"EmuCore/CPU/Recompiler", "vu1SignOverflow"}, {"EmuCore/Gamefixes", "FpuMulHack"}, {"EmuCore/Gamefixes", "VuAddSubHack"},
+		{"EmuCore/Gamefixes", "IbitHack"}, {"EmuCore/Gamefixes", "VUOverflowHack"}, {"EmuCore/Gamefixes", "VUSyncHack"}};
 	bool IsChangeableKey(std::string_view section, std::string_view key);
 
 	// The fixed settings a game's own settings file sets, "section/key" each.

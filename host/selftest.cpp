@@ -974,6 +974,28 @@ namespace
 		}
 	}
 
+	// PCSX2's game fix for the FPU's multiplication (Gamefixes.FpuMulHack, for
+	// Tales of Destiny) gives one product of its own, where fs is 0x3E800000
+	// and ft 0x40490FDB (FPU_MUL in x86/iFPU.cpp): those operands, often, and
+	// at times the other way round, which it leaves alone.
+	void ShapeFpuMulHack(u32 word, State* start, Rng& rng)
+	{
+		const u32 fs = (word >> 11) & 31, ft = (word >> 16) & 31;
+		if (fs == ft)
+			return;
+		const u32 kind = rng.Below(4);
+		if (kind < 2)
+		{
+			start->fpr[fs] = 0x3E800000u;
+			start->fpr[ft] = 0x40490FDBu;
+		}
+		else if (kind == 2)
+		{
+			start->fpr[fs] = 0x40490FDBu;
+			start->fpr[ft] = 0x3E800000u;
+		}
+	}
+
 	int CheckExponentDifferences(Rng& rng, const char* what)
 	{
 		static const Op kAdders[] = {Op::ADD_S, Op::SUB_S, Op::ADDA_S, Op::SUBA_S, Op::MADD_S, Op::MSUB_S, Op::MADDA_S, Op::MSUBA_S};
@@ -1077,6 +1099,83 @@ namespace
 		set_vu(overflow, extra, sign, true);
 		failures += CheckOps(vu0, Oracle::Recompiler, options.jit_trials, "VU0 with the I-bit, VU add/sub and VU overflow game fixes", rng);
 		set_vu(overflow, extra, sign, false);
+
+		// The FPU's multiplications with PCSX2's game fix for them, on the
+		// operands it gives a product of its own for as well as on others
+		// (docs/adr/0069).
+		{
+			const bool mul_hack = fixes.FpuMulHack;
+			fixes.FpuMulHack = true;
+			recCpu.Reset();
+			static const Op kMultipliers[] = {Op::MUL_S, Op::MULA_S, Op::MADD_S, Op::MSUB_S, Op::MADDA_S, Op::MSUBA_S};
+			u32 cases = 0, failed_ops = 0;
+			for (const Op op : kMultipliers)
+			{
+				const Tally tally = CheckOp(op, Oracle::Recompiler, options.jit_trials, rng, ShapeFpuMulHack);
+				cases += tally.run;
+				if (tally.failed || tally.run == 0)
+				{
+					failed_ops++;
+					std::fprintf(stderr, "  %s: %u of %u cases differ from PCSX2's recompiler\n", r5900::mnemonic(op), tally.failed, tally.run);
+				}
+			}
+			std::fprintf(stderr,
+				"selftest: the FPU's multiplications with the FPU multiply game fix, against PCSX2's recompiler: %zu instructions, %u cases,"
+				" %u instructions differ\n",
+				std::size(kMultipliers), cases, failed_ops);
+			failures += static_cast<int>(failed_ops);
+			fixes.FpuMulHack = mul_hack;
+			recCpu.Reset();
+		}
+
+		// The FPU, and VU0's instructions in the EE's code, which compute under
+		// the same rounding, in PCSX2's other rounding modes for the FPU
+		// (EmuCore/CPU/FPU.Roundmode, towards zero by default; docs/adr/0069).
+		// The core sets the host's rounding to that mode when the machine starts
+		// (FPControlRegister::SetCurrent); the recompiler's code and PS2Native's
+		// functions compute under it, and each sets another itself where it needs
+		// one (division, the square root). Then division's own mode
+		// (FPUDiv.Roundmode, to the nearest by default), for the instructions the
+		// recompiler computes under it.
+		{
+			std::vector<Op> fpu_and_vu0 = fpu;
+			fpu_and_vu0.insert(fpu_and_vu0.end(), vu0.begin(), vu0.end());
+			const std::vector<Op> divisions = {Op::DIV_S, Op::SQRT_S, Op::RSQRT_S};
+			const FPControlRegister standing = EmuConfig.Cpu.FPUFPCR, standing_div = EmuConfig.Cpu.FPUDivFPCR;
+			static const struct
+			{
+				FPRoundMode mode;
+				const char* fpu;
+				const char* div;
+			} kRounds[] = {
+				{FPRoundMode::Nearest, "the FPU and VU0 rounding to the nearest", "the FPU's division rounding to the nearest"},
+				{FPRoundMode::NegativeInfinity, "the FPU and VU0 rounding down", "the FPU's division rounding down"},
+				{FPRoundMode::PositiveInfinity, "the FPU and VU0 rounding up", "the FPU's division rounding up"},
+				{FPRoundMode::ChopZero, "the FPU and VU0 rounding towards zero", "the FPU's division rounding towards zero"},
+			};
+			for (const auto& round : kRounds)
+			{
+				if (round.mode == standing.GetRoundMode())
+					continue; // the standing mode, checked above
+				EmuConfig.Cpu.FPUFPCR = FPControlRegister(standing).SetRoundMode(round.mode);
+				FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
+				recCpu.Reset();
+				failures += CheckOps(fpu_and_vu0, Oracle::Recompiler, options.jit_trials, round.fpu, rng);
+				failures += CheckExponentDifferences(rng, round.fpu);
+			}
+			EmuConfig.Cpu.FPUFPCR = standing;
+			FPControlRegister::SetCurrent(standing);
+			for (const auto& round : kRounds)
+			{
+				if (round.mode == standing_div.GetRoundMode())
+					continue;
+				EmuConfig.Cpu.FPUDivFPCR = FPControlRegister(standing_div).SetRoundMode(round.mode);
+				recCpu.Reset();
+				failures += CheckOps(divisions, Oracle::Recompiler, options.jit_trials, round.div, rng);
+			}
+			EmuConfig.Cpu.FPUDivFPCR = standing_div;
+			recCpu.Reset();
+		}
 
 		return failures;
 	}

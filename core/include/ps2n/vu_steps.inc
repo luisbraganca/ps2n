@@ -126,6 +126,19 @@ PS2N_VU_STEP(SetXgkick, 1) // h: the address of an XGKICK, to wait
 // exchanged with their other instances.
 PS2N_VU_STEP_CONTROL(Leave, 3) // how, the conditional branch's opcode, what the link does first
 
+// ---- added since, numbered after the rest so that every plan made before keeps its key ---------
+// In the clamp modes Extra, microVU clamps the operands of its arithmetic in the host registers
+// that hold them (clampOp, mVUclamp3), and some of those are the registers it caches a VF register
+// or ACC in: ACC's for MADD, the divisor's for a DIV of its x component. What it holds there is
+// then clamped: what the instructions after read from it, and what goes back to the register where
+// it is written back. The machine's register is clamped so too, and where microVU lets the host
+// register go without writing it back, the components go back as they were (runtime/vu_interp.cpp,
+// Planner::Clamped). "r": a VF register, or 32 for ACC. A DIV's divisor is clamped only where it
+// does not compare equal to zero, where microVU divides (the mode's bit kUnlessZero).
+PS2N_VU_STEP(ClampVf, 3) // r, components, mode: clamped as microVU clamps an operand, for good
+PS2N_VU_STEP(HoldVf, 4) // r, components, mode, 1 where none of r is kept yet: the same, kept as they were beside
+PS2N_VU_STEP(UnholdVf, 2) // r, components: exchanged with those kept beside, so as they were before HoldVf
+
 #ifdef PS2N_VU_STEP_CONTROL_DEFAULTED
 #undef PS2N_VU_STEP_CONTROL
 #undef PS2N_VU_STEP_CONTROL_DEFAULTED

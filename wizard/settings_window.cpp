@@ -141,9 +141,10 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			QStringLiteral("tools-line"),
 			tr("<strong>Game Fixes Settings</strong><hr>Game Fixes can work around incorrect emulation in some titles.<br>However, they can "
 			   "also cause problems in games if used incorrectly.<br>It is best to leave them all disabled unless advised otherwise.") +
-				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game. Those PCSX2's core carries out itself, of "
-				   "its timing, its DMA, GIF and VIF and the picture, can be changed here; those of the processors PS2Native carries out "
-				   "are not changed here yet.</b>"));
+				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game, and all but four can be changed here. "
+				   "Those four stay as the database has them: the VU XGKick sync, which PS2Native does not carry out; the full VU0 "
+				   "sync, which the game's translated code is made for; and the MPEG skip and the Goemon TLB fix, which live in PCSX2's "
+				   "translation of the code.</b>"));
 	}
 
 	addWidget(m_graphics_settings = new GraphicsSettingsWidget(this, m_ui.settingsContainer), tr("Graphics"), QStringLiteral("image-fill"),
@@ -164,8 +165,8 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 		tr("<strong>Advanced Settings</strong><hr>These are advanced options to determine the configuration of the simulated "
 		   "console.<br><br>Mouse over an option for additional information, and Shift+Wheel to scroll this panel.") +
 			tr("<br><br><b>What PS2Native carries out in PCSX2's place, the processors and the time they count, stays as PCSX2 "
-			   "has it, which the game's code was checked against, but for wait loop detection, INTC spin detection, fast memory "
-			   "access and Instant VU1, checked with each setting.</b>"));
+			   "has it, which the game's code was checked against, but for the rounding modes, the VUs' clamping modes, wait loop "
+			   "detection, INTC spin detection, fast memory access and Instant VU1, checked with each setting.</b>"));
 
 	// What PS2Native carries out in PCSX2's place (the EE, its FPU, the VUs,
 	// the IOP, and the time they count), and what the runtime decides itself,
@@ -174,10 +175,11 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 	// them: the EE's cycle rate, checked at every rate (G17), and what was
 	// checked at every value since (docs/adr/0069): four speed hacks, INTC
 	// spin detection, wait loop detection, EE cycle skipping and Instant VU1;
-	// fast memory access; the game fixes PCSX2's core carries out itself
-	// (ps2n::game::kChangeableKeys). Each fixed one says so, in its help and
-	// its tooltip. Kept out of the game's settings file too, so that a value
-	// written there before does not stand.
+	// fast memory access; the game fixes PCSX2's core carries out itself; the
+	// rounding modes and the VUs' clamping modes; five game fixes of the VUs
+	// and the FPU (ps2n::game::kChangeableKeys). Each fixed one says so, in its
+	// help and its tooltip. Kept out of the game's settings file too, so that a
+	// value written there before does not stand.
 	{
 		const QString why = tr("Fixed by PS2Native: its translation of the game's code follows PCSX2's with this setting as it is "
 							   "here, and has not been checked with others yet.");
@@ -197,13 +199,12 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			}
 		};
 		fix_named(m_advanced_settings,
-			{"eeRoundingMode", "eeDivRoundingMode", "eeClampMode", "eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory",
-				"vu0RoundingMode", "vu0ClampMode", "vu1RoundingMode", "vu1ClampMode", "vuFlagHack", "vu0Recompiler", "vu1Recompiler",
-				"iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel", "saveStateOnShutdown",
-				"savestateCompressionMethod", "pineEnable"});
-		// (Not among them: PCSX2's VU thread, "MTVU", docs/adr/0051; wait loop
-		// detection, INTC spin detection, fast memory access and Instant VU1,
-		// docs/adr/0069.)
+			{"eeClampMode", "eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory", "vuFlagHack", "vu0Recompiler",
+				"vu1Recompiler", "iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel",
+				"saveStateOnShutdown", "savestateCompressionMethod", "pineEnable"});
+		// (Not among them: PCSX2's VU thread, "MTVU", docs/adr/0051; the rounding
+		// modes, the VUs' clamping modes, wait loop detection, INTC spin
+		// detection, fast memory access and Instant VU1, docs/adr/0069.)
 		fix_named(m_emulation_settings, {"manuallySetRealTimeClock", "rtcUseSystemLocaleFormat"});
 		// (Nor EE cycle skipping, docs/adr/0069.)
 		if (m_emulation_settings)

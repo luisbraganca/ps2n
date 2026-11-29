@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-11-28. This section is replaced when it changes, never added to.
+As of 2026-11-29. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -53,9 +53,12 @@ As of 2026-11-28. This section is replaced when it changes, never added to.
   changeable a group at a time, each found followed and checked against
   stock PCSX2 (ADR 0069): INTC spin detection, wait loop detection and EE
   cycle skipping (`ccedf6e`), then Instant VU1, fast memory access and the
-  nine game fixes PCSX2's core carries out itself. The maintainer's folders
-  have the first three, the icon since their PS2Native folder was made again
-  for ADR 0068.
+  nine game fixes PCSX2's core carries out itself (`0558f89`), then the
+  rounding modes, the VUs' clamping modes and five game fixes of the VUs and
+  the FPU, with micro code in the VUs' Extra clamping modes put right on the
+  way. The EE FPU's clamping mode stays fixed. The maintainer's folders have
+  the first three, the icon since their PS2Native folder was made again for
+  ADR 0068.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too. The module version is
@@ -74,9 +77,9 @@ As of 2026-11-28. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 871 in the development trees on both systems; 861 (Windows) and
-  860 (Linux) in the trees a release is made from, where eleven comparisons
-  are disabled; none skipped.
+- **Tests:** 1,104 in the development trees on both systems; 1,094 (Windows)
+  and 1,093 (Linux) in the trees a release is made from, where eleven
+  comparisons are disabled; none skipped.
 - **Speed, as 0.5 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on: Jak and Daxter
   0.98 times its time, Gran Turismo 3 1.01, Agent Under Fire 0.98, Killzone

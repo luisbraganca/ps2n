@@ -614,12 +614,21 @@ on both sides, step G17), and one for each setting of PCSX2's that a game's
 settings may change and PS2Native follows, on both sides
 (`PS2N_SETTING_COMPARISONS` in `tests/tests.cmake`, ADR 0069):
 `same-as-stock-no-waitloop`, `-no-intcspin`, `-eeskip1` to `-eeskip3`,
-`-no-vu1instant`, `-no-fastmem`, and `-fix-eetiming`, `-fix-instantdma`,
-`-fix-dmabusy`, `-fix-giffifo`, `-fix-viffifo`, `-fix-vif1stall` and
-`-fix-ophflag` (PCSX2's game fix of that name on); for the console-recorded
-programs too where the setting acts on them: the VU programs with `-eeskip3`
-and `-no-vu1instant`, the DMA programs with each `-fix-` one, the VIF's with
-`-no-vu1instant` as well; `never-further`
+`-no-vu1instant`, `-no-fastmem`, `-round-nearest`, `-round-down` and
+`-round-up` (the EE FPU's, its division's and both VUs' rounding together),
+`-clamp-none`, `-clamp-extra` and `-clamp-extrasign` (both VUs' clamping
+mode of that name; the EE FPU's stays fixed), and `-fix-eetiming`,
+`-fix-instantdma`, `-fix-dmabusy`, `-fix-giffifo`, `-fix-viffifo`,
+`-fix-vif1stall`, `-fix-ophflag`, `-fix-fpumul`, `-fix-vuaddsub`,
+`-fix-ibit`, `-fix-vuoverflow` and `-fix-vusync` (PCSX2's game fix of that
+name on); for the console-recorded programs too where the setting acts on
+them: the VU programs with `-eeskip3`, `-no-vu1instant`, each `-round-` and
+`-clamp-` one and `-fix-vuaddsub`, `-fix-ibit` and `-fix-vuoverflow` (not
+`-fix-vusync`: there the stock run depends on where the system put PCSX2's
+memory, ADR 0056), the FPU's that compute (but `arithmetic`) with each
+`-round-` one and `-fix-fpumul`, the DMA programs with each `-fix-` one of
+the DMA, GIF, VIF and timing, the VIF's with `-no-vu1instant` as well;
+`never-further`
 (ADR 0005: the compiled run's output against the stock run's, line by
 line; CTest runs the two it compares first), and for the console-recorded
 VU programs `ps2n-static-microvu` (compiled EE code with PCSX2's VU and
@@ -632,10 +641,16 @@ beside `stock-jit-vu-thread`, PCSX2's VU recompiler on that thread). Every
 other configuration has VU1 on the CPU thread: a run with the thread on is
 not compared with another sync point by sync point. Also
 `selftest/tables-and-semantics`: our instruction semantics
-against PCSX2's interpreter and recompiler, and PS2Native's VU provider
+against PCSX2's interpreter and recompiler (the FPU's and VU0's in each
+rounding and clamping mode PS2Native follows, and with the game fixes that
+change what they compute), and PS2Native's VU provider
 against PCSX2's VU recompiler on random micro programs
-(`host/selftest_vu.cpp`: 2,000 per VU in each of five settings, the fifth
-with encodings PCSX2's VU recompiler knows nothing of, and for VU1 a sixth,
+(`host/selftest_vu.cpp`: 2,000 per VU in each of fourteen settings: the
+clamp modes None, Normal, Extra and Extra + Preserve Sign, the last two and
+one each of the first two with a third of the floats NaN; None with the
+I-bit game fix, and with encodings PCSX2's VU recompiler knows nothing of;
+Normal rounding to the nearest, down and up; Normal with the VU add/sub, VU
+overflow and VU sync game fixes; and for VU1 a fifteenth,
 as on PCSX2's VU thread, where what a program's end tells the main thread
 is compared with the rest; a program that
 differs is made as small as it still differs in and printed with the
@@ -757,9 +772,12 @@ runs for more than a moment keeps out of a game's way:
       & scripts\windows\hidden.ps1 -Script update-games.ps1 -Arguments '-Bios <BIOS image>' -Output build\measure\update-games.log
 
   Everything the script says goes to `-Output`; `hidden.ps1` writes "exit
-  <code>" beside it (`...-hidden.log`) when it has ended. Call it with `&` from
-  a PowerShell that stays, not through `powershell -File`. A session starts it
-  in the background and reads the log when told it has ended.
+  <code>" beside it (`...-hidden.log`) when it has ended, and, where it
+  stopped a `ps2n-host` that had a box open there, what the box said: an
+  assertion of PCSX2's (`pxFailRel`, a run that ends with -1) is told nowhere
+  else. Call it with `&` from a PowerShell that stays, not through
+  `powershell -File`. A session starts it in the background and reads the log
+  when told it has ended.
 - **Inside WSL: half the processors, at a lower priority**
   (`scripts/linux/common.sh`: `half`, `quiet`). `wsl.ps1` waits for a game
   played on Windows before it starts anything there.

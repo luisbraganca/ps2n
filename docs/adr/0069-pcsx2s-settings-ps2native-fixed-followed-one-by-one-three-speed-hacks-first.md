@@ -5,7 +5,9 @@
   checked, committed and pushed at their word (`ccedf6e`); the second, the
   settings probably followed already, likewise, at their word too; neither in
   a release. The third, the rounding and clamping modes and the game fixes of
-  the processors, at their word.
+  the processors, at their word: built and checked on 2026-11-29, the EE
+  FPU's clamping mode and three game fixes left fixed, committed and pushed
+  at their word. The fourth, the VU XGKick sync fix, at their word.
 
 ## Context
 
@@ -136,13 +138,16 @@ is.
    (5). Fast memory access, which changes speed, not results.
 2. **Followed in PS2Native's own semantics, checked in part by its
    self-test:** the game fixes of the VUs and the FPU that PS2Native already
-   applies where the database gives them: VU XGKick sync (115), the I-bit
-   (34), VU add/sub (25), VU sync (25), VU overflow (7), FPU multiply (7), full
-   VU0 sync (3). The rounding and clamping modes, which the runtime reads as
-   it runs: the self-test has the VUs at the clamping modes None and Normal
-   only, where the database gives others to many games (VU clamping
-   "Extra+Preserve Sign" to 241 games, "Extra" to 114; the EE's rounding
-   "Nearest" to 131).
+   applies where the database gives them: the I-bit (34), VU add/sub (25), VU
+   sync (25), VU overflow (7), FPU multiply (7), full VU0 sync (3). The
+   rounding and clamping modes, which the runtime reads as it runs: the
+   self-test has the VUs at the clamping modes None and Normal only, where the
+   database gives others to many games (VU clamping "Extra+Preserve Sign" to
+   241 games, "Extra" to 114; the EE's rounding "Nearest" to 131). (This list
+   first had the VU XGKick sync (115) too. It belongs under 4: PS2Native's VU
+   provider makes no plan for VU1's blocks with it, and a program that
+   reaches one stops the run with an error that names it; the third step
+   found it so.)
 3. **Followed in part:** the microVU flag hack off (77 games): the EE's
    compiled code was decided with it on, so with it off those blocks run
    interpreted, and a game folder's own compile does not compile them for it
@@ -152,7 +157,9 @@ is.
    PS2Native's FPU semantics do not reproduce, so with it none of the game's
    compiled EE code runs: the EE's code is all interpreted, its FPU
    instructions by PCSX2's interpreter functions. The MPEG skip (5 games) and
-   the Goemon TLB hack (1), which live in PCSX2's EE recompiler.
+   the Goemon TLB hack (1), which live in PCSX2's EE recompiler. The VU
+   XGKick sync (115 games): PS2Native's VU provider carries out none of VU1's
+   blocks with it (`docs/execution-model.md`, "What is not carried out").
 5. **To stay fixed:** PCSX2's recompilers switched off, which would put its
    interpreters in PS2Native's place; the pause on a TLB miss, for debugging;
    the save states, which PS2Native does not have; PINE, through which other
@@ -237,7 +244,11 @@ What the session chose within it, for the maintainer to decide otherwise:
   programs with Instant VU1 off, the DMA programs with each fix of the DMA,
   GIF, VIF and timing. The two fixes of the picture alone have none: with no
   picture drawn, nothing they do shows; they were checked on a game drawn
-  with a hardware renderer.
+  with a hardware renderer. (Corrected on 2026-11-29: the runs on Killzone
+  below had PCSX2's null renderer, which draws nothing, though it opens a
+  Direct3D 12 device; with it neither fix acts. They were run with Direct3D 12
+  in the third step: the films fix switched the renderer three times on both
+  sides, and both runs were the same at every sync point.)
 - **A new program,** `tests/programs/gifstat.s`, reads the GIF's status
   register: no other program does, so none showed whether the OPH flag fix was
   followed.
@@ -253,9 +264,11 @@ Checked the same day (docs/app-log.md, "The second step"):
   ps2sdk VU program without moving a line; the OPH flag fix changes what
   `gifstat` reads (`07030507` where `00000000`), under PCSX2's recompiler and
   PS2Native alike.
-- **On a game:** the first 3,000 frames of the session of Killzone, drawn with
-  a hardware renderer, by stock PCSX2 and compiled at each of the eleven, are
-  the same at every sync point, registers too. With five of them the game
+- **On a game:** the first 3,000 frames of the session of Killzone, with
+  PCSX2's null renderer (this said "drawn with a hardware renderer" until
+  2026-11-29: the runs open a Direct3D 12 device, but draw nothing), by stock
+  PCSX2 and compiled at each of the eleven, are the same at every sync point,
+  registers too. With five of them the game
   parts from the session written down (Instant VU1 off, fast memory access
   off, the EE timing hack, instant DMA, the OPH flag): they act on it.
 - **The runtime** plays a game whose settings file sets the eleven, and
@@ -289,3 +302,184 @@ How they were read:
   the EE's FPU and of the VUs, and the game fixes of the VUs and the FPU,
   each checked against PCSX2 at its other values, put right where PS2Native
   is not PCSX2's run, and then made changeable.
+
+## The third step: the rounding modes, the VUs' clamping modes, five game fixes (2026-11-29)
+
+At their "2. Ok". Where PCSX2 carries each out, and what PS2Native does there:
+
+- **The rounding modes** (`EmuCore/CPU`: `FPU.Roundmode`, the EE FPU's,
+  towards zero by default; `FPUDiv.Roundmode`, its division's, to the
+  nearest; `VU0.Roundmode` and `VU1.Roundmode`, towards zero). PCSX2's
+  database gives the EE's to the nearest to 131 games, Primal and SSX Tricky
+  among them. The core sets the host's rounding to the EE's when the machine
+  starts, the recompiler sets the division's where it divides, and microVU
+  the VU's on its way into a micro program. PS2Native's compiled code and its
+  steps compute under the same.
+- **The clamping modes** (`EmuCore/CPU/Recompiler`): the EE FPU's (None,
+  Normal, Extra + Preserve Sign, Full) and each VU's (None, Normal, Extra,
+  Extra + Preserve Sign). PS2Native's semantics read them as they run.
+- **The game fixes of the VUs and the FPU:** FPU multiply, VU add/sub, the
+  I-bit, VU overflow, VU sync, VU XGKick sync, full VU0 sync.
+
+Held to PCSX2 at their other values, what did not agree was put right where
+it could be:
+
+- **The micro code in the VUs' Extra clamping modes.** The self-test now runs
+  its random micro programs in those modes, with a third of the floats NaN,
+  and in the other settings of this step (below). In those two modes 191 to
+  246 of each VU's 2,000 programs differed from microVU at first; in every
+  other new setting none did. microVU clamps the operands of its arithmetic
+  in the host registers that hold them, and two of those are the registers it
+  caches a register in: ACC's, for MADD's addition, and the divisor's, where
+  a DIV divides by its x component. What it holds there stays clamped for the
+  instructions after, and goes back to the register where it is written back.
+  PS2Native's planner now follows which host register holds them, and steps
+  of its own clamp the machine's register so, putting back what it held where
+  microVU lets the host register go without writing it (`ClampVf`, `HoldVf`,
+  `UnholdVf`, numbered after the others, so that every plan made before keeps
+  its key; docs/execution-model.md). Where a DIV's divisor compares equal to
+  zero, as a denormal does, microVU does not divide and does not clamp it; nor
+  does it clamp a register it loaded from VF00, which the EFU's reciprocals
+  compute in: followed too. Every setting now agrees with microVU in all
+  2,000 programs of each VU. Agent Under Fire is played in Extra (PCSX2's
+  database), so this reaches its runs where a register so held holds what a
+  clamp changes.
+- **The VU add/sub fix in a module.** Micro code compiled with it calls a
+  function of the runtime's that a module cannot import (`TriAceAdd`): the
+  module tree's `ps2n-vu.dll` did not link, and on Linux `ps2n-vu.so` did not
+  load, once the self-test's programs with the fix were compiled. It was so
+  before this step for a game whose micro code runs with the fix, which
+  PCSX2's database gives 25 games, none of the maintainer's: its folder's
+  micro code would not have linked. The function is inline now, in the header
+  the micro code is compiled with.
+
+What stays fixed, and why (the session's choices, for the maintainer to
+decide otherwise):
+
+- **The EE FPU's clamping mode.** In its modes None and Extra + Preserve
+  Sign, what PCSX2's recompiler computes depends on which of the FPU's
+  registers its allocator holds in host registers at an instruction: with
+  None, which of two NaNs a multiplication or addition gives; with Extra +
+  Preserve Sign, a source register it clamps where it holds it stays clamped
+  for the instructions after. PS2Native computes each instruction on its own.
+  The console-recorded `cpu/ee_fpu/muldiv` showed both, on Windows and inside
+  WSL: its run is not the stock run with either. Following them would take a
+  model of PCSX2's register allocation for the EE, which PS2Native does not
+  have. PCSX2's database gives None to 8 games and Extra + Preserve Sign to
+  100, none of the maintainer's: those already ran with the difference, now
+  listed in the execution model's "What is not reproduced". Full stays not
+  followed.
+- **The VU XGKick sync fix** (115 games of the database): PS2Native's VU
+  provider carries out none of VU1's blocks with it, and a program that
+  reaches one stops the run with an error that names it. The list above had
+  it among the fixes PS2Native applies; corrected.
+- **The full VU0 sync fix** (3 games): the game's compiled code is made for
+  it as PCSX2's database gives it (ADR 0046), as for the microVU flag hack
+  (the list's third group).
+
+Made changeable (`kChangeableKeys`): the four rounding modes, VU0's and VU1's
+clamping modes (three keys each), and the fixes FPU multiply, VU add/sub,
+I-bit, VU overflow and VU sync. Of the seven boxes for the rounding and
+clamping modes the wizard greys out the EE's clamping mode alone, and four of
+the eighteen game fixes. Modules compiled before keep working with this
+runtime: where a block's plan changed (in the Extra modes), the block is
+interpreted until a folder's own compile makes it again.
+
+Also the session's choices:
+
+- **The VU sync fix made changeable,** though PS2Native keeps
+  `nextBlockCycles` alone (ADR 0056): with the fix a run may differ from
+  stock PCSX2 before a COP2 instruction, where stock PCSX2's own run depends
+  on where the system put its memory. On Gran Turismo 3 it did not.
+- **VU0's clamping modes Extra made changeable too,** though in EE code
+  microVU keeps VF registers in host registers from one COP2 instruction to
+  the next, and an operand it clamps in place there stays clamped for the
+  instructions after, which PS2Native does not follow (the execution model's
+  "What is not reproduced", since Phase 3). It is the same kind of difference
+  as the EE FPU's, but no comparison showed it, nor did Agent Under Fire,
+  played in Extra. Otherwise VU0's clamping mode stays fixed too.
+- **The comparisons.** Three of the rounding modes, each with the EE FPU's,
+  its division's and both VUs' together (`same-as-stock-round-nearest`,
+  `-round-down`, `-round-up`), the VUs' three other clamping modes
+  (`-clamp-none`, `-clamp-extra`, `-clamp-extrasign`) and the five fixes
+  (`-fix-fpumul`, `-fix-vuaddsub`, `-fix-ibit`, `-fix-vuoverflow`,
+  `-fix-vusync`), for every program of PS2Native's own and of ps2sdk; for
+  the console-recorded VU programs each but the VU sync fix, and for the
+  FPU's that compute the rounding modes and the FPU multiply fix. Not the VU
+  sync fix on the console-recorded VU programs: where it acts on them, the
+  stock run they would be held to depends on where the system put PCSX2's
+  memory (on Windows four of them parted from it, inside WSL two, each
+  printing what stock PCSX2 printed). Not `cpu/ee_fpu/arithmetic`, whose run
+  parts from the stock run in any mode (ABS.S, NEG.S, MAX.S and MIN.S follow
+  the console): the self-test holds each of its instructions to the
+  recompiler in each mode instead.
+- **The self-test's new settings:** for the micro programs, the clamping
+  modes Normal, Extra and Extra + Preserve Sign with a third of the floats
+  NaN, Normal rounding to the nearest, down and up, and Normal with the VU
+  add/sub, VU overflow and VU sync fixes, each with random programs of its
+  own; for the FPU's and VU0's instructions in EE code, the other rounding
+  modes, the division's, and the FPU multiply fix on the operands it gives a
+  product of its own for.
+
+Checked the same night (docs/app-log.md, "The third step"):
+
+- **The self-test:** every setting agrees with microVU in all 2,000 micro
+  programs of each VU; the FPU's and VU0's instructions agree with PCSX2's
+  recompiler in each rounding mode.
+- **Every new comparison passes:** 233 on Windows and inside WSL.
+- **Each setting changes the runs it is checked on,** but three fixes, whose
+  operands the programs do not reach: the rounding modes change what the FPU's
+  and VU's programs print; the VUs' Extra modes what `vu/lower/efu` prints;
+  the VU add/sub fix a line of `vu/games/triace`; the VU sync fix when lines
+  are printed.
+- **On games,** the module tree with the measurement folders' modules, by
+  stock PCSX2 and compiled, both at the setting: the first 3,000 frames of
+  Agent Under Fire's session with every VU block interpreted, and of Gran
+  Turismo 3's at each of the eleven settings, are the same at every sync
+  point, registers too. So are whole sessions: Agent Under Fire's 82,844
+  frames with every VU block interpreted (81 of its 251 VU1 blocks with a
+  register clamped or held by the new steps), and Gran Turismo 3's 13,582
+  frames with the VUs in Extra, drawn with Direct3D 12. With PCSX2's null
+  renderer that session does not get through on either side: both stop at an
+  assertion of PCSX2's in `GSState::IsCoverageAlphaSupported` ("Not
+  implemented"), which only its hardware and software renderers override.
+- **The second step's two fixes of the picture,** run with Direct3D 12 on
+  Killzone's first 3,000 frames: the films fix switched the renderer three
+  times on both sides, and both runs, as the internal frame rate fix's, are
+  the same at every sync point (the correction above).
+- **The runtime** plays a game whose own settings file sets everything this
+  step made changeable, and refuses one that sets what stays fixed, naming
+  those alone.
+- **Every test passes,** none skipped: 1,104 in the development trees on
+  Windows and inside WSL, 1,094 (Windows) and 1,093 (Linux) in the module
+  trees, where the same 11 comparisons are disabled as before.
+- **Not seen on a screen:** the wizard's pages, as before.
+
+The session put three things to them, each with its recommendation:
+
+1. Commit and push the third step. Recommended: yes.
+2. Give their game folders these programs now. Recommended: not yet. Their
+   games' settings do not change; Agent Under Fire's runs change only where a
+   held register holds what a clamp changes, and its whole session with the
+   new code was the stock run and the session. With the next release.
+3. What next. Recommended: the VU XGKick sync fix, which PCSX2's database
+   gives 115 games that do not run with PS2Native at all now. Otherwise the
+   EE FPU's clamping modes, which would take a model of PCSX2's register
+   allocation for the EE, a step of its own and a big one; or the third group
+   (the microVU flag hack off, the full VU0 sync), which a game's own compile
+   would have to make its code for.
+
+Their answers, the same night:
+
+> 1. Yes
+> 2. No
+> 3. Ok
+
+How they were read:
+
+- **The third step committed and pushed.**
+- **Their game folders keep their programs,** as recommended, until the next
+  release brings these.
+- **The fourth step is the VU XGKick sync fix:** carried out in PS2Native's
+  VU provider as microVU carries it out (VU1's GIF transfer made a stretch at
+  a time as the program runs), checked against PCSX2, then made changeable.

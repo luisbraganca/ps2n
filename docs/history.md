@@ -880,5 +880,18 @@ of its own. Each was the stock run at every sync point, on the test programs
 and on Killzone, and each that changes a run was seen to; a second new
 program reads the GIF's status register, for the OPH flag fix. At their word
 it was committed too, and the rounding and clamping modes, with the game fixes
-of the processors PS2Native carries out, were taken next.
+of the processors PS2Native carries out, were taken next. The self-test then
+ran its random micro programs in the VUs' Extra clamping modes for the first
+time, and up to an eighth of them differed from microVU: it clamps operands
+in the host registers it holds them in, ACC for MADD and the divisor for DIV
+among them, and the instructions after read them so. PS2Native's planner
+came to follow that, and the self-test agreed again in every mode. The VU
+add/sub fix's step turned out never to have linked into a module. The EE
+FPU's own clamping modes stayed fixed: what PCSX2 computes in them depends on
+which registers its EE recompiler holds where, which PS2Native does not
+follow. The rounding modes, the VUs' clamping modes and five game fixes became
+changeable, each the stock run on the test programs and on Gran Turismo 3. At
+the maintainer's word it was committed, their folders were left as they were,
+and the VU XGKick sync fix, without which 115 games of PCSX2's database do
+not run at all, was taken next.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".
