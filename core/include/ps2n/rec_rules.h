@@ -207,6 +207,27 @@ inline bool flushesCycles(const Insn& in) {
     }
 }
 
+// The FPU's instructions that PCSX2's EE recompiler has a second recompiler
+// for, in the clamping mode Full (FPURECOMPILE_CONSTCODE in pcsx2/x86/iR5900.h,
+// pcsx2/x86/iFPUd.cpp), and that change there: what they give, or the flags
+// they leave (docs/adr/0069). Not MOV.S, which is in it but does the same, nor
+// the conversions, C.F.S, the transfers, the branches, the loads and the
+// stores, which are not. Code compiled ahead of time is made for one or the
+// other, and the runtime runs a block that has one of these only in code made
+// for the mode the machine is in.
+inline bool fpuFullChanges(Op op) {
+    switch (op) {
+    case Op::ABS_S: case Op::NEG_S: case Op::MAX_S: case Op::MIN_S:
+    case Op::ADD_S: case Op::SUB_S: case Op::MUL_S: case Op::DIV_S: case Op::SQRT_S: case Op::RSQRT_S:
+    case Op::ADDA_S: case Op::SUBA_S: case Op::MULA_S:
+    case Op::MADD_S: case Op::MSUB_S: case Op::MADDA_S: case Op::MSUBA_S:
+    case Op::C_EQ_S: case Op::C_LT_S: case Op::C_LE_S:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // A branch or jump in a delay slot that the recompiler drops, cost and all
 // (recompileNextInstruction): every one but the coprocessor branches.
 inline bool droppedFromDelaySlot(uint32_t code) {

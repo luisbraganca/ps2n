@@ -1005,29 +1005,32 @@ private:
         }
 
         // The FPU's instructions, on its registers' locals (ps2n::ee::val in
-        // ops_fpu.h). The flags of FCR31 stay in the core: the functions that
-        // have any write them there.
+        // ops_fpu.h; with the clamping mode Full those it changes are
+        // ps2n::ee::val::full's, ops_fpu_full.h). The flags of FCR31 stay in
+        // the core: the functions that have any write them there.
+        const bool full = opt_.fpuFull && fpuFullChanges(in.op);
+        const char* const val = full ? "val::full" : "val";
         const uint32_t fs = in.fs(), ft = in.ft(), fd = in.fd();
         const auto fassign = [&](uint32_t dest, const std::string& value) { line(fdef(dest) + " = " + value + ";", &in, note); };
         const auto fromRegisters = [&](const char* fn, uint32_t dest) {
             const std::string a = fuse(fs);
             const std::string b = fuse(ft);
-            fassign(dest, strprintf("val::%s(%s, %s)", fn, a.c_str(), b.c_str()));
+            fassign(dest, strprintf("%s::%s(%s, %s)", val, fn, a.c_str(), b.c_str()));
         };
         const auto fromRegister = [&](const char* fn, uint32_t dest, uint32_t source) {
             const std::string a = fuse(source);
-            fassign(dest, strprintf("val::%s(%s)", fn, a.c_str()));
+            fassign(dest, strprintf("%s::%s(%s)", val, fn, a.c_str()));
         };
         const auto withAccumulator = [&](const char* fn, uint32_t dest) {
             const std::string acc = fuse(kAcc);
             const std::string a = fuse(fs);
             const std::string b = fuse(ft);
-            fassign(dest, strprintf("val::%s(%s, %s, %s)", fn, acc.c_str(), a.c_str(), b.c_str()));
+            fassign(dest, strprintf("%s::%s(%s, %s, %s)", val, fn, acc.c_str(), a.c_str(), b.c_str()));
         };
         const auto compare = [&](const char* fn) {
             const std::string a = fuse(fs);
             const std::string b = fuse(ft);
-            line(strprintf("fpu::setCondition(val::%s(%s, %s));", fn, a.c_str(), b.c_str()), &in, note);
+            line(strprintf("fpu::setCondition(%s::%s(%s, %s));", val, fn, a.c_str(), b.c_str()), &in, note);
         };
 
         switch (in.op) {
@@ -1038,14 +1041,15 @@ private:
         case Op::RSQRT_S: fromRegisters("RSQRT_S", fd); return true;
         case Op::MAX_S: fromRegisters("MAX_S", fd); return true;
         case Op::MIN_S: fromRegisters("MIN_S", fd); return true;
-        // The same arithmetic, into the accumulator.
-        case Op::ADDA_S: fromRegisters("ADD_S", kAcc); return true;
-        case Op::SUBA_S: fromRegisters("SUB_S", kAcc); return true;
-        case Op::MULA_S: fromRegisters("MUL_S", kAcc); return true;
+        // The same arithmetic, into the accumulator, which with Full has a
+        // flag of its own.
+        case Op::ADDA_S: fromRegisters(full ? "ADDA_S" : "ADD_S", kAcc); return true;
+        case Op::SUBA_S: fromRegisters(full ? "SUBA_S" : "SUB_S", kAcc); return true;
+        case Op::MULA_S: fromRegisters(full ? "MULA_S" : "MUL_S", kAcc); return true;
         case Op::MADD_S: withAccumulator("MADD_S", fd); return true;
         case Op::MSUB_S: withAccumulator("MSUB_S", fd); return true;
         case Op::MADDA_S: withAccumulator("MADDA_S", kAcc); return true;
-        case Op::MSUBA_S: withAccumulator("MSUB_S", kAcc); return true;
+        case Op::MSUBA_S: withAccumulator(full ? "MSUBA_S" : "MSUB_S", kAcc); return true;
         case Op::SQRT_S: fromRegister("SQRT_S", fd, ft); return true;
         case Op::ABS_S: fromRegister("ABS_S", fd, fs); return true;
         case Op::NEG_S: fromRegister("NEG_S", fd, fs); return true;
@@ -2008,7 +2012,8 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     else if (stats.cop2Decided.size() % 4)
         cop2 += "\n";
     cop2 += "};\n\n";
-    const uint32_t cop2Settings = (options.cop2FlagHack ? 1u : 0u) | (options.cop2FullSync ? 2u : 0u);
+    // The settings the code was made for (ImageInfo::settings).
+    const uint32_t settings = (options.cop2FlagHack ? 1u : 0u) | (options.cop2FullSync ? 2u : 0u) | (options.fpuFull ? 4u : 0u);
 
     // The images of other versions of the code at the same addresses, for the
     // first image of code run outside an executable (ImageInfo::layers).
@@ -2037,7 +2042,7 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     static const char* const kKinds[] = {"kImageExecutable", "kImageBios", "kImageOutside", "kImageLoaded"};
     if (options.kind > 3) throw Error(strprintf("an image of kind %u", options.kind));
     tables += strprintf("\t%s, %s,\n", kKinds[options.kind], hex(options.kind == 3 ? options.programCrc : 0).c_str());
-    tables += strprintf("\tcop2_decided, %zu, %u,\n", stats.cop2Decided.size(), cop2Settings);
+    tables += strprintf("\tcop2_decided, %zu, %u,\n", stats.cop2Decided.size(), settings);
     tables += strprintf("\tlayers, %zu,\n", options.layerIds.size());
     tables += "};\n\n";
 

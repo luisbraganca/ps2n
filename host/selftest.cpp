@@ -29,6 +29,8 @@
 #include "pcsx2/R5900OpcodeTables.h"
 #include "pcsx2/VU.h"
 
+#include "fmt/format.h"
+
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -124,6 +126,7 @@ namespace
 		u32 sa;
 		u32 fpr[32];
 		u32 acc;
+		u32 acc_flag; // whether what was last put into the accumulator overflowed (bit 0): the FPU's clamping mode Full
 		u32 fcr31;
 		u32 vi[32]; // VU0's integer registers (0 to 15) and control registers (16 to 31)
 		u32 vf[32][4]; // VU0's floating-point registers: x, y, z, w. The first is constant
@@ -154,6 +157,7 @@ namespace
 		for (u32 i = 0; i < 32; i++)
 			fpuRegs.fpr[i].UL = s.fpr[i];
 		fpuRegs.ACC.UL = s.acc;
+		fpuRegs.ACCflag = s.acc_flag;
 		fpuRegs.fcr31 = s.fcr31;
 		for (u32 i = 0; i < 32; i++)
 			VU0.VI[i].UL = s.vi[i];
@@ -187,6 +191,7 @@ namespace
 		for (u32 i = 0; i < 32; i++)
 			s->fpr[i] = fpuRegs.fpr[i].UL;
 		s->acc = fpuRegs.ACC.UL;
+		s->acc_flag = fpuRegs.ACCflag;
 		s->fcr31 = fpuRegs.fcr31;
 		for (u32 i = 0; i < 32; i++)
 			s->vi[i] = VU0.VI[i].UL;
@@ -264,6 +269,11 @@ namespace
 		if (!same_float(want.acc, got.acc))
 		{
 			std::snprintf(buf, sizeof(buf), "      ACC: oracle %08x, PS2Native %08x\n", want.acc, got.acc);
+			out += buf;
+		}
+		if (want.acc_flag != got.acc_flag)
+		{
+			std::snprintf(buf, sizeof(buf), "      the accumulator's flag: oracle %08x, PS2Native %08x\n", want.acc_flag, got.acc_flag);
 			out += buf;
 		}
 		if ((want.fcr31 ^ got.fcr31) & ~fcr31_ignored)
@@ -509,7 +519,8 @@ namespace
 		// a result that depends on its register allocation
 		// (cpu/ee_fpu/arithmetic). (Until v2.9.198 it also cleared bits 32-63 in
 		// an unaligned LWR, where the console and its interpreter keep them.)
-		return IsFpuBitOperation(op);
+		// Not in the clamping mode Full, where it has the console's.
+		return IsFpuBitOperation(op) && !EmuConfig.Cpu.Recompiler.fpuFullMode;
 	}
 
 	// Bits of FCR31 that are not compared for `op` against `oracle`.
@@ -673,6 +684,9 @@ namespace
 			for (u32& f : start.fpr)
 				f = rng.Float();
 			start.acc = rng.Float();
+			// Only the clamping mode Full looks at the accumulator's flag, or
+			// changes it.
+			start.acc_flag = EmuConfig.Cpu.Recompiler.fpuFullMode ? (rng.Below(4) ? rng.Below(2) : rng.Next32()) : 0;
 			start.fcr31 = rng.Below(4) ? rng.Next32() : 0;
 			// VU0: sixteen 16-bit integer registers, the first always zero, and
 			// sixteen control registers. Neither VU is running a micro program.
@@ -845,8 +859,9 @@ namespace
 						r5900::disassemble(word, kCodeAddr).c_str(), difference.c_str());
 					if (IsFpu(op))
 					{
-						std::fprintf(stderr, "      before: $f%u = %08x, $f%u = %08x, ACC = %08x, FCR31 = %08x\n", (word >> 11) & 31,
-							start.fpr[(word >> 11) & 31], (word >> 16) & 31, start.fpr[(word >> 16) & 31], start.acc, start.fcr31);
+						std::fprintf(stderr, "      before: $f%u = %08x, $f%u = %08x, ACC = %08x, its flag = %08x, FCR31 = %08x\n",
+							(word >> 11) & 31, start.fpr[(word >> 11) & 31], (word >> 16) & 31, start.fpr[(word >> 16) & 31], start.acc,
+							start.acc_flag, start.fcr31);
 					}
 					if (op == Op::CFC2 || op == Op::CTC2)
 					{
@@ -1017,6 +1032,289 @@ namespace
 		return static_cast<int>(failed_ops);
 	}
 
+	// A float of exponent `exponent` (cut to what a float has), its mantissa
+	// often the smallest or the largest, for a result right at a border.
+	u32 FloatAtExponent(int exponent, Rng& rng)
+	{
+		const u32 e = static_cast<u32>(exponent < 0 ? 0 : exponent > 255 ? 255 : exponent);
+		u32 mantissa = 0;
+		switch (rng.Below(8))
+		{
+			case 0: break;
+			case 1: mantissa = rng.Below(4); break;
+			case 2: mantissa = 0x7FFFFFu - rng.Below(4); break;
+			case 3: mantissa = 0x400000u + rng.Below(3) - 1; break;
+			default: mantissa = rng.Next32() & 0x7FFFFFu; break;
+		}
+		return (rng.Below(2) << 31) | (e << 23) | mantissa;
+	}
+
+	// The two operands of an instruction that computes, and the accumulator,
+	// such that what comes out is near where the clamping mode Full treats it
+	// otherwise (ToPS2FPU_Full in x86/iFPUd.cpp): 2^128, the largest the host's
+	// float has, 2^129, the largest the EE's has, and 2^-126, below which it has
+	// none. `s`, `t` and `acc` are their bits.
+	void FullBorders(Op op, u32* s, u32* t, u32* acc, Rng& rng)
+	{
+		static constexpr int kBorders[] = {0, 1, 2, 3, 127, 252, 253, 254, 255, 256, 257};
+		const auto border = [&rng]() { return kBorders[rng.Below(static_cast<u32>(std::size(kBorders)))]; };
+		const int target = border();
+		const int other = static_cast<int>(rng.Below(256));
+		switch (op)
+		{
+			case Op::MUL_S: case Op::MULA_S:
+			case Op::MADD_S: case Op::MSUB_S: case Op::MADDA_S: case Op::MSUBA_S:
+				*s = FloatAtExponent(other, rng);
+				*t = FloatAtExponent(target + 127 - other, rng);
+				*acc = FloatAtExponent(border() - static_cast<int>(rng.Below(2)), rng);
+				break;
+			case Op::DIV_S:
+				*s = FloatAtExponent(target + other - 127, rng);
+				*t = FloatAtExponent(other, rng);
+				break;
+			case Op::RSQRT_S:
+				*s = FloatAtExponent(target + (other - 127) / 2, rng);
+				*t = FloatAtExponent(other, rng);
+				break;
+			default: // the additions, the comparisons, and what works on the bits
+				*s = FloatAtExponent(target, rng);
+				*t = rng.Below(4) ? FloatAtExponent(target - static_cast<int>(rng.Below(4)) + 1, rng) : (*s ^ (rng.Below(2) << 31)) + rng.Below(2);
+				*acc = FloatAtExponent(border(), rng);
+				break;
+		}
+	}
+
+	void ShapeFullBorders(u32 word, State* start, Rng& rng)
+	{
+		FullBorders(r5900::decodeOp(word), &start->fpr[(word >> 11) & 31], &start->fpr[(word >> 16) & 31], &start->acc, rng);
+	}
+
+	// `ops` against PCSX2's recompiler on operands `shape` makes.
+	int CheckShaped(const std::vector<Op>& ops, u32 trials, Shape shape, const std::string& what, Rng& rng)
+	{
+		u32 cases = 0, failed_ops = 0;
+		for (const Op op : ops)
+		{
+			const Tally tally = CheckOp(op, Oracle::Recompiler, trials, rng, shape);
+			cases += tally.run;
+			if (tally.failed || tally.run == 0)
+			{
+				failed_ops++;
+				std::fprintf(stderr, "  %s: %u of %u cases differ from PCSX2's recompiler\n", r5900::mnemonic(op), tally.failed, tally.run);
+			}
+		}
+		std::fprintf(stderr, "selftest: %s, against PCSX2's recompiler: %zu instructions, %u cases, %u instructions differ\n", what.c_str(),
+			ops.size(), cases, failed_ops);
+		return static_cast<int>(failed_ops);
+	}
+
+	// PCSX2's fourth clamping mode for the FPU, Full, which its recompiler has
+	// a second FPU recompiler for, and PS2Native functions of its own
+	// (ops_fpu_full.h; docs/adr/0069): as the other modes are checked, in every
+	// rounding mode, with the FPU multiply game fix, and on operands whose
+	// results are where it treats them otherwise. What works on the bits is
+	// compared too: there its recompiler has the console's.
+	int CheckFullMode(const ps2n::selftest::Options& options, const std::vector<Op>& fpu, Rng& rng)
+	{
+		auto& rec = EmuConfig.Cpu.Recompiler;
+		auto& fixes = EmuConfig.Gamefixes;
+		const u32 standing_mode = rec.GetEEClampMode();
+		const FPControlRegister standing = EmuConfig.Cpu.FPUFPCR, standing_div = EmuConfig.Cpu.FPUDivFPCR;
+		std::vector<Op> changed;
+		for (const Op op : fpu)
+		{
+			if (r5900::fpuFullChanges(op))
+				changed.push_back(op);
+		}
+
+		static const struct
+		{
+			FPRoundMode mode;
+			const char* name;
+		} kRounds[] = {{FPRoundMode::ChopZero, "rounding towards zero"}, {FPRoundMode::Nearest, "rounding to the nearest"},
+			{FPRoundMode::NegativeInfinity, "rounding down"}, {FPRoundMode::PositiveInfinity, "rounding up"}};
+
+		int failures = 0;
+		rec.SetEEClampMode(3);
+		for (const auto& round : kRounds)
+		{
+			// The FPU's rounding mode, and its division's, each the other time
+			// round as it stands.
+			EmuConfig.Cpu.FPUFPCR = FPControlRegister(standing).SetRoundMode(round.mode);
+			FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
+			recCpu.Reset();
+			const std::string what = fmt::format("the FPU with clamp mode Full, {}", round.name);
+			failures += CheckOps(fpu, Oracle::Recompiler, options.jit_trials, what.c_str(), rng);
+			failures += CheckExponentDifferences(rng, what.c_str());
+			failures += CheckShaped(changed, options.jit_trials * 4, ShapeFullBorders, what + ", at its borders", rng);
+			EmuConfig.Cpu.FPUFPCR = standing;
+			FPControlRegister::SetCurrent(standing);
+
+			EmuConfig.Cpu.FPUDivFPCR = FPControlRegister(standing_div).SetRoundMode(round.mode);
+			recCpu.Reset();
+			failures += CheckShaped({Op::DIV_S, Op::SQRT_S, Op::RSQRT_S}, options.jit_trials * 4, ShapeFullBorders,
+				fmt::format("the FPU's division with clamp mode Full, {}, at its borders", round.name), rng);
+			EmuConfig.Cpu.FPUDivFPCR = standing_div;
+		}
+
+		const bool mul_hack = fixes.FpuMulHack;
+		fixes.FpuMulHack = true;
+		recCpu.Reset();
+		failures += CheckShaped({Op::MUL_S, Op::MULA_S, Op::MADD_S, Op::MSUB_S, Op::MADDA_S, Op::MSUBA_S}, options.jit_trials, ShapeFpuMulHack,
+			"the FPU's multiplications with clamp mode Full and the FPU multiply game fix", rng);
+		fixes.FpuMulHack = mul_hack;
+
+		rec.SetEEClampMode(standing_mode);
+		recCpu.Reset();
+		return failures;
+	}
+
+	// The functions of that mode compute in single precision where that gives
+	// the same, and as PCSX2's recompiler does anywhere else (ops_fpu_full.h).
+	// Here each is held to the second way on operands of every kind, many more
+	// than PCSX2's recompiler could be given, in every rounding mode: the result,
+	// FCR31 and the accumulator's flag.
+	int CheckFullWays(u32 trials, Rng& rng)
+	{
+		namespace val = ps2n::ee::val;
+		namespace fpu = ps2n::ee::ops::fpu;
+		namespace full = ps2n::ee::ops::fpu::full;
+		using val::Fpr;
+
+		// Each way on the bits of the accumulator, fs and ft.
+		static const struct
+		{
+			Op op;
+			u32 (*taken)(u32 acc, u32 s, u32 t);
+			u32 (*exact)(u32 acc, u32 s, u32 t);
+		} kFns[] = {
+			{Op::ADD_S, [](u32, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::ADD_S(fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32, u32 s, u32 t) -> u32 { return full::sumExact<false, false>(s, t); }},
+			{Op::SUB_S, [](u32, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::SUB_S(fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32, u32 s, u32 t) -> u32 { return full::sumExact<true, false>(s, t); }},
+			{Op::MUL_S, [](u32, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::MUL_S(fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32, u32 s, u32 t) -> u32 { return full::productExact<false>(s, t); }},
+			{Op::ADDA_S, [](u32, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::ADDA_S(fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32, u32 s, u32 t) -> u32 { return full::sumExact<false, true>(s, t); }},
+			{Op::SUBA_S, [](u32, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::SUBA_S(fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32, u32 s, u32 t) -> u32 { return full::sumExact<true, true>(s, t); }},
+			{Op::MULA_S, [](u32, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::MULA_S(fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32, u32 s, u32 t) -> u32 { return full::productExact<true>(s, t); }},
+			{Op::MADD_S,
+				[](u32 a, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::MADD_S(fpu::fromBits(a), fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32 a, u32 s, u32 t) -> u32 { return full::multiplyAddExact<false, false>(a, s, t); }},
+			{Op::MSUB_S,
+				[](u32 a, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::MSUB_S(fpu::fromBits(a), fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32 a, u32 s, u32 t) -> u32 { return full::multiplyAddExact<true, false>(a, s, t); }},
+			{Op::MADDA_S,
+				[](u32 a, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::MADDA_S(fpu::fromBits(a), fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32 a, u32 s, u32 t) -> u32 { return full::multiplyAddExact<false, true>(a, s, t); }},
+			{Op::MSUBA_S,
+				[](u32 a, u32 s, u32 t) -> u32 { return fpu::toBits(val::full::MSUBA_S(fpu::fromBits(a), fpu::fromBits(s), fpu::fromBits(t))); },
+				[](u32 a, u32 s, u32 t) -> u32 { return full::multiplyAddExact<true, true>(a, s, t); }},
+			// Division and the root, under the control registers they compute
+			// under; FCR31's I and D are none of the second way's.
+			{Op::DIV_S,
+				[](u32, u32 s, u32 t) -> u32 {
+					const u32 fcr31 = fpuRegs.fcr31;
+					const u32 r = fpu::toBits(val::full::DIV_S(fpu::fromBits(s), fpu::fromBits(t)));
+					fpuRegs.fcr31 = fcr31;
+					return r;
+				},
+				[](u32, u32 s, u32 t) -> u32 {
+					const fpu::ScopedControl control(EmuConfig.Cpu.FPUDivFPCR.bitmask);
+					if (fpu::isZero(fpu::fromBits(t)))
+						return ((s ^ t) & fpu::kSign) | full::kLargest;
+					return full::quotientExact(s, t);
+				}},
+			{Op::SQRT_S,
+				[](u32, u32, u32 t) -> u32 {
+					const u32 fcr31 = fpuRegs.fcr31;
+					const u32 r = fpu::toBits(val::full::SQRT_S(fpu::fromBits(t)));
+					fpuRegs.fcr31 = fcr31;
+					return r;
+				},
+				[](u32, u32, u32 t) -> u32 {
+					const fpu::ScopedControl control(FPControlRegister(EmuConfig.Cpu.FPUFPCR).SetRoundMode(FPRoundMode::Nearest).bitmask);
+					return full::rootExact(t & ~fpu::kSign);
+				}},
+			{Op::C_EQ_S,
+				[](u32, u32 s, u32 t) -> u32 { return val::full::C_EQ_S(fpu::fromBits(s), fpu::fromBits(t)); },
+				[](u32, u32 s, u32 t) -> u32 { return full::compareExact(s, t) == 0; }},
+			{Op::C_LT_S,
+				[](u32, u32 s, u32 t) -> u32 { return val::full::C_LT_S(fpu::fromBits(s), fpu::fromBits(t)); },
+				[](u32, u32 s, u32 t) -> u32 { return full::compareExact(s, t) < 0; }},
+			{Op::C_LE_S,
+				[](u32, u32 s, u32 t) -> u32 { return val::full::C_LE_S(fpu::fromBits(s), fpu::fromBits(t)); },
+				[](u32, u32 s, u32 t) -> u32 { return full::compareExact(s, t) <= 0; }},
+		};
+
+		const u32 saved_fcr31 = fpuRegs.fcr31, saved_flag = fpuRegs.ACCflag;
+		const FPControlRegister standing = EmuConfig.Cpu.FPUFPCR, standing_div = EmuConfig.Cpu.FPUDivFPCR;
+		u64 cases = 0;
+		u32 failed = 0;
+		for (const FPRoundMode round :
+			{FPRoundMode::ChopZero, FPRoundMode::Nearest, FPRoundMode::NegativeInfinity, FPRoundMode::PositiveInfinity})
+		{
+			EmuConfig.Cpu.FPUFPCR = FPControlRegister(standing).SetRoundMode(round);
+			EmuConfig.Cpu.FPUDivFPCR = FPControlRegister(standing_div).SetRoundMode(round);
+			FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
+			for (const auto& fn : kFns)
+			{
+				u32 differ = 0;
+				for (u32 i = 0; i < trials; i++)
+				{
+					u32 s = rng.Float(), t = rng.Float(), acc = rng.Float();
+					switch (rng.Below(4))
+					{
+						case 0: FullBorders(fn.op, &s, &t, &acc, rng); break;
+						case 1: break;
+						default: // ordinary numbers, any mantissa, for the rounding: fs and ft at times near
+						         // each other, the accumulator near the product
+						{
+							const u32 exponent = 64 + rng.Below(128);
+							s = FloatWithExponent(exponent, rng);
+							t = FloatWithExponent(rng.Below(2) ? exponent + rng.Below(60) - 30 : 64 + rng.Below(128), rng);
+							acc = FloatAtExponent(
+								static_cast<int>(exponent + ((t >> 23) & 0xFF)) - 127 + static_cast<int>(rng.Below(60)) - 30, rng);
+							break;
+						}
+					}
+					const u32 fcr31 = rng.Next32(), flag = rng.Below(2);
+					fpuRegs.fcr31 = fcr31;
+					fpuRegs.ACCflag = flag;
+					const u32 want = fn.exact(acc, s, t), want_fcr31 = fpuRegs.fcr31, want_flag = fpuRegs.ACCflag;
+					fpuRegs.fcr31 = fcr31;
+					fpuRegs.ACCflag = flag;
+					const u32 got = fn.taken(acc, s, t), got_fcr31 = fpuRegs.fcr31, got_flag = fpuRegs.ACCflag;
+					cases++;
+					if (got != want || got_fcr31 != want_fcr31 || got_flag != want_flag)
+					{
+						if (differ++ < 3)
+							std::fprintf(stderr,
+								"  FULL %s, rounding mode %u: ACC %08x, its flag %u, fs %08x, ft %08x, FCR31 %08x: %08x, FCR31 %08x, flag %u the"
+								" recompiler's way; %08x, FCR31 %08x, flag %u here\n",
+								r5900::mnemonic(fn.op), static_cast<u32>(round), acc, flag, s, t, fcr31, want, want_fcr31, want_flag, got, got_fcr31,
+								got_flag);
+					}
+				}
+				if (differ)
+					failed++;
+			}
+		}
+		EmuConfig.Cpu.FPUFPCR = standing;
+		EmuConfig.Cpu.FPUDivFPCR = standing_div;
+		FPControlRegister::SetCurrent(standing);
+		fpuRegs.fcr31 = saved_fcr31;
+		fpuRegs.ACCflag = saved_flag;
+
+		std::fprintf(stderr,
+			"selftest: the FPU's clamping mode Full, in single precision where that is the same: %zu functions, 4 rounding modes,"
+			" %llu cases, %u differ\n",
+			std::size(kFns), static_cast<unsigned long long>(cases), failed);
+		return static_cast<int>(failed);
+	}
+
 	int CheckSemantics(const ps2n::selftest::Options& options, Rng& rng)
 	{
 		std::vector<Op> all, fpu;
@@ -1033,9 +1331,9 @@ namespace
 		failures += CheckExponentDifferences(rng, "the FPU's additions");
 
 		// The FPU again in PCSX2's other clamp modes, which change what both
-		// the recompiler and PS2Native's functions do. (The fourth mode, Full,
-		// is not implemented.) The recompiler compiles the mode into its code,
-		// so its code is thrown away at each change.
+		// the recompiler and PS2Native's functions do. The recompiler compiles
+		// the mode into its code, so its code is thrown away at each change.
+		// The fourth mode, Full, has more to check.
 		const u32 standing = EmuConfig.Cpu.Recompiler.GetEEClampMode();
 		static const struct
 		{
@@ -1054,6 +1352,8 @@ namespace
 		}
 		EmuConfig.Cpu.Recompiler.SetEEClampMode(standing);
 		recCpu.Reset();
+		failures += CheckFullMode(options, fpu, rng);
+		failures += CheckFullWays(options.interp_trials * 50, rng);
 
 		// VU0's instructions in PCSX2's other VU clamp modes, and with the three
 		// game fixes that change what they compute: once in the mode the
@@ -1186,8 +1486,9 @@ namespace
 	// Each is called here twice on the same operands: once with the other
 	// lanes clear, as from the core's registers (which the comparisons with
 	// PCSX2 above go through), once with them random. The two calls must
-	// leave the same result, the same FCR31 and the same counts, in each
-	// clamp mode and with the FPU's game fix.
+	// leave the same result, the same FCR31, accumulator's flag and counts, in
+	// each clamp mode and with the FPU's game fix. (In the mode Full those it
+	// changes are functions of their own, ops_fpu_full.h.)
 	int CheckFpuLanes(u32 trials, Rng& rng)
 	{
 		namespace val = ps2n::ee::val;
@@ -1198,6 +1499,7 @@ namespace
 		{
 			const char* name;
 			u64 (*call)(Fpr acc, Fpr s, Fpr t);
+			bool full = false; // one of the clamping mode Full
 		} kFns[] = {
 			{"ADD.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::ADD_S(s, t)); }},
 			{"SUB.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::SUB_S(s, t)); }},
@@ -1218,6 +1520,26 @@ namespace
 			{"C.LT.S", [](Fpr, Fpr s, Fpr t) -> u64 { return val::C_LT_S(s, t); }},
 			{"C.LE.S", [](Fpr, Fpr s, Fpr t) -> u64 { return val::C_LE_S(s, t); }},
 			{"MFC1", [](Fpr, Fpr s, Fpr) -> u64 { return val::MFC1(s); }},
+			{"ADD.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::ADD_S(s, t)); }, true},
+			{"SUB.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::SUB_S(s, t)); }, true},
+			{"MUL.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MUL_S(s, t)); }, true},
+			{"ADDA.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::ADDA_S(s, t)); }, true},
+			{"SUBA.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::SUBA_S(s, t)); }, true},
+			{"MULA.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MULA_S(s, t)); }, true},
+			{"MADD.S", [](Fpr a, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MADD_S(a, s, t)); }, true},
+			{"MSUB.S", [](Fpr a, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MSUB_S(a, s, t)); }, true},
+			{"MADDA.S", [](Fpr a, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MADDA_S(a, s, t)); }, true},
+			{"MSUBA.S", [](Fpr a, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MSUBA_S(a, s, t)); }, true},
+			{"DIV.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::DIV_S(s, t)); }, true},
+			{"SQRT.S", [](Fpr, Fpr, Fpr t) -> u64 { return fpu::toBits(val::full::SQRT_S(t)); }, true},
+			{"RSQRT.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::RSQRT_S(s, t)); }, true},
+			{"ABS.S", [](Fpr, Fpr s, Fpr) -> u64 { return fpu::toBits(val::full::ABS_S(s)); }, true},
+			{"NEG.S", [](Fpr, Fpr s, Fpr) -> u64 { return fpu::toBits(val::full::NEG_S(s)); }, true},
+			{"MAX.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MAX_S(s, t)); }, true},
+			{"MIN.S", [](Fpr, Fpr s, Fpr t) -> u64 { return fpu::toBits(val::full::MIN_S(s, t)); }, true},
+			{"C.EQ.S", [](Fpr, Fpr s, Fpr t) -> u64 { return val::full::C_EQ_S(s, t); }, true},
+			{"C.LT.S", [](Fpr, Fpr s, Fpr t) -> u64 { return val::full::C_LT_S(s, t); }, true},
+			{"C.LE.S", [](Fpr, Fpr s, Fpr t) -> u64 { return val::full::C_LE_S(s, t); }, true},
 		};
 
 		auto& rec = EmuConfig.Cpu.Recompiler;
@@ -1228,9 +1550,9 @@ namespace
 		{
 			u32 mode;
 			bool mul_hack;
-		} kModes[] = {{1, false}, {2, false}, {0, false}, {1, true}};
+		} kModes[] = {{1, false}, {2, false}, {0, false}, {1, true}, {3, false}, {3, true}};
 
-		const u32 saved_fcr31 = fpuRegs.fcr31;
+		const u32 saved_fcr31 = fpuRegs.fcr31, saved_flag = fpuRegs.ACCflag;
 		const u64 saved_followed[2] = {ps2n::ee::ops::fpu::console_followed[0], ps2n::ee::ops::fpu::console_followed[1]};
 		u32 cases = 0, failed = 0;
 		for (const auto& mode : kModes)
@@ -1239,6 +1561,8 @@ namespace
 			fixes.FpuMulHack = mode.mul_hack;
 			for (const auto& fn : kFns)
 			{
+				if (fn.full != (mode.mode == 3))
+					continue;
 				u32 differ = 0;
 				for (u32 i = 0; i < trials; i++)
 				{
@@ -1251,7 +1575,7 @@ namespace
 						bits[1] = 0x3E800000u;
 						bits[2] = 0x40490FDBu;
 					}
-					const u32 fcr31 = rng.Next32();
+					const u32 fcr31 = rng.Next32(), flag = rng.Below(2);
 					Fpr clean[3], dirty[3];
 					for (int k = 0; k < 3; k++)
 					{
@@ -1262,20 +1586,23 @@ namespace
 
 					const u64 before[2] = {ps2n::ee::ops::fpu::console_followed[0], ps2n::ee::ops::fpu::console_followed[1]};
 					fpuRegs.fcr31 = fcr31;
+					fpuRegs.ACCflag = flag;
 					const u64 want = fn.call(clean[0], clean[1], clean[2]);
-					const u32 want_fcr31 = fpuRegs.fcr31;
+					const u32 want_fcr31 = fpuRegs.fcr31, want_flag = fpuRegs.ACCflag;
 					const u64 want_followed[2] = {ps2n::ee::ops::fpu::console_followed[0] - before[0],
 						ps2n::ee::ops::fpu::console_followed[1] - before[1]};
 
 					const u64 middle[2] = {ps2n::ee::ops::fpu::console_followed[0], ps2n::ee::ops::fpu::console_followed[1]};
 					fpuRegs.fcr31 = fcr31;
+					fpuRegs.ACCflag = flag;
 					const u64 got = fn.call(dirty[0], dirty[1], dirty[2]);
-					const u32 got_fcr31 = fpuRegs.fcr31;
+					const u32 got_fcr31 = fpuRegs.fcr31, got_flag = fpuRegs.ACCflag;
 					const u64 got_followed[2] = {ps2n::ee::ops::fpu::console_followed[0] - middle[0],
 						ps2n::ee::ops::fpu::console_followed[1] - middle[1]};
 
 					cases++;
-					if (got != want || got_fcr31 != want_fcr31 || got_followed[0] != want_followed[0] || got_followed[1] != want_followed[1])
+					if (got != want || got_fcr31 != want_fcr31 || got_flag != want_flag || got_followed[0] != want_followed[0] ||
+						got_followed[1] != want_followed[1])
 					{
 						if (differ++ < 3)
 							std::fprintf(stderr,
@@ -1293,6 +1620,7 @@ namespace
 		fixes.FpuMulHack = mul_hack;
 		recCpu.Reset();
 		fpuRegs.fcr31 = saved_fcr31;
+		fpuRegs.ACCflag = saved_flag;
 		ps2n::ee::ops::fpu::console_followed[0] = saved_followed[0];
 		ps2n::ee::ops::fpu::console_followed[1] = saved_followed[1];
 

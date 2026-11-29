@@ -181,6 +181,12 @@ namespace ps2n::ee
 		/// decided of it and wrote into the code (ImageInfo::cop2): the
 		/// interpreter carried the block out (counted with the times above).
 		uint64_t cop2_differs = 0;
+		/// The same because the block holds an instruction of the FPU's that its
+		/// clamping mode Full changes, and the image's code (an executable's, the
+		/// BIOS's) was made for the other modes where the machine is in Full
+		/// ([0]), or for Full where it is in another ([1]) (ImageInfo::settings;
+		/// docs/adr/0069).
+		uint64_t fpu_mode_differs[2] = {};
 		/// Times a function was entered while one of its variants was the code
 		/// in RAM (or the reverse), and that ran in its place.
 		uint64_t redirected = 0;

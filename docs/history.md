@@ -925,5 +925,29 @@ sceMpegIsEnd itself so that a game waiting for a film goes on, PS2Native
 had not had: its record of blocks finds the same three instructions now,
 and a new test program holds it to stock PCSX2. Of the game fixes, only the
 Goemon TLB fix stays fixed. At the maintainer's word it was committed, their
-folders were left as they were, and what comes next waits for their word.
+folders were left as they were, and what comes next was to wait for their
+word. They gave it the same night, on 2026-11-30: the EE FPU's clamping mode
+Full, which PCSX2's database gives 158 entries, and with which PS2Native ran
+nothing compiled. PCSX2 has a second FPU recompiler for it, which computes
+with doubles that hold the EE's whole range and copies every operand first,
+so that nothing hangs on its register allocation, as in the modes that had
+stayed fixed. PS2Native follows it now, operation for operation, and in
+single precision wherever that is provably the same; a game's own compile
+makes its code of it where the game is played in the mode, and the code for
+the other modes is what it was, to the byte. The self-test held it to PCSX2's
+recompiler in every rounding mode, and was shown to fail on twenty-four
+faults planted in it. Three games' whole sessions in Full are the stock run
+in every register, one of which the mode takes another way than the session
+written down; the fourth, Jak and Daxter, stock PCSX2 does not get through in
+Full, and PS2Native comes to the same address it does. Timed in Full against
+stock PCSX2 with its VU thread on, Gran Turismo 3 takes 1.00 times its time,
+Killzone 0.90 and Agent Under Fire 0.98, the last once its copy's captures
+had been made anew: the third step had changed how micro code is planned in
+the VUs' Extra mode, in which the game is played, and a folder has such
+blocks again only after a session and the compile that follows it. The wizard
+lets Full and Normal be chosen, and its settings pages were seen for the
+first time in these steps: its own check mode saves them, which the steps
+before had said no script reaches. At the maintainer's word it was committed,
+their folders were left as they were, and the default mode's FPU clamping,
+found on the way to be costing time, is measured on games next (ADR 0070).
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

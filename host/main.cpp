@@ -2504,6 +2504,16 @@ namespace
 					" what the runtime's record says (they were interpreted): %llu times\n",
 					static_cast<ull>(stats.cop2_differs));
 			}
+			for (const int full : {0, 1})
+			{
+				if (!stats.fpu_mode_differs[full])
+					continue;
+				std::fprintf(stderr,
+					"ps2n-host: blocks compiled code could not run because their FPU instructions were compiled for %s, which the machine was"
+					" not in (they were interpreted): %llu times\n",
+					full ? "the EE FPU's clamping mode Full" : "the EE FPU's clamping modes but Full",
+					static_cast<ull>(stats.fpu_mode_differs[full]));
+			}
 
 			// Where compiled code handed over to the interpreter most often.
 			const std::vector<ps2n::ee::Handover> handovers = ps2n::ee::GetHandovers();

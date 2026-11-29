@@ -7559,3 +7559,239 @@ folders brought up to date"):
   their game folders these programs now), "3. Wait" (to what comes next).
   Committed and pushed; their folders keep `5130f72`'s programs until the
   next release; no further step begun.
+
+### The seventh step: the EE FPU's clamping mode Full (2026-11-30)
+
+- **Read first:** `x86/iFPUd.cpp`, whole. In Full (`fpuFullMode`) the EE
+  recompiler compiles the FPU's arithmetic, its comparisons and what works on
+  the bits from it and not from `iFPU.cpp` (`FPURECOMPILE_CONSTCODE`).
+  - `ALLOC_S`, `ALLOC_T` and `GET_ACC` copy an operand to a host register of
+    the instruction's own, so nothing computed depends on which registers
+    the allocator holds, as it does with None and Extra + Preserve Sign.
+  - `ToDouble`: an operand of exponent 255 has its exponent lowered by one,
+    is converted, and the double's is raised by one. `ToPS2FPU_Full`: at or
+    above 2^129, `7FFFFFFF` with the sign, and the overflow flags; from 2^128
+    to it, converted with the exponent lowered and raised again; under
+    2^-126, zero with the sign, the underflow flags where it was not zero,
+    and the mantissa's top 23 bits kept for an addition; otherwise the
+    host's own conversion.
+  - ADD.S, SUB.S, MUL.S, MADD.S, MSUB.S and their accumulator forms clear
+    FCR31's O and U and set O, SO, U, SU; the accumulator forms keep whether
+    they overflowed in `fpuRegs.ACCflag`, which MADD.S and MSUB.S look at.
+    FPU_MUL's game fix returns before any of that and leaves the flags.
+    DIV.S and the roots leave O and U. RSQRT.S rounds to the nearest (it
+    keeps the standing mode in `iFPU.cpp`), and keeps the root a double.
+    ABS.S, NEG.S, MAX.S and MIN.S clear O and U, and have the console's bits.
+  - MOV.S, the conversions, C.F.S, the transfers, the loads and the stores
+    are the other modes'.
+- **Until now,** with it set, the runtime entered no compiled code
+  (`Lookup()`) and gave every FPU instruction to PCSX2's interpreter
+  function.
+- **Built:**
+  - `runtime/include/ps2n/ops_fpu_full.h`: the recompiler's code followed
+    operation for operation (`sumExact`, `productExact`, `multiplyAddExact`,
+    `quotientExact`, `rootExact`, `quotientByRootExact`, `compareExact`), and
+    before each a way in single precision that is taken where the result's
+    exponent is one of 2 to 253. The header says why the two give the same
+    there. Between the two, out of line, the commonest of what is left: a
+    result of zero (`sumElsewhere`, `productElsewhere`,
+    `multiplyAddElsewhere`).
+  - Two things of it changed on the way, after what had been built so far was
+    checked whole once, and everything was checked again (below):
+    - The multiply-adds and products had a closure for the call out of line,
+      which put the three operands and their addresses on the stack before
+      every multiply-add (seen in the disassembly). Written out, the fast way
+      stays in registers.
+    - How often games leave single precision was counted
+      (`settings-74r-count.ps1`: a counting copy of the header, linked aside,
+      the first 9,000 frames of each session interpreted in Full). Killzone:
+      250,013,254 sums in it, 23,769,401 of zero, 154,622 others; 251,450,966
+      products, 60,330,283 of a factor of zero, 64,127 others; 119,107,398
+      multiply-adds, 28,485,107 with a product of zero, 1,152,330 others.
+      Agent Under Fire: 151,746,423 sums, 8,919,758 of zero, 6 others;
+      121,413,499 products, 80,126,746 of a factor of zero, 673 others. So
+      zeros got a short answer of their own.
+  - `ps2n-recomp --fpu-full on|off` (`compile`, `--outside`, `bios`);
+    `fpuFullChanges` in `rec_rules.h` says which instructions;
+    `ImageInfo::settings` (until now `cop2_settings`), bit 4.
+  - The runtime: `CompiledCodeCanRun` gives a block that holds one of those
+    to the interpreter where its image was made for the other mode, and the
+    host says how many times; `ExecuteFpuFull` for the interpreter; nothing
+    of `Lookup()` depends on a setting now.
+  - The wizard: `PlayedWithFullFpu(serial, settings)`, `make.txt`'s
+    `fpu-full=on`, `ps2n-remake`, the update of an older folder. The box of
+    the EE FPU's clamping mode open, its entries None and Extra + Preserve
+    Sign not to be chosen. The game's file put right before the pages read
+    it (it was after). `ps2n::game::MaySet`: of the mode's three keys, what
+    they say together decides.
+  - `tests/programs/fpufull.s` (each instruction and a few chains of them over
+    every pair of 32 numbers, a checksum of results and FCR31 for each), with
+    what stock PCSX2 prints in Full recorded beside what it prints otherwise;
+    images compiled for Full of it, of `bench` and of the console-recorded
+    FPU programs; `same-as-stock-fpu-full`; `programs/fpu-full/*`: stock
+    PCSX2, PS2Native interpreted, compiled for Full (nothing of it
+    interpreted), compiled for the other modes, and the code compiled for
+    Full in the default mode.
+  - The self-test: Full, in the four rounding modes, the division's four,
+    with the FPU multiply fix, on every difference of exponents and at the
+    borders of the range, the accumulator's flag compared; each function in
+    single precision against its Exact one; the lanes.
+- **The self-test shown to fail** (`build\measure\settings-74t-mutants.ps1`,
+  `-mutants2.ps1`): 24 faults planted one at a time in a copy of the header
+  (a flag not set, the largest number the host's, no guard bit, the
+  accumulator's flag not looked at, single precision taken at an exponent of
+  1, RSQRT.S under the standing mode, every zero of a sum taken for the
+  doubles', the sign of a product of zero, and the like), the copy compiled
+  into two of the development tree's objects and linked aside. Every one was
+  reported, and the copy with none passes.
+- **Checked** (`build\measure\settings-74*.ps1`), with the header as it goes in
+  but where it says otherwise:
+  - The self-test, with Full: 30 instructions against PCSX2's recompiler in
+    each rounding mode, at every difference of exponents, at the borders of
+    the range, the division's three in each of its own rounding modes, and
+    the multiplications with the FPU multiply fix: none differs, ABS.S, NEG.S,
+    MAX.S and MIN.S among them. 12 million cases of the short ways against
+    the Exact functions: none differs. Once more with 20 times the cases
+    (`settings-74v`, 8,000 an instruction and mode, 240 million of the short
+    ways): none differs. (A first such run ended at the host's own limit of
+    60 seconds, which a test sets higher; nothing was wrong.) In the tests the
+    self-test takes what it took in the step before.
+  - `fpufull` prints the same under stock PCSX2 and PS2Native in both modes;
+    24 of its 25 lines differ between the two (all but the conversions').
+  - Every test (`settings-74s.ps1`, and inside WSL `settings-74i-wsl.ps1`,
+    `~/ps2n` given this working tree): the development tree 1,285 passed on
+    Windows and inside WSL, 0 failed, 0 skipped, 0 disabled; the module tree
+    1,275 on Windows and 1,274 inside WSL, 0 failed, 0 skipped, 11 disabled
+    (as before); the tools' unit tests 3 of 3 each time, one of them with a
+    new case. 69 more: the new program's 41, 15 comparisons of PS2Native's
+    own and ps2sdk's programs, 8 of the console-recorded FPU programs, and
+    the five of `programs/fpu-full`.
+  - The code for the other modes is as it was: the C++ of four games'
+    executables with the code outside them, the ones Agent Under Fire and
+    Killzone load, the BIOS and the 75 test programs, from this recompiler
+    and from `5130f72`'s, is the same to the byte (`settings-74k`).
+  - Four games compiled for Full (`settings-74e.ps1`: a PS2Native folder in
+    `build\measure\kit74`, the measurement folders copied from `kit15`, brought
+    up to date by its wizard, given `fpu-full=on`, compiled by their own
+    `ps2n-remake` in 27 to 125 s, nothing else running; 9,748, 6,440, 28,537
+    and 33,756 FPU instructions of the mode in Jak and Daxter's, Gran Turismo
+    3's, Agent Under Fire's and Killzone's C++), each session against stock
+    PCSX2, both in Full, drawn with Direct3D 12 (`settings-74m.ps1` for Jak
+    and Daxter's first frames):
+    - Gran Turismo 3, 13,582 frames: the same at every sync point, registers
+      too, and the session at all 271 fingerprints.
+    - Agent Under Fire, 82,844 frames: the same at every sync point,
+      registers too, and the session at all 1,656.
+    - Killzone, 9,300 frames: the same at every sync point, registers too. It
+      parts from the session written down at frame 6,600: the mode acts on
+      it, and PS2Native follows stock PCSX2 in that too.
+    - Jak and Daxter: stock PCSX2 does not get through its session in Full:
+      the game's own code runs off to `0F980000`, where nothing is, between
+      frames 2,626 and 2,677 (`settings-74l.ps1`). PCSX2's database plays the
+      game in Normal. The first 2,626 frames: place and time the same at
+      every sync point, the FPU's registers among those that are; VU0's
+      registers differ from sync point 1,428,398 on, at 1,012,690, as in
+      Normal (the fourth step's first cause). PS2Native compiled for Full
+      comes to the same `0F980000` (`settings-74n`, run on the visible desktop:
+      the assertion PS2Native stops at there, "execution left RAM and ROM",
+      may have stood in a box on the maintainer's screen from 02:57 to about
+      03:08, when the run ended at its own time limit. Such a run belongs on
+      the hidden desktop).
+    - Of all four, 51 to 63 instructions of the EE's interpreted outside
+      Jak and Daxter's (317,445, code of its own files nothing had been
+      compiled from), and no block over the mode.
+  - A game's folder played as its launcher plays it
+    (`settings-74q.ps1`, the copy of Gran Turismo 3's compiled for Full, 900
+    frames on the hidden desktop, muted): with Full's three keys in its own
+    settings file 51 instructions were interpreted and no block over the
+    mode; without them, 53,332 blocks over it.
+  - A program's own settings file (`settings-74j.ps1`, `fpufull`'s, which
+    says which mode it found): one that sets None or Extra + Preserve Sign is
+    refused, naming the keys it sets, and so is one with Extra's key alone,
+    with Extra's and without `fpuOverflow`, or with `fpuOverflow` off alone;
+    Full's, Normal's, and Full's key alone or without `fpuOverflow` are
+    played, and the program finds Full, Normal, Full and Full. Full beside
+    the Goemon TLB fix is refused for that alone.
+    - **Two things put right by it at the end.** The check had written a file
+      of another name, which the host looks at for what it refuses and the
+      program does not read: what it was to say of the mode played it could
+      not. Given the program's own, it showed that Full's key alone is played
+      in Full. `FpuClampMode`, which the host refuses by and the wizard
+      compiles by, had gone by `RecompilerOptions::ApplySanityCheck`, which
+      gives the defaults where the keys do not agree, and which PCSX2 calls
+      nowhere. A game with Full's key alone would have been compiled for
+      Normal and run interpreted, and a file with Extra's key and without
+      `fpuOverflow` was let through. It goes by the highest key set now, as
+      PCSX2's recompiler and its settings page do.
+    - The host's line on blocks over the mode named the program's side only:
+      where the BIOS's blocks were the ones compiled for the other modes it
+      said the reverse. The two are counted apart.
+  - The wizard's update (`settings-74p.ps1`): a scratch copy of an older
+    folder whose `make.txt` named Final Fantasy X's European executable got
+    `fpu-full=on`, one left as Jak and Daxter's got nothing, and asked again
+    neither changed.
+  - The wizard's pages (`settings-74o-wizard.ps1`), seen this time: its check
+    mode (`--auto --until 3 --shots`) saves the settings step's pages as
+    pictures, which the six steps before this one said a script does not
+    reach (wrongly). The box is open; its list has None and Extra + Preserve
+    Sign grey; choosing Full writes the three keys, Normal its own, the
+    first entry none, and `PlayedWithFullFpu` says yes for Full alone (a
+    trial of the wizard, compiled beside the tree and thrown away, opened
+    the list and chose). The Game Fixes page greys out one box, "Preload TLB
+    Hack", which is PCSX2's name for the Goemon TLB fix.
+- **Timed** (`settings-74w.ps1`, nothing else running): stock PCSX2 v2.9.198
+  built as its releases are, with its VU thread on, against the compiled
+  game, both in the same mode, three runs each in turns. The compiled code of
+  the default mode is the measurement folders' of `kit15` as it was; of Full,
+  `kit74`'s (Agent Under Fire's both `kit74`'s, `settings-74x-aut.ps1`, below).
+  Gran Turismo 3's and Killzone's runs of a mode all end on the same cycle
+  with the same picture. Agent Under Fire's do not, stock's among themselves
+  neither: with the VU thread on it is not repeatable, so its ratios say less.
+
+| Session | Mode | Stock PCSX2 | Compiled | Ratio |
+|---|---|---|---|---|
+| Gran Turismo 3, 8,678 frames | default | 18.57, 18.51, 18.52 s | 18.75, 18.71, 18.56 s | 1.01 |
+| | Full | 18.90, 19.00, 18.84 s | 18.91, 18.85, 18.75 s | 1.00 |
+| Killzone, 9,300 frames | default | 32.78, 33.52, 33.43 s | 31.69, 31.48, 31.37 s | 0.95 |
+| | Full | 35.63, 36.31, 36.11 s | 32.26, 32.55, 32.15 s | 0.90 |
+| Agent Under Fire, 9,000 frames | default | 26.45, 26.57, 26.53 s | 25.63, 25.67, 25.34 s | 0.96 |
+| | Full | 26.47, 26.68, 26.76 s | 26.14, 25.88, 26.11 s | 0.98 |
+
+  The bench's FPU workload (`settings-74f-bench.ps1`, the development tree,
+  the best of seven): stock 49.2 ms in the default mode and 80.4 in Full,
+  PS2Native 48.7 and 39.8.
+- **Agent Under Fire's timing of that batch is not used** (22.58 s against
+  26.71 in the default mode, 22.97 against 26.97 in Full): in both modes 65
+  of VU1's 234 blocks ran interpreted, 58 million times, and the run takes
+  another course with the VU thread on. PCSX2's GameDB plays the game with
+  the VUs in Extra, whose plans the third step changed; the folder's
+  captures (2026-11-17) are older. The third step's record says that such a
+  block is interpreted "until a folder's own compile makes it again": that
+  is not enough, a session has to be played first, which writes the block
+  down. What was checked on the game above does not depend on it. With what
+  the day's runs had written down put where a played session's would be, the
+  folder's own compile made those blocks in 15 s, and in every run after none
+  ran interpreted: the rows above (`settings-74x-aut.ps1`). So:
+  - the maintainer's two folders of the game, given `5130f72`'s programs,
+    interpret those blocks in the first session played after, and compile
+    them before the next;
+  - `kit15`'s copy, which a release is timed on and the runtime's profile of
+    play is trained on (`build\pgo\training.txt`), needs captures made anew
+    before the next release. None other of the maintainer's games is played
+    in the VUs' Extra modes by PCSX2's GameDB.
+- **Found, not begun:** in the default mode every FPU result goes through
+  MINSS and MAXSS. A trial (`settings-74u-default.ps1`, nothing of it kept)
+  that clamps only where the exponent is 255 took the bench from 48.7 ms to
+  39.9 (stock 49.6), with the same checksums. Not measured on a game.
+- **Everything again after that.** The header's comment was reworded (no
+  code): both systems' trees built, and every test run; the four objects that
+  hold the header's code differ from before in 20 bytes each, the checksums
+  of the header's text and of their debug sections (`settings-74y.ps1`). Then,
+  with the two things put right (`settings-74z.ps1`, `settings-74i-wsl.ps1`):
+  both trees of both systems built and every test run again, with the numbers
+  above, and `settings-74j`, `74p` and `74q` with the programs made of them.
+- **The maintainer's answers** (ADR 0069, 2026-11-30): "1. Commit" (to
+  committing and pushing it), "2. No." (to giving their game folders these
+  programs now), "3. Ok." (to the default mode's FPU clamping next, measured
+  first). Committed; their folders keep `5130f72`'s programs until the next
+  release; what is measured next is ADR 0070's.

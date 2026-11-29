@@ -20,6 +20,7 @@ add_library(ps2n-runtime STATIC
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_cop0.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_cop2.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_fpu.h"
+	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_fpu_full.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_int.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_mmi.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ops_vu0.h"

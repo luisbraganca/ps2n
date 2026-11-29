@@ -46,8 +46,8 @@ namespace ps2n::game
 	// compile decides its code with as the game is played; and, in sections
 	// fixed otherwise (kChangeableKeys), fast memory access, the game fixes that
 	// PCSX2's core carries out itself, the rounding modes, the VUs' clamping
-	// modes, and the game fixes of the VUs, the FPU and the EE's translation but
-	// the Goemon TLB fix.
+	// modes, the EE FPU's Normal and Full, and the game fixes of the VUs, the FPU
+	// and the EE's translation but the Goemon TLB fix.
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
 	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {
 		{"EmuCore", "EnablePatches"}, {"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"},
@@ -64,12 +64,9 @@ namespace ps2n::game
 	// and the FPU that PS2Native's semantics carry out as PCSX2's recompilers
 	// do; the full VU0 sync, which a game's own compile follows from its
 	// settings as from PCSX2's GameDB, and the MPEG skip, both of PCSX2's EE
-	// recompiler, which PS2Native's record of blocks follows. Not the EE FPU's
-	// clamping mode: in its modes None and Extra + Preserve Sign what PCSX2's
-	// recompiler computes depends on which of the FPU's registers its allocator
-	// holds in host registers, which PS2Native does not follow, and with Full
-	// none of the game's compiled code runs. Nor the Goemon TLB fix, which
-	// PS2Native does not carry out.
+	// recompiler, which PS2Native's record of blocks follows. The three keys of
+	// the EE FPU's clamping mode are not among them, being fixed in part
+	// (below), nor is the Goemon TLB fix, which PS2Native does not carry out.
 	inline constexpr std::pair<const char*, const char*> kChangeableKeys[] = {{"EmuCore/CPU/Recompiler", "EnableFastmem"},
 		{"EmuCore/Gamefixes", "EETimingHack"}, {"EmuCore/Gamefixes", "InstantDMAHack"}, {"EmuCore/Gamefixes", "DMABusyHack"},
 		{"EmuCore/Gamefixes", "GIFFIFOHack"}, {"EmuCore/Gamefixes", "VIFFIFOHack"}, {"EmuCore/Gamefixes", "VIF1StallHack"},
@@ -82,6 +79,29 @@ namespace ps2n::game
 		{"EmuCore/Gamefixes", "IbitHack"}, {"EmuCore/Gamefixes", "VUOverflowHack"}, {"EmuCore/Gamefixes", "VUSyncHack"},
 		{"EmuCore/Gamefixes", "XgKickHack"}, {"EmuCore/Gamefixes", "FullVU0SyncHack"}, {"EmuCore/Gamefixes", "SkipMPEGHack"}};
 	bool IsChangeableKey(std::string_view section, std::string_view key);
+
+	// The EE FPU's clamping mode, which is three keys of PCSX2's together. Of its
+	// modes, by PCSX2's numbers, PS2Native follows Normal (1), its default, and
+	// Full (3), which a game's own compile makes its code for as the game is
+	// played. Not None (0) and Extra + Preserve Sign (2): what PCSX2's
+	// recompiler computes there depends on which of the FPU's registers its
+	// allocator holds in host registers, which PS2Native does not follow. Where
+	// PCSX2's GameDB gives a game one of those it is played so all the same.
+	inline constexpr const char* kFpuClampSection = "EmuCore/CPU/Recompiler";
+	inline constexpr const char* kFpuClampKeys[] = {"fpuOverflow", "fpuExtraOverflow", "fpuFullMode"};
+	inline constexpr u32 kFpuClampNormal = 1, kFpuClampFull = 3;
+	inline constexpr bool FollowsFpuClampMode(u32 mode) { return mode == kFpuClampNormal || mode == kFpuClampFull; }
+	// The mode a game's own settings file gives it, over PCSX2's defaults: the
+	// highest of the three keys that is set, as PCSX2 reads them
+	// (GetEEClampMode). Nothing in it makes the three agree (it calls
+	// RecompilerOptions::ApplySanityCheck nowhere), and whether the mode is Full
+	// its recompiler asks Full's key alone.
+	u32 FpuClampMode(const SettingsInterface& si);
+
+	// Whether a game's own settings file sets `key` to what it may: the key is
+	// changeable, or one of the FPU's clamping mode, which the file has at a
+	// mode PS2Native follows.
+	bool MaySet(const SettingsInterface& si, std::string_view section, std::string_view key);
 
 	// The fixed settings a game's own settings file sets, "section/key" each.
 	std::vector<std::string> FixedSettingsIn(const SettingsInterface& si);

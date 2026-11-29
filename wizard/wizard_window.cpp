@@ -653,6 +653,7 @@ namespace ps2n::wizard
 				const std::string settings = VMManager::GetGameSettingsPath(s().entry.serial, s().entry.crc);
 				input.cop2_full_sync = PlayedWithFullVu0Sync(s().entry.serial, settings);
 				input.cop2_flag_hack = PlayedWithFlagHack(s().entry.serial, settings);
+				input.fpu_full = PlayedWithFullFpu(s().entry.serial, settings);
 				m_pipeline->start(input);
 			}
 
@@ -705,7 +706,8 @@ namespace ps2n::wizard
 			{
 				const std::string settings = VMManager::GetGameSettingsPath(s().entry.serial, s().entry.crc);
 				PackageInput input{s().kit.runtime, s().folder, s().title, s().image, s().bios, s().kit.toolchain, s().executables,
-					PlayedWithFullVu0Sync(s().entry.serial, settings), PlayedWithFlagHack(s().entry.serial, settings)};
+					PlayedWithFullVu0Sync(s().entry.serial, settings), PlayedWithFlagHack(s().entry.serial, settings),
+					PlayedWithFullFpu(s().entry.serial, settings)};
 				QString error;
 				m_ok = Package(input, &error);
 				m_launcher = LauncherPath(input);

@@ -1,0 +1,28 @@
+-- TEST BEGIN
+the clamping mode Full
+add.s    AB2C0434
+sub.s    7C5CB353
+mul.s    A6A625EC
+div.s    B9219CA0
+sqrt.s   F80C75F0
+rsqrt.s  A126A406
+adda.s   B934831C
+suba.s   AEE53C6A
+mula.s   DA23FFBA
+madd.s   097EAE42
+msub.s   2E919096
+madd.s, the accumulator doubled   519A2B52
+msub.s, the accumulator carried   3CE052C8
+madda.s  E5CA3B80
+msuba.s  112A65E0
+a dot product   3C3A6BDF
+a chain of them 2AFFD0FF
+abs.s    84D5E0BC
+neg.s    979472EC
+max.s    E57ED93F
+min.s    FC7726EF
+c.eq.s   47D7CB73
+c.lt.s   5CB125A4
+c.le.s   10A252C5
+cvt.w.s and cvt.s.w   0600EACD
+-- TEST END

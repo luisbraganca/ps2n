@@ -39,7 +39,9 @@
 #include "common/FileSystem.h"
 
 #include <QtGui/QWheelEvent>
+#include <QtGui/QStandardItemModel>
 #include <QtWidgets/QCheckBox>
+#include <QtWidgets/QComboBox>
 #include <QtWidgets/QDateTimeEdit>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMessageBox>
@@ -84,6 +86,41 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 {
 	m_ui.setupUi(this);
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
+
+	// What is fixed (below) is kept out of the game's settings file too, so that
+	// a value written there before does not stand: the same list the runtime
+	// refuses a game's file by (game_settings.h). Before the pages read the
+	// file.
+	if (m_sif)
+	{
+		// (Found first and taken out after: whether one of the FPU's clamping
+		// mode's keys may stay is what the three of them say together.)
+		bool changed = false;
+		std::vector<std::pair<const char*, std::string>> fixed_keys;
+		for (const char* section : ps2n::game::kFixedSections)
+		{
+			for (const auto& [key, value] : m_sif->GetKeyValueList(section))
+			{
+				if (!ps2n::game::MaySet(*m_sif, section, key))
+					fixed_keys.emplace_back(section, key);
+			}
+		}
+		for (const auto& [section, key] : fixed_keys)
+		{
+			m_sif->DeleteValue(section, key.c_str());
+			changed = true;
+		}
+		for (const auto& [section, key] : ps2n::game::kFixedKeys)
+		{
+			if (m_sif->ContainsValue(section, key))
+			{
+				m_sif->DeleteValue(section, key);
+				changed = true;
+			}
+		}
+		if (changed)
+			QtHost::SaveGameSettings(m_sif.get(), true);
+	}
 
 	if (isPerGameSettings())
 	{
@@ -163,9 +200,9 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 		tr("<strong>Advanced Settings</strong><hr>These are advanced options to determine the configuration of the simulated "
 		   "console.<br><br>Mouse over an option for additional information, and Shift+Wheel to scroll this panel.") +
 			tr("<br><br><b>What PS2Native carries out in PCSX2's place, the processors and the time they count, stays as PCSX2 "
-			   "has it, which the game's code was checked against, but for the rounding modes, the VUs' clamping modes, wait loop "
-			   "detection, INTC spin detection, fast memory access, Instant VU1 and the mVU flag hack, checked with each "
-			   "setting.</b>"));
+			   "has it, which the game's code was checked against, but for the rounding modes, the VUs' clamping modes, the EE "
+			   "FPU's Normal and Full, wait loop detection, INTC spin detection, fast memory access, Instant VU1 and the mVU flag "
+			   "hack, checked with each setting.</b>"));
 
 	// What PS2Native carries out in PCSX2's place (the EE, its FPU, the VUs,
 	// the IOP, and the time they count), and what the runtime decides itself,
@@ -175,11 +212,11 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 	// checked at every value since (docs/adr/0069): five speed hacks, INTC
 	// spin detection, wait loop detection, EE cycle skipping, Instant VU1 and
 	// the mVU flag hack; fast memory access; the game fixes PCSX2's core
-	// carries out itself; the rounding modes and the VUs' clamping modes; the
-	// game fixes of the VUs, the FPU and the EE's translation but the Goemon
-	// TLB fix (ps2n::game::kChangeableKeys). Each fixed one says so, in its
-	// help and its tooltip. Kept out of the game's settings file too, so that a
-	// value written there before does not stand.
+	// carries out itself; the rounding modes and the VUs' clamping modes; of
+	// the EE FPU's clamping modes, Normal and Full; the game fixes of the VUs,
+	// the FPU and the EE's translation but the Goemon TLB fix
+	// (ps2n::game::kChangeableKeys, kFpuClampKeys). Each fixed one says so, in
+	// its help and its tooltip.
 	{
 		const QString why = tr("Fixed by PS2Native: its translation of the game's code follows PCSX2's with this setting as it is "
 							   "here, and has not been checked with others yet.");
@@ -199,11 +236,36 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			}
 		};
 		fix_named(m_advanced_settings,
-			{"eeClampMode", "eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory", "vu0Recompiler", "vu1Recompiler",
-				"iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel", "saveStateOnShutdown",
+			{"eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory", "vu0Recompiler", "vu1Recompiler", "iopRecompiler",
+				"gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel", "saveStateOnShutdown",
 				"savestateCompressionMethod", "pineEnable"});
-		// (Not among them: PCSX2's VU thread, "MTVU", docs/adr/0051; the rounding
-		// modes, the VUs' clamping modes, wait loop detection, INTC spin
+		// Of the EE FPU's clamping modes, None and Extra + Preserve Sign are fixed
+		// (game_settings.h): they are in the box, and cannot be chosen. The box
+		// has PCSX2's modes in the order of their numbers, behind the settings of
+		// all games where it edits one game's.
+		if (QComboBox* box = m_advanced_settings ? m_advanced_settings->findChild<QComboBox*>(QStringLiteral("eeClampMode")) : nullptr)
+		{
+			const int first = isPerGameSettings() ? 1 : 0;
+			const QString why_mode = tr("Fixed by PS2Native: what PCSX2 computes in this mode depends on how it keeps the FPU's registers, "
+										"which its translation of the game's code does not follow.");
+			if (auto* modes = qobject_cast<QStandardItemModel*>(box->model()))
+			{
+				for (int item = first; item < modes->rowCount(); item++)
+				{
+					if (ps2n::game::FollowsFpuClampMode(static_cast<u32>(item - first)))
+						continue;
+					modes->item(item)->setEnabled(false);
+					modes->item(item)->setToolTip(why_mode);
+				}
+			}
+			if (auto it = m_widget_help_text_map.find(box); it != m_widget_help_text_map.end())
+				it.value() += QStringLiteral("<br><br><b>") +
+							  tr("PS2Native follows Normal and Full. None and Extra + Preserve Sign cannot be chosen: what PCSX2 computes in "
+								 "them depends on how it keeps the FPU's registers. A game PCSX2's database gives a mode is played in that.") +
+							  QStringLiteral("</b>");
+		}
+		// (Not among them either: PCSX2's VU thread, "MTVU", docs/adr/0051; the
+		// rounding modes, the VUs' clamping modes, wait loop detection, INTC spin
 		// detection, fast memory access, Instant VU1 and the mVU flag hack, which
 		// the game's own compile decides its code with, docs/adr/0069.)
 		fix_named(m_emulation_settings, {"manuallySetRealTimeClock", "rtcUseSystemLocaleFormat"});
@@ -222,33 +284,6 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 				if (!ps2n::game::IsChangeableKey("EmuCore/Gamefixes", box->objectName().toStdString()))
 					fix(box);
 			}
-		}
-
-		// The same list the runtime refuses a game's file by (game_settings.h).
-		if (m_sif)
-		{
-			bool changed = false;
-			for (const char* section : ps2n::game::kFixedSections)
-			{
-				for (const auto& [key, value] : m_sif->GetKeyValueList(section))
-				{
-					if (!ps2n::game::IsChangeableKey(section, key))
-					{
-						m_sif->DeleteValue(section, key.c_str());
-						changed = true;
-					}
-				}
-			}
-			for (const auto& [section, key] : ps2n::game::kFixedKeys)
-			{
-				if (m_sif->ContainsValue(section, key))
-				{
-					m_sif->DeleteValue(section, key);
-					changed = true;
-				}
-			}
-			if (changed)
-				QtHost::SaveGameSettings(m_sif.get(), true);
 		}
 	}
 

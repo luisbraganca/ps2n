@@ -399,6 +399,10 @@ namespace ps2n::wizard
 		// or PCSX2's GameDB says so: likewise (ADR 0069).
 		if (!input.cop2_flag_hack)
 			make.push_back(QStringLiteral("cop2-flag-hack=off"));
+		// And with the EE FPU's clamping mode Full, likewise: what its FPU
+		// instructions are compiled as.
+		if (input.fpu_full)
+			make.push_back(QStringLiteral("fpu-full=on"));
 		if (!WriteText(folder.filePath(QStringLiteral("make.txt")), make))
 		{
 			*error = QObject::tr("Cannot write %1.").arg(QDir::toNativeSeparators(folder.filePath(QStringLiteral("make.txt"))));
@@ -456,6 +460,8 @@ namespace ps2n::wizard
 				game.cop2_full_sync = value == QStringLiteral("on");
 			else if (key == QStringLiteral("cop2-flag-hack"))
 				game.cop2_flag_hack_off = value == QStringLiteral("off");
+			else if (key == QStringLiteral("fpu-full"))
+				game.fpu_full = value == QStringLiteral("on");
 		}
 		QString programs;
 		for (const auto& [key, value] : KeyLines(dir.filePath(QStringLiteral("programs.txt"))))
@@ -532,15 +538,17 @@ namespace ps2n::wizard
 
 		// PCSX2's GameDB has the game played with FullVU0SyncHack, which a
 		// folder made before the recompiler decided COP2 instructions with it
-		// (ADR 0046) does not say, or with the mVU flag hack off, which one
-		// made before the recompiler decided them with that (ADR 0069) does
-		// not: one line more for each, the rest of make.txt as it is. (A
-		// game's own settings could not switch the flag hack off then.)
+		// (ADR 0046) does not say, or with the mVU flag hack off or the EE FPU's
+		// clamping mode Full, which one made before the recompiler made code for
+		// those (ADR 0069) does not: one line more for each, the rest of make.txt
+		// as it is. (A game's own settings could set neither then.)
 		QStringList more;
 		if (input.cop2_full_sync && !game.cop2_full_sync)
 			more.push_back(QStringLiteral("cop2-full-sync=on"));
 		if (!input.cop2_flag_hack && !game.cop2_flag_hack_off)
 			more.push_back(QStringLiteral("cop2-flag-hack=off"));
+		if (input.fpu_full && !game.fpu_full)
+			more.push_back(QStringLiteral("fpu-full=on"));
 		if (!more.isEmpty())
 		{
 			const QString path = folder.filePath(QStringLiteral("make.txt"));

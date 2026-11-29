@@ -657,6 +657,58 @@ _start: cfc2  $v0, $vi16             # 00100000
     CHECK_CONTAINS(code, "\tcop2_decided, 3, 0,\n");
 }
 
+TEST_CASE(fpu_instructions_are_those_of_the_clamping_mode_full_where_the_game_is_played_in_it) {
+    // For a game played in the EE FPU's clamping mode Full (--fpu-full on;
+    // docs/adr/0069) the instructions it changes are ps2n::ee::val::full's
+    // (ops_fpu_full.h), with one of their own for each into the accumulator;
+    // the others stay what they are, and the image's table says what its code
+    // was made for.
+    const ElfFile elf = assemble(R"(
+        .text
+        .globl _start
+_start: add.s $f0, $f1, $f2        # 00100000
+        mula.s $f3, $f4            # 00100004
+        madda.s $f5, $f6           # 00100008
+        suba.s $f5, $f6            # 0010000C
+        adda.s $f5, $f6            # 00100010
+        msuba.s $f5, $f6           # 00100014
+        msub.s $f7, $f5, $f6       # 00100018
+        sqrt.s $f8, $f7            # 0010001C
+        neg.s $f9, $f8             # 00100020
+        c.lt.s $f8, $f9            # 00100024
+        c.f.s $f8, $f9             # 00100028
+        cvt.w.s $f10, $f9          # 0010002C
+        mov.s $f11, $f10           # 00100030
+        mfc1  $v0, $f11            # 00100034
+        jr    $ra                  # 00100038
+        nop                        # 0010003C
+)");
+    GenerateOptions options;
+    options.id = "test";
+    options.cop2Decide = false;
+    options.fpuFull = true;
+    const std::string code = generate(analyze(elf), options);
+    CHECK_CONTAINS(code, "f0 = val::full::ADD_S(f1, f2);");
+    CHECK_CONTAINS(code, "facc = val::full::MULA_S(f3, f4);");
+    CHECK_CONTAINS(code, "facc = val::full::MADDA_S(facc, f5, f6);");
+    CHECK_CONTAINS(code, "facc = val::full::SUBA_S(f5, f6);");
+    CHECK_CONTAINS(code, "facc = val::full::ADDA_S(f5, f6);");
+    CHECK_CONTAINS(code, "facc = val::full::MSUBA_S(facc, f5, f6);");
+    CHECK_CONTAINS(code, "f7 = val::full::MSUB_S(facc, f5, f6);");
+    CHECK_CONTAINS(code, "f8 = val::full::SQRT_S(f7);");
+    CHECK_CONTAINS(code, "f9 = val::full::NEG_S(f8);");
+    CHECK_CONTAINS(code, "fpu::setCondition(val::full::C_LT_S(f8, f9));");
+    CHECK_CONTAINS(code, "fpu::setCondition(false);");
+    CHECK_CONTAINS(code, "f10 = val::CVT_W_S(f9);");
+    CHECK_CONTAINS(code, "f11 = f10;");
+    CHECK_CONTAINS(code, "val::MFC1(f11)");
+    CHECK_CONTAINS(code, "\tcop2_decided, 0, 5,\n");   // the flag hack, and Full
+    // Without it, the other modes' everywhere.
+    CHECK(generateFor(elf).find("val::full") == std::string::npos);
+    CHECK_CONTAINS(generateFor(elf), "facc = val::MUL_S(f3, f4);");
+    CHECK_CONTAINS(generateFor(elf), "\tcop2_decided, 0, 1,\n");
+}
+
 TEST_CASE(cop2_instructions_ask_where_their_blocks_decide_differently) {
     // `mid` is a leader (the branch at `other` goes there). From _start the
     // block may end before it, where a block exists there already, or run on

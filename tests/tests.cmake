@@ -51,7 +51,7 @@ set(ps2n_bios_ids "")
 set(ps2n_vu_sources "")
 set(ps2n_iop_sources "")
 
-# ps2n_add_image(<id> <elf> [CAPTURE <file>] [COMMENT <text>] [PARTS <n>] [LOADED_BY <elf>])
+# ps2n_add_image(<id> <elf> [CAPTURE <file>] [COMMENT <text>] [PARTS <n>] [LOADED_BY <elf>] [FPU_FULL])
 # CAPTURE: what an earlier run of the program reported (ps2n-host -capture).
 # With it, the code the program ran outside its executable (code it copied
 # into kernel memory, for one) becomes an image of its own, <id>_outside
@@ -62,8 +62,14 @@ set(ps2n_iop_sources "")
 # several executables, ADR 0026): its image is used while memory holds its
 # code, and takes from CAPTURE what that holds for it, by its CRC
 # (ps2n-recomp compile --loaded-by). It has no outside image of its own.
+# FPU_FULL: its FPU instructions as the EE FPU's clamping mode Full has them
+# (ps2n-recomp compile --fpu-full).
 macro(ps2n_add_image id elf)
-	cmake_parse_arguments(image "" "CAPTURE;COMMENT;PARTS;LOADED_BY" "" ${ARGN})
+	cmake_parse_arguments(image "FPU_FULL" "CAPTURE;COMMENT;PARTS;LOADED_BY" "" ${ARGN})
+	set(image_fpu "")
+	if(image_FPU_FULL)
+		set(image_fpu --fpu-full on)
+	endif()
 	set(image_capture "")
 	set(image_outside "")
 	set(image_loaded "")
@@ -95,7 +101,7 @@ macro(ps2n_add_image id elf)
 
 	add_custom_command(
 		OUTPUT ${image_outputs}
-		COMMAND "${PS2N_RECOMP}" compile "${elf}" --id "${id}" --out "${PS2N_GENERATED}/${id}.cpp" ${image_capture} ${image_parts} ${image_loaded}
+		COMMAND "${PS2N_RECOMP}" compile "${elf}" --id "${id}" --out "${PS2N_GENERATED}/${id}.cpp" ${image_capture} ${image_parts} ${image_loaded} ${image_fpu}
 		DEPENDS "${elf}" "${PS2N_RECOMP}" ${image_CAPTURE} ${image_LOADED_BY}
 		COMMENT "Recompiling ${image_COMMENT}"
 		VERBATIM
@@ -177,8 +183,12 @@ include("${PS2N_ROOT}/tests/same-as-stock-known-differences.cmake")
 #   at each value but their defaults (division's towards zero with the others
 #   to the nearest);
 #   the VUs' clamping modes, both VUs' together, at each value but their
-#   default (the EE FPU's stays fixed: docs/execution-model.md, "What is not
-#   reproduced");
+#   default;
+#   the EE FPU's clamping mode Full, with the code compiled for it where the
+#   program has an image of that (PS2N_FPU_FULL_IMAGES), otherwise with the
+#   code compiled for its other modes, whose blocks the mode changes run
+#   interpreted (its modes None and Extra + Preserve Sign stay fixed:
+#   docs/execution-model.md, "What is not reproduced");
 #   the game fixes of the VUs and the FPU that PS2Native carries out, and the
 #   full VU0 sync and the MPEG skip of PCSX2's EE recompiler (tests/programs/
 #   mpegskip.s holds the pattern the second looks for).
@@ -205,6 +215,7 @@ set(PS2N_SETTING_COMPARISONS
 	"clamp-none|EmuCore/CPU/Recompiler/vu0Overflow=false,EmuCore/CPU/Recompiler/vu1Overflow=false"
 	"clamp-extra|EmuCore/CPU/Recompiler/vu0ExtraOverflow=true,EmuCore/CPU/Recompiler/vu1ExtraOverflow=true"
 	"clamp-extrasign|EmuCore/CPU/Recompiler/vu0ExtraOverflow=true,EmuCore/CPU/Recompiler/vu0SignOverflow=true,EmuCore/CPU/Recompiler/vu1ExtraOverflow=true,EmuCore/CPU/Recompiler/vu1SignOverflow=true"
+	"fpu-full|EmuCore/CPU/Recompiler/fpuExtraOverflow=true,EmuCore/CPU/Recompiler/fpuFullMode=true"
 	"fix-fpumul|EmuCore/Gamefixes/FpuMulHack=true"
 	"fix-vuaddsub|EmuCore/Gamefixes/VuAddSubHack=true"
 	"fix-ibit|EmuCore/Gamefixes/IbitHack=true"
@@ -224,6 +235,32 @@ function(ps2n_setting_list entry out)
 	set(${out} "${setting}" PARENT_SCOPE)
 endfunction()
 
+# The images whose programs compute with the FPU and that are compiled a
+# second time, for the EE FPU's clamping mode Full (ps2n-recomp --fpu-full;
+# docs/adr/0069), as an image of their own, <image>_fpu_full: what a game
+# played in that mode has. The other programs' code is the same for every mode
+# but for a few blocks of the libraries'.
+set(PS2N_FPU_FULL_IMAGES
+	cpu_ee_fpu_arithmetic
+	cpu_ee_fpu_branch
+	cpu_ee_fpu_compare
+	cpu_ee_fpu_convert
+	cpu_ee_fpu_fcr
+	cpu_ee_fpu_muldiv
+	cpu_ee_fpu_sqrt
+	cpu_ee_fpu_transfer
+	bench
+	fpufull
+)
+
+# The image a comparison at a setting runs.
+function(ps2n_image_for hack image out)
+	if(hack STREQUAL "fpu-full" AND image IN_LIST PS2N_FPU_FULL_IMAGES)
+		set(image "${image}_fpu_full")
+	endif()
+	set(${out} "${image}" PARENT_SCOPE)
+endfunction()
+
 # ps2n_add_setting_comparison(<console-recorded program, as its .elf's path under the tests> <configuration name>)
 # The same comparison for one of the console-recorded programs, the setting
 # taken from PS2N_SETTING_COMPARISONS by its name.
@@ -241,10 +278,13 @@ function(ps2n_add_setting_comparison elf hack)
 	endif()
 	string(REGEX REPLACE "\\.elf$" "" name "${elf}")
 	string(MAKE_C_IDENTIFIER "${name}" id)
+	ps2n_image_for(${hack} "${id}" id)
 	set(test "ps2autotests/same-as-stock-${hack}/${name}")
 	ps2n_add_guest_test("${test}" 240 "ps2autotests;same-as-stock"
 		"-DELF=${PS2AUTOTESTS_ROOT}/${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${id}" -DSAME_AS_STOCK=1 "-DPCSX2_SETTINGS=${setting}")
-	if(name IN_LIST PS2AUTOTESTS_DIFFERS_same-as-stock)
+	# (In the FPU's clamping mode Full, PCSX2's recompiler has the console's
+	# ABS.S, NEG.S, MAX.S and MIN.S too: cpu/ee_fpu/arithmetic is the stock run.)
+	if(name IN_LIST PS2AUTOTESTS_DIFFERS_same-as-stock AND NOT hack STREQUAL "fpu-full")
 		ps2n_expect_failure("${test}" "The compiled run is not the stock run")
 	endif()
 	if(PS2N_RUNTIME_LTO AND name IN_LIST PS2AUTOTESTS_UNSTEADY_WITH_RUNTIME_LTO)
@@ -340,9 +380,10 @@ function(ps2n_add_program_tests suite name elf expected image)
 			string(REPLACE "|" ";" hack_fields "${hack_entry}")
 			list(GET hack_fields 0 hack)
 			ps2n_setting_list("${hack_entry}" setting)
+			ps2n_image_for(${hack} "${image}" hack_image)
 			set(test "${suite}/same-as-stock-${hack}/${name}")
 			ps2n_add_guest_test("${test}" 240 "${suite};same-as-stock"
-				"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DSAME_AS_STOCK=1 "-DPCSX2_SETTINGS=${setting}" ${ARGN})
+				"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${hack_image}" -DSAME_AS_STOCK=1 "-DPCSX2_SETTINGS=${setting}" ${ARGN})
 			if(name IN_LIST ${suite_upper}_DIFFERS_same-as-stock)
 				ps2n_expect_failure("${test}" "The compiled run is not the stock run")
 			endif()
@@ -393,6 +434,9 @@ foreach(elf IN LISTS ps2autotests_elfs)
 	string(REGEX REPLACE "\\.elf$" "" name "${elf}")
 	string(MAKE_C_IDENTIFIER "${name}" id)
 	ps2n_add_image("${id}" "${PS2AUTOTESTS_ROOT}/${elf}" COMMENT "ps2autotests/${name}")
+	if(id IN_LIST PS2N_FPU_FULL_IMAGES)
+		ps2n_add_image("${id}_fpu_full" "${PS2AUTOTESTS_ROOT}/${elf}" FPU_FULL COMMENT "ps2autotests/${name} for the clamping mode Full")
+	endif()
 	ps2n_add_program_tests(ps2autotests "${name}" "${PS2AUTOTESTS_ROOT}/${elf}" "${PS2AUTOTESTS_ROOT}/${name}.expected" "${id}")
 
 	# The criterion of ADR 0005: on no line of the program's output is the
@@ -480,7 +524,10 @@ endforeach()
 #   the FPU's that compute, in the other rounding modes and with the FPU
 #   multiply fix (but arithmetic, whose run parts from the stock run, where
 #   PS2Native's ABS.S, NEG.S, MAX.S and MIN.S follow the console: the self-test
-#   holds each of its instructions to PCSX2's recompiler in each mode instead).
+#   holds each of its instructions to PCSX2's recompiler in each mode instead);
+#   the FPU's, arithmetic among them, in the FPU's clamping mode Full, whose
+#   recompiler has those four as the console has them (but branchdelay, which
+#   stock PCSX2 does not get through).
 foreach(elf IN LISTS ps2autotests_elfs)
 	if(elf MATCHES "^vu/")
 		ps2n_add_setting_comparison("${elf}" eeskip3)
@@ -502,6 +549,9 @@ foreach(elf IN LISTS ps2autotests_elfs)
 		if(elf MATCHES "^dma/vif/")
 			ps2n_add_setting_comparison("${elf}" no-vu1instant)
 		endif()
+	endif()
+	if(elf MATCHES "^cpu/ee_fpu/" AND NOT elf MATCHES "/branchdelay\\.elf$")
+		ps2n_add_setting_comparison("${elf}" fpu-full)
 	endif()
 endforeach()
 
@@ -590,6 +640,9 @@ foreach(source IN LISTS program_sources)
 				COMMENT "tests/programs/${name}/${loaded_name}, which ${name} loads itself")
 		endforeach()
 	endif()
+	if(name IN_LIST PS2N_FPU_FULL_IMAGES)
+		ps2n_add_image("${name}_fpu_full" "${elf}" FPU_FULL COMMENT "tests/programs/${name} for the clamping mode Full")
+	endif()
 
 	ps2n_add_program_tests(programs "${name}" "${elf}" "${PS2N_PROGRAMS_ROOT}/${name}.expected" "${name}")
 
@@ -638,6 +691,35 @@ foreach(source IN LISTS program_sources)
 			"-DREQUIRE_REPORT_2=ps2n-host: 0 block starts inside the executable's code had to be interpreted. in the place of 0 functions")
 	endif()
 endforeach()
+
+# tests/programs/fpufull.s in the EE FPU's clamping mode Full (docs/adr/0069),
+# where it prints something else than in the others: what stock PCSX2 prints
+# there is recorded (fpufull.full.expected), and PS2Native prints the same
+# interpreted, with the program compiled for that mode, where nothing of it is
+# interpreted, and with it compiled for the others, where the interpreter
+# stands in for the blocks the mode changes. And its code compiled for Full in
+# the default mode, where the interpreter stands in for them likewise.
+set(fpu_full_setting "")
+foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
+	if(hack_entry MATCHES "^fpu-full\\|")
+		ps2n_setting_list("${hack_entry}" fpu_full_setting)
+	endif()
+endforeach()
+set(fpu_full_run "-DELF=${PS2N_PROGRAMS_BUILT}/fpufull.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/fpufull.full.expected"
+	"-DPCSX2_SETTINGS=${fpu_full_setting}")
+ps2n_add_guest_test("programs/fpu-full/stock-jit" 120 "programs;fpu-full" ${fpu_full_run} -DEE=jit -DIOP=jit -DVU=jit)
+ps2n_add_guest_test("programs/fpu-full/ps2n-ee" 120 "programs;fpu-full" ${fpu_full_run}
+	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=off -DIMAGE=fpufull_fpu_full)
+ps2n_add_guest_test("programs/fpu-full/compiled-for-it" 120 "programs;fpu-full" ${fpu_full_run}
+	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=fpufull_fpu_full
+	"-DREQUIRE_REPORT=instructions \\(0 inside the executable's code\\)")
+ps2n_add_guest_test("programs/fpu-full/compiled-for-the-others" 120 "programs;fpu-full" ${fpu_full_run}
+	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=fpufull
+	"-DREQUIRE_REPORT=compiled for the EE FPU's clamping modes but Full, which the machine was not in \\(they were interpreted\\): [1-9]")
+ps2n_add_guest_test("programs/fpu-full/in-the-default-mode" 120 "programs;fpu-full"
+	"-DELF=${PS2N_PROGRAMS_BUILT}/fpufull.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/fpufull.expected"
+	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=fpufull_fpu_full
+	"-DREQUIRE_REPORT=compiled for the EE FPU's clamping mode Full, which the machine was not in \\(they were interpreted\\): [1-9]")
 
 # ---- programs built with ps2sdk (tests/sdk) ------------------------------------------
 # C programs linked with the real EE libraries, which reach the IOP's modules

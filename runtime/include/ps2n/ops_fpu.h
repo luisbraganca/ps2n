@@ -21,8 +21,8 @@
 //
 // The clamp mode (PCSX2's "EE clamping": None, Normal, Extra + Preserve Sign)
 // is read from the core's configuration, as the recompiler reads it when it
-// compiles. The fourth mode, Full, is a different recompiler (iFPUd.cpp) and
-// is not implemented: the provider does not use these functions then.
+// compiles. The fourth mode, Full, is a different recompiler (iFPUd.cpp), and
+// the instructions it changes have functions of their own (ops_fpu_full.h).
 //
 // Where this file does NOT follow the recompiler:
 //

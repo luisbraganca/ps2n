@@ -64,6 +64,10 @@ namespace ps2n::wizard
 		// PCSX2's mVU flag hack as the game is played with it, its own setting
 		// with PCSX2's GameDB over it: likewise (ADR 0069).
 		bool cop2_flag_hack = true;
+		// Whether it is played with the EE FPU's clamping mode Full, its own
+		// setting with PCSX2's GameDB over it: what its FPU instructions are
+		// compiled as (ADR 0069).
+		bool fpu_full = false;
 	};
 
 	class Pipeline : public QObject

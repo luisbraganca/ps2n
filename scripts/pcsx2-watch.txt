@@ -28,7 +28,7 @@ pcsx2/x86/ix86-32/* | the EE's instruction semantics (runtime/include/ps2n/ops_*
 pcsx2/x86/iR5900* | the EE's instruction semantics (runtime/include/ps2n/ops_*.h), the record of blocks (runtime/rec_blocks), core/include/ps2n/rec_rules.h and rec_cop2.h
 pcsx2/x86/iCore* | the EE recompiler's registers: what rec_cop2.h and rec_blocks follow of them
 pcsx2/x86/iCOP0* | runtime/include/ps2n/ops_cop0.h, rec_rules.h
-pcsx2/x86/iFPU* | runtime/include/ps2n/ops_fpu.h: the FPU's semantics
+pcsx2/x86/iFPU* | runtime/include/ps2n/ops_fpu.h, and ops_fpu_full.h for iFPUd.cpp: the FPU's semantics
 pcsx2/x86/iMMI* | runtime/include/ps2n/ops_mmi.h
 pcsx2/x86/recVTLB* | ps2n/recomp.h: loads and stores, and where they may fault
 pcsx2/x86/BaseblockEx* | the records of blocks (runtime/rec_blocks, runtime/iop_provider.cpp)

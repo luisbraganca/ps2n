@@ -14,4 +14,9 @@ set(PROGRAMS_DIFFERS_stock-interp
 	# read of INTC_STAT never comes more than eight cycles after the last event test, and IntCHackCheck
 	# (HwRead.cpp) never lets time pass. The loop then reads the register 100,000 times a blank or more (2026-11-28).
 	intcspin
+	# PCSX2's interpreter computes the FPU's arithmetic otherwise than its recompiler, which PS2Native follows
+	# (FPU.cpp, ops_fpu.h): no guard bit in an addition, every operand clamped before it is used, overflow and underflow
+	# flags. Of the program's 25 instructions and chains of them 17 print another checksum: all that add, multiply, divide
+	# or take a root (2026-11-30).
+	fpufull
 )

@@ -71,6 +71,22 @@ namespace ps2n::game
 		return false;
 	}
 
+	u32 FpuClampMode(const SettingsInterface& si)
+	{
+		Pcsx2Config::RecompilerOptions options;
+		options.fpuOverflow = si.GetBoolValue(kFpuClampSection, kFpuClampKeys[0], options.fpuOverflow);
+		options.fpuExtraOverflow = si.GetBoolValue(kFpuClampSection, kFpuClampKeys[1], options.fpuExtraOverflow);
+		options.fpuFullMode = si.GetBoolValue(kFpuClampSection, kFpuClampKeys[2], options.fpuFullMode);
+		return options.GetEEClampMode();
+	}
+
+	bool MaySet(const SettingsInterface& si, std::string_view section, std::string_view key)
+	{
+		if (section == kFpuClampSection && std::find(std::begin(kFpuClampKeys), std::end(kFpuClampKeys), key) != std::end(kFpuClampKeys))
+			return FollowsFpuClampMode(FpuClampMode(si));
+		return IsChangeableKey(section, key);
+	}
+
 	std::vector<std::string> FixedSettingsIn(const SettingsInterface& si)
 	{
 		std::vector<std::string> set;
@@ -78,7 +94,7 @@ namespace ps2n::game
 		{
 			for (const auto& [key, value] : si.GetKeyValueList(section))
 			{
-				if (!IsChangeableKey(section, key))
+				if (!MaySet(si, section, key))
 					set.push_back(fmt::format("{}/{}", section, key));
 			}
 		}

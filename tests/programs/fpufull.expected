@@ -1,0 +1,28 @@
+-- TEST BEGIN
+a clamping mode other than Full
+add.s    7A0DFAE5
+sub.s    8AC41F26
+mul.s    7E051752
+div.s    44A95916
+sqrt.s   2B17C3A7
+rsqrt.s  84BB9222
+adda.s   C27C5A3A
+suba.s   243D526C
+mula.s   CF6CE4AE
+madd.s   EAD52B5A
+msub.s   3A347593
+madd.s, the accumulator doubled   AE12B349
+msub.s, the accumulator carried   DC5EFA8D
+madda.s  71BBEDEA
+msuba.s  38CCD736
+a dot product   9E7C2CAF
+a chain of them 7B319968
+abs.s    7683FBB1
+neg.s    ED16EB83
+max.s    6F34147B
+min.s    29B0BC10
+c.eq.s   05636222
+c.lt.s   1BF2476B
+c.le.s   8C076A1F
+cvt.w.s and cvt.s.w   0600EACD
+-- TEST END

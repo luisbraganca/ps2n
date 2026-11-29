@@ -29,7 +29,7 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057 |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052 |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured first) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
@@ -359,7 +359,8 @@ The numbers are the records' own; each is in the list below.
   detection, wait loop detection and EE cycle skipping, then Instant VU1, fast
   memory access and the game fixes PCSX2's core carries out itself, then the
   rounding modes, the VUs' clamping modes and five game fixes of the VUs and
-  the FPU (ADR 0069).
+  the FPU, then the other game fixes but the Goemon TLB fix, the mVU flag
+  hack and the EE FPU's clamping mode Full (ADR 0069).
 - [ADR 0033](0033-the-wizards-step-ends-what-the-folder-needs-for-others-is-a-step-of-its-own.md):
   P4.5 is done: the maintainer's run of 2026-11-18 (Gran Turismo 3, made
   without a command line, three settings changed) counts for its
@@ -1133,3 +1134,35 @@ The numbers are the records' own; each is in the list below.
     step committed and pushed, with the record of their folders' update;
     their game folders keep their programs until the next release; what
     comes next waits for their word.
+  - **The seventh step,** at their "Ok proceed to work on point 3." of
+    2026-11-30: the EE FPU's clamping mode Full, which PCSX2's GameDB gives
+    158 entries and which PS2Native had run with nothing compiled. PCSX2 has a
+    second FPU recompiler for it (`x86/iFPUd.cpp`), which copies its operands,
+    so that nothing depends on its register allocation as with None and Extra
+    + Preserve Sign. `ps2n/ops_fpu_full.h` follows it, in single precision
+    where that is the same and operation for operation elsewhere; a game's
+    compile makes its code of it (`ps2n-recomp --fpu-full`, `make.txt`'s
+    `fpu-full=on`), and a block that holds such an instruction runs compiled
+    only in the mode its image was made for (`ImageInfo::settings`). The code
+    for the other modes is as it was, to the byte. Held to PCSX2's recompiler
+    by the self-test in every rounding mode, shown to fail on 24 planted
+    faults, and to stock PCSX2 on a new program (`fpufull`) and on games'
+    whole sessions in Full. Full and Normal can be chosen in the wizard, None
+    and Extra + Preserve Sign not. Timed in Full against stock PCSX2 with its
+    VU thread on: Gran Turismo 3 1.00, Killzone 0.90, Agent Under Fire 0.98.
+    The wizard's pages, which the steps before said a script does not reach,
+    are saved by its own check mode. Found on the way: where the third step
+    changed how a block is planned (the VUs' Extra modes, Agent Under Fire), a
+    folder interprets it until a session has been played and the folder has
+    compiled itself again.
+  - **The maintainer's answers** ("1. Commit", "2. No.", "3. Ok."): the
+    seventh step committed; their game folders keep their programs until the
+    next release; next, the default mode's FPU clamping, measured on their
+    sessions before any of it is kept (ADR 0070).
+- [ADR 0070](0070-the-default-modes-fpu-results-clamped-only-where-that-changes-them-measured-first.md):
+  the maintainer's "3. Ok." of 2026-11-30 to what ADR 0069's seventh step
+  had found: in the EE FPU's default mode every result goes through two
+  clamping instructions, though only an infinity or a NaN is changed by them.
+  Functions that look first took the bench's FPU workload from 48.7 ms to
+  39.9 (stock PCSX2 49.6). To be measured on their sessions, on copies, before
+  any of it is kept.

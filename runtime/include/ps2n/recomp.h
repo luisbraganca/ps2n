@@ -14,6 +14,7 @@
 #include "ps2n/ops_cop0.h"
 #include "ps2n/ops_cop2.h"
 #include "ps2n/ops_fpu.h"
+#include "ps2n/ops_fpu_full.h"
 #include "ps2n/ops_int.h"
 #include "ps2n/ops_mmi.h"
 #include "ps2n/ops_vu0.h"
@@ -104,10 +105,16 @@ namespace ps2n::ee
 		uint32_t pc;
 		uint32_t info;
 	};
-	// The settings they were decided with (ImageInfo::cop2_settings): PCSX2's
-	// vuFlagHack, and its GameDB's FullVU0SyncHack.
+	// The settings of PCSX2's an image's code was made for
+	// (ImageInfo::settings): those its COP2 instructions were decided with,
+	// vuFlagHack and FullVU0SyncHack; and the EE FPU's clamping mode Full, whose
+	// instructions are ps2n/ops_fpu_full.h's (docs/adr/0069). A block that holds
+	// one the mode changes (ps2n::r5900::fpuFullChanges) runs compiled only
+	// where the machine is in that mode, or, without the bit, in another. (An
+	// image made before the bit was is for the other modes.)
 	inline constexpr uint32_t kCop2DecidedFlagHack = 1;
 	inline constexpr uint32_t kCop2DecidedFullSync = 2;
+	inline constexpr uint32_t kFpuFull = 4;
 
 	// The code of one executable, or of a piece of the BIOS, compiled ahead of
 	// time.
@@ -133,7 +140,7 @@ namespace ps2n::ee
 		uint32_t program_crc = 0; // kImageLoaded: the CRC of its own executable, which names it in a capture
 		const Cop2Decided* cop2 = nullptr; // sorted by address
 		uint32_t cop2_count = 0;
-		uint32_t cop2_settings = 0;
+		uint32_t settings = 0; // kCop2DecidedFlagHack and the rest, above
 		// For the first image of the code an executable ran outside its own:
 		// the images of other versions of that code at the same addresses, of
 		// the same kind, used with it (a game that loads other code into

@@ -53,6 +53,11 @@ struct GenerateOptions {
     // Whether to decide that at all (off: every COP2 instruction asks the
     // runtime, as before ADR 0046).
     bool cop2Decide = true;
+    // Whether the game the code is compiled for is played with the EE FPU's
+    // clamping mode Full (--fpu-full, ADR 0069): the FPU's instructions are
+    // then those of ps2n/ops_fpu_full.h, and the image's table says so
+    // (ImageInfo::settings).
+    bool fpuFull = false;
     // For the first image of the code an executable ran outside its own
     // (kind 2): the ids of the images that hold other versions of that code
     // at the same addresses (ImageInfo::layers; ADR 0057), generated

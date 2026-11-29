@@ -88,7 +88,6 @@ namespace
 
 	bool s_exit_requested = false;
 	bool s_executing = false;
-	bool s_full_clamp_reported = false;
 
 	// Every block is to be thrown away before the next one is formed (the
 	// recompiler's eeRecNeedsReset).
@@ -386,9 +385,9 @@ namespace
 	// Empties the places where dispatch() remembers the compiled function it
 	// found for a call (ps2n/recomp.h). None may outlive a change of what
 	// Lookup() would answer: of the images in use, of whether compiled code
-	// runs at all, of the core's settings. Every compiled function is entered
-	// through Lookup() first, and every way that puts an image in use comes
-	// here, so the places are emptied before compiled code first reads them.
+	// runs at all. Every compiled function is entered through Lookup() first,
+	// and every way that puts an image in use comes here, so the places are
+	// emptied before compiled code first reads them.
 	void FlushCallSites()
 	{
 		for (ps2n::ee::CallSite& site : ps2n::ee::callSites)
@@ -471,9 +470,10 @@ namespace
 		}
 
 		Use(*s_image);
-		Console.WriteLn(Color_StrongGreen, "ps2n: %s compiled code of %s (CRC %08X): %u functions at %08X-%08X, by %s",
+		Console.WriteLn(Color_StrongGreen, "ps2n: %s compiled code of %s (CRC %08X): %u functions at %08X-%08X, by %s%s",
 			s_dispatching ? "using" : "NOT using (switched off)", s_image->name, crc, s_image->function_count, s_image->text_start,
-			s_image->text_end, s_image->generator);
+			s_image->text_end, s_image->generator,
+			(s_image->settings & ps2n::ee::kFpuFull) ? ", its FPU instructions those of the clamping mode Full" : "");
 		if (outside && (outside->function_count || outside->layer_count))
 		{
 			Use(*outside);
@@ -598,12 +598,10 @@ namespace
 		return e;
 	}
 
-	// The compiled function to enter at `pc`, or null. PCSX2's fourth clamp
-	// mode for the EE's FPU is not implemented, and compiled code has the FPU
-	// semantics built in: with it set, nothing compiled runs.
+	// The compiled function to enter at `pc`, or null.
 	__fi StaticFn Lookup(u32 pc)
 	{
-		if (!s_dispatching || EmuConfig.Cpu.Recompiler.fpuFullMode)
+		if (!s_dispatching)
 			return nullptr;
 
 		const CacheEntry& e = LookupEntry(pc);
@@ -942,13 +940,15 @@ namespace
 	}
 
 	// PCSX2's fourth clamp mode for the EE's FPU, "Full", is a recompiler of
-	// its own (x86/iFPUd.cpp) that PS2Native's FPU semantics do not reproduce.
-	// With it set, the FPU instructions go to PCSX2's interpreter functions and
-	// no compiled code runs, since compiled code has the semantics built in.
+	// its own (x86/iFPUd.cpp), which ps2n/ops_fpu_full.h reproduces as
+	// ps2n/ops_fpu.h does the other modes' (docs/adr/0069). Compiled code has
+	// the one or the other built in: CompiledCodeCanRun().
 	__fi bool FullFpuClampMode()
 	{
 		return EmuConfig.Cpu.Recompiler.fpuFullMode;
 	}
+
+	bool ExecuteFpuFull(const Insn& in);
 
 	// Carries out `in` with PS2Native's own semantics. False when it has none
 	// for this instruction. Inlined where the interpreter carries a block's
@@ -959,7 +959,7 @@ namespace
 
 		// The setting first: what the instruction is takes a call (r5900::info()).
 		if (FullFpuClampMode() && in.is(ps2n::r5900::F_FPU)) [[unlikely]]
-			return false;
+			return ExecuteFpuFull(in);
 
 #define RD in.rd()
 #define RS in.rs()
@@ -1000,6 +1000,39 @@ namespace
 #undef RT
 #undef RS
 #undef RD
+	}
+
+	// The FPU's instructions in the clamping mode Full. False for what is in
+	// no list of them (the branches).
+	[[gnu::noinline]] bool ExecuteFpuFull(const Insn& in)
+	{
+		namespace full = ps2n::ee::ops::full;
+
+#define RS in.rs()
+#define RT in.rt()
+#define SIMM in.simm()
+#define FD in.fd()
+#define FS in.fs()
+#define FT in.ft()
+#define S(op, fn, args) \
+	case Op::op: \
+		full::fn args; \
+		return true;
+
+		switch (in.op)
+		{
+#include "ps2n/r5900_sem_cop1.inc"
+			default:
+				return false;
+		}
+
+#undef S
+#undef FT
+#undef FS
+#undef FD
+#undef SIMM
+#undef RT
+#undef RS
 	}
 
 	// A VU0 instruction (COP2 with rs from 020) by PS2Native's semantics, with
@@ -1714,6 +1747,21 @@ namespace
 			if ((step.info & blocks::kEndsBlock) && ps2n::r5900::isNarrowLoad(step.insn) && LeaderIndex(image, step.insn.addr + 4) < 0)
 				return false;
 		}
+		// The FPU's instructions are those of the clamping mode the image's code
+		// was made for, Full or the others (ImageInfo::settings; ADR 0069). Where
+		// the machine is in the other, a block that holds one the mode changes is
+		// not for it.
+		if (((image.settings & ps2n::ee::kFpuFull) != 0) != FullFpuClampMode()) [[unlikely]]
+		{
+			for (const Step& step : block.steps)
+			{
+				if (ps2n::r5900::fpuFullChanges(step.insn.op))
+				{
+					s_stats.fpu_mode_differs[(image.settings & ps2n::ee::kFpuFull) ? 1 : 0]++;
+					return false;
+				}
+			}
+		}
 		// What the recompiler decided of the block's COP2 instructions, where it
 		// wrote that into the function's code (ImageInfo::cop2; ADR 0046), has
 		// to be what the record says of them here.
@@ -1806,10 +1854,9 @@ namespace
 	// be.
 	void ProviderReset()
 	{
-		// The settings may be what changed: whether compiled code runs at all
-		// depends on one of them (Lookup()).
-		FlushCallSites();
-
+		// The settings may be what changed. What compiled code can run of a block
+		// depends on some of them (CompiledCodeCanRun()), which is asked anew of
+		// each block formed after this.
 		if (s_executing)
 		{
 			s_blocks_need_reset = true;
@@ -1843,12 +1890,6 @@ namespace
 		char here;
 		s_stack_base = reinterpret_cast<uptr>(&here);
 
-		if (FullFpuClampMode() && !s_full_clamp_reported)
-		{
-			s_full_clamp_reported = true;
-			Console.Warning("ps2n: the EE clamp mode Full is not implemented. FPU instructions are carried out by PCSX2's"
-							" interpreter functions, and no code compiled ahead of time is used.");
-		}
 		if (s_blocks_need_reset)
 		{
 			s_blocks_need_reset = false;

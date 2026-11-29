@@ -194,6 +194,8 @@ namespace ps2n::wizard
 			hash.addData(QByteArrayView("cop2 full sync\n"));
 		if (!m_in.cop2_flag_hack)
 			hash.addData(QByteArrayView("cop2 flag hack off\n"));
+		if (m_in.fpu_full)
+			hash.addData(QByteArrayView("fpu full\n"));
 		return QString::fromLatin1(hash.result().toHex());
 	}
 
@@ -454,16 +456,20 @@ namespace ps2n::wizard
 		// sessions met outside the executable in 16 as well, which is all of a
 		// game's own code when its executable is a loader (Gran Turismo 3's).
 		m_program_ids = {QStringLiteral("game")};
-		// What the recompiler decides COP2 instructions with (ADR 0046).
-		QStringList cop2;
+		// The settings the game is played with that its code is made for: what
+		// the recompiler decides COP2 instructions with (ADR 0046),
+		QStringList made_for;
 		if (m_in.cop2_full_sync)
-			cop2 += {QStringLiteral("--cop2-full-sync"), QStringLiteral("on")};
-		// The mVU flag hack as the game is played with it (ADR 0069).
+			made_for += {QStringLiteral("--cop2-full-sync"), QStringLiteral("on")};
+		// the mVU flag hack among it, and the EE FPU's clamping mode Full (ADR
+		// 0069).
 		if (!m_in.cop2_flag_hack)
-			cop2 += {QStringLiteral("--cop2-flag-hack"), QStringLiteral("off")};
+			made_for += {QStringLiteral("--cop2-flag-hack"), QStringLiteral("off")};
+		if (m_in.fpu_full)
+			made_for += {QStringLiteral("--fpu-full"), QStringLiteral("on")};
 		QStringList arguments = {QStringLiteral("compile"), boot, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
 			QDir(gen).filePath(QStringLiteral("game.cpp")), QStringLiteral("--parts"), QStringLiteral("64")};
-		arguments += cop2;
+		arguments += made_for;
 		if (!capture.isEmpty())
 		{
 			arguments += {QStringLiteral("--capture"), capture, QStringLiteral("--outside"), QDir(gen).filePath(QStringLiteral("game_outside.cpp")),
@@ -478,7 +484,7 @@ namespace ps2n::wizard
 			const qint64 parts = std::min<qint64>(64, QFileInfo(file).size() / 65536 + 1);
 			arguments = {QStringLiteral("compile"), file, QStringLiteral("--id"), id, QStringLiteral("--out"), QDir(gen).filePath(id + QStringLiteral(".cpp")),
 				QStringLiteral("--loaded-by"), boot};
-			arguments += cop2;
+			arguments += made_for;
 			if (parts > 1)
 				arguments += {QStringLiteral("--parts"), QString::number(parts)};
 			if (!capture.isEmpty())
@@ -487,7 +493,7 @@ namespace ps2n::wizard
 			m_program_ids.push_back(id);
 		}
 		arguments = {QStringLiteral("bios"), m_in.bios, QStringLiteral("--out-dir"), QDir(gen).filePath(QStringLiteral("bios"))};
-		arguments += cop2;
+		arguments += made_for;
 		if (!bios_capture.isEmpty())
 			arguments += {QStringLiteral("--capture"), bios_capture};
 		jobs.push_back({recomp, arguments, tr("translate the BIOS")});

@@ -389,7 +389,11 @@ not have yet. From that:
   which hold whatever the host left there; the self-test checks that. A
   comparison writes its condition to FCR31 in the core, where the branch
   that follows reads it, and so do the flags of a division or a square
-  root: those stay in the core.
+  root: those stay in the core. For a game played in the EE FPU's clamping
+  mode Full the instructions it changes are others' (`val::full::ADD_S`,
+  [ops_fpu_full.h](../runtime/include/ps2n/ops_fpu_full.h)), with the flags
+  every one of them has there; `ps2n-recomp --fpu-full` decides which ("What
+  PS2Native carries out" below).
 - **The loads and stores of a general register or an FPU register** take
   the address from a local and look at the core's address table once
   (`PS2N_LOAD`, `PS2N_LOAD_F`, `PS2N_STORE`, `PS2N_STORE_F`, the last two
@@ -444,7 +448,13 @@ Blocks compiled code cannot carry out are interpreted where compiled code
 asks about them: one that counts double (rule 3; the BIOS's reset code
 forms three such, 48 instructions, before it sets `Config`), one cut short
 at an address that is not a leader, one that ends after a timer read where
-no leader follows. The analysis makes leaders of page boundaries and
+no leader follows; one with a COP2 instruction decided otherwise than the
+record has it (rule 16); and one that holds an FPU instruction the clamping
+mode Full changes (`fpuFullChanges` in
+[rec_rules.h](../core/include/ps2n/rec_rules.h)), where the image was
+compiled for that mode and the machine is in another, or the reverse
+(`ImageInfo::settings`, `kFpuFull`). A block without one runs compiled in
+every mode. The analysis makes leaders of page boundaries and
 of the instruction after a load that may be a timer read so that the last
 two are rare; the host reports how often and where it happened ("times the
 interpreter carried one out at a label instead", "compiled code handed over
@@ -485,9 +495,10 @@ record keeps such a block usable until the next event test
   on its own, as the recompiler does in its default mode, Normal, where the
   result is clamped and neither shows. Seen in `cpu/ee_fpu/muldiv` (ADR
   0069): its run is not the stock run with either, on Windows and inside
-  WSL. The wizard does not let the mode be changed; PCSX2's database gives
+  WSL. The wizard lets neither be chosen; PCSX2's database gives
   a game None (8 entries) or Extra + Preserve Sign (100), none of the
-  maintainer's.
+  maintainer's. (In the fourth mode, Full, its other FPU recompiler copies
+  its operands first, and nothing depends on that.)
 - Where PCSX2's VUSyncHack or FullVU0SyncHack game fix is on: how far the EE
   is ahead of VU0 before a COP2 instruction, which decides whether VU0 runs on
   first.
@@ -780,7 +791,9 @@ Nothing is interpreted or delegated silently. `ps2n-host` prints after a run:
 PS2Native's own semantics so far: integer arithmetic and logic, shifts,
 multiply and divide, HI/LO, the shift-amount register, loads and stores of
 general registers ([ops_int.h](../runtime/include/ps2n/ops_int.h)); the FPU
-([ops_fpu.h](../runtime/include/ps2n/ops_fpu.h)); the multimedia instructions
+([ops_fpu.h](../runtime/include/ps2n/ops_fpu.h), and for PCSX2's clamping
+mode Full [ops_fpu_full.h](../runtime/include/ps2n/ops_fpu_full.h)); the
+multimedia instructions
 ([ops_mmi.h](../runtime/include/ps2n/ops_mmi.h)); of COP0, the transfers of
 its registers and of the performance counters, `DI`, and `SYNC`, `PREF` and
 `CACHE` ([ops_cop0.h](../runtime/include/ps2n/ops_cop0.h)); of COP2, the
@@ -822,8 +835,27 @@ The FPU functions compute under the host's FP control register as PCSX2 sets
 it for the EE (rounding toward zero, denormals as zero). The C++ compiler
 knows nothing about that, so every operand passes through `fpu::opaque()`,
 which hides the value and fixes the point of computation. Do not remove it.
-PCSX2's clamp mode Full is not implemented: with it set, the provider warns,
-runs no compiled code, and delegates the FPU.
+
+**PCSX2's clamping mode Full** (ADR 0069) has a second FPU recompiler
+(`x86/iFPUd.cpp`), whose operands are copies, converted to doubles that hold
+the EE's whole range, and whose results set FCR31's overflow and underflow
+flags and the accumulator's own (`fpuRegs.ACCflag`).
+[ops_fpu_full.h](../runtime/include/ps2n/ops_fpu_full.h) follows it, the
+functions that end in `Exact` operation for operation. Each instruction that
+computes (but RSQRT.S, whose root stays a double) does so in single
+precision first and keeps that where it is what the doubles would give,
+which its result's exponent shows (2 to 253): the doubles hold sums and
+products of floats exactly, and rounding a quotient or a root twice comes to
+rounding it once. Of what is left, handed over out of line, zero from a
+factor of zero or from equal numbers is answered at once (the functions that
+end in `Elsewhere`), and the rest by the `Exact` ones. The header says why
+each is the same; the self-test holds each to PCSX2's recompiler, in every
+rounding mode and at the borders of the range, and to the `Exact` function
+on many more operands. A game's compile makes its code for the mode it is
+played in (`ps2n-recomp --fpu-full`: a game's folder has it in `make.txt`,
+from the game's own settings and PCSX2's GameDB over them); what is not
+changed by it (the conversions, the moves, the transfers, the loads and
+stores) is the other modes'.
 
 ## Comparing two runs
 

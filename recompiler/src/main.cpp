@@ -67,6 +67,10 @@ void usage() {
         "      --cop2-flag-hack on|off  decide it with PCSX2's mVU flag hack as the\n"
         "                         game is played with it: its own settings, PCSX2's\n"
         "                         GameDB over them (default on, PCSX2's default)\n"
+        "      --fpu-full on|off  the FPU's instructions as PCSX2 has them in the EE\n"
+        "                         FPU's clamping mode Full, which the game is played\n"
+        "                         with: likewise (default off; docs/adr/0069). Also\n"
+        "                         for bios\n"
         "\n"
         "  ps2n-recomp info <elf> [--capture <file>] [--no-symbols]\n"
         "      Prints what the analysis finds, without writing anything.\n"
@@ -164,6 +168,7 @@ struct Args {
     bool cop2Decide = true;
     bool cop2FullSync = false;
     bool cop2FlagHack = true;
+    bool fpuFull = false;
     unsigned parts = 1;
     unsigned outsideParts = 1;
     std::optional<uint32_t> at, base;
@@ -190,10 +195,13 @@ Args parse(int argc, char** argv) {
         else if (arg == "--iop") a.iopIds.push_back(value());
         else if (arg == "--no-symbols") a.symbols = false;
         else if (arg == "--no-comments") a.comments = false;
-        else if (arg == "--cop2-decide" || arg == "--cop2-full-sync" || arg == "--cop2-flag-hack") {
+        else if (arg == "--cop2-decide" || arg == "--cop2-full-sync" || arg == "--cop2-flag-hack" || arg == "--fpu-full") {
             const std::string text = value();
             if (text != "on" && text != "off") throw Error(arg + " takes on or off, not '" + text + "'");
-            (arg == "--cop2-decide" ? a.cop2Decide : arg == "--cop2-full-sync" ? a.cop2FullSync : a.cop2FlagHack) = text == "on";
+            (arg == "--cop2-decide"      ? a.cop2Decide
+             : arg == "--cop2-full-sync" ? a.cop2FullSync
+             : arg == "--cop2-flag-hack" ? a.cop2FlagHack
+                                         : a.fpuFull) = text == "on";
         }
         else if (arg == "--parts" || arg == "--outside-parts") {
             const std::string text = value();
@@ -258,6 +266,7 @@ int compile(const Args& a) {
     go.cop2Decide = a.cop2Decide;
     go.cop2FullSync = a.cop2FullSync;
     go.cop2FlagHack = a.cop2FlagHack;
+    go.fpuFull = a.fpuFull;
     go.parts = a.parts;
     if (go.parts > 1) go.headerName = a.out.stem().string() + ".h";
     if (!a.loadedBy.empty()) {
@@ -333,6 +342,7 @@ int compile(const Args& a) {
             og.cop2Decide = a.cop2Decide;
             og.cop2FullSync = a.cop2FullSync;
             og.cop2FlagHack = a.cop2FlagHack;
+            og.fpuFull = a.fpuFull;
             og.kind = 2;
             og.name = images[k].image.name();
             og.crc = pcsx2Crc(elf);
@@ -501,6 +511,7 @@ int bios(const Args& a) {
         go.cop2Decide = a.cop2Decide;
         go.cop2FullSync = a.cop2FullSync;
         go.cop2FlagHack = a.cop2FlagHack;
+        go.fpuFull = a.fpuFull;
         go.kind = 1;
         go.name = b.name + ", " + image.what;
         go.crc = b.crc;

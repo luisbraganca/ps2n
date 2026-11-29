@@ -41,6 +41,12 @@ namespace ps2n::wizard
 	// (`settings`, a path; none: PCSX2's default, on).
 	bool PlayedWithFlagHack(const std::string& serial, const std::string& settings = {});
 
+	// Whether the game is played with the EE FPU's clamping mode Full, which its
+	// FPU instructions are compiled for (ADR 0069): PCSX2's GameDB where it
+	// gives the game a mode, otherwise the game's own settings file (`settings`,
+	// a path; none: PCSX2's default, Normal).
+	bool PlayedWithFullFpu(const std::string& serial, const std::string& settings = {});
+
 	// A game's serial from the name of the executable its disc boots, as PCSX2
 	// makes it: "SCES_503.61" is SCES-50361.
 	QString SerialOf(const QString& boot);

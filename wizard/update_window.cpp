@@ -2,6 +2,7 @@
 
 #include "update_window.h"
 
+#include "game_settings.h"
 #include "package.h"
 
 // PS2Native's version: version.txt at the repository's root, which the build
@@ -62,6 +63,8 @@ namespace ps2n::wizard
 			// (A game's own settings could not switch the flag hack off in a
 			// folder made before ADR 0069: only PCSX2's GameDB can have.)
 			input.cop2_flag_hack = PlayedWithFlagHack(SerialOf(game.boot).toStdString());
+			// (Nor set the EE FPU's clamping mode: likewise.)
+			input.fpu_full = PlayedWithFullFpu(SerialOf(game.boot).toStdString());
 			return input;
 		}
 	} // namespace
@@ -109,6 +112,22 @@ namespace ps2n::wizard
 		return true;
 	}
 
+	bool PlayedWithFullFpu(const std::string& serial, const std::string& settings)
+	{
+		// PCSX2's GameDB over the game's own settings, where game fixes are
+		// enabled, which PS2Native fixes so (applyGameFixes).
+		const GameDatabaseSchema::GameEntry* game = GameDatabase::findGame(serial);
+		if (game && game->eeClampMode != GameDatabaseSchema::ClampMode::Undefined)
+			return game->eeClampMode == GameDatabaseSchema::ClampMode::Full;
+		if (!settings.empty() && FileSystem::FileExists(settings.c_str()))
+		{
+			INISettingsInterface ini(settings);
+			if (ini.Load())
+				return ps2n::game::FpuClampMode(ini) == ps2n::game::kFpuClampFull;
+		}
+		return false;
+	}
+
 	QString SerialOf(const QString& boot)
 	{
 		QString serial = boot.toUpper();
@@ -147,10 +166,11 @@ namespace ps2n::wizard
 			const UpdateInput input = InputFor(kit, game);
 			if (BringUpToDate(input, &error))
 			{
-				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s.\n", name.constData(),
+				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s%s.\n", name.constData(),
 					Standing(game).toLocal8Bit().constData(), PS2N_VERSION,
 					input.cop2_full_sync && !game.cop2_full_sync ? ", its make.txt given cop2-full-sync" : "",
-					!input.cop2_flag_hack && !game.cop2_flag_hack_off ? ", its make.txt given cop2-flag-hack=off" : "");
+					!input.cop2_flag_hack && !game.cop2_flag_hack_off ? ", its make.txt given cop2-flag-hack=off" : "",
+					input.fpu_full && !game.fpu_full ? ", its make.txt given fpu-full=on" : "");
 			}
 			else
 			{

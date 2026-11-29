@@ -36,6 +36,7 @@ namespace ps2n::wizard
 		QStringList executables; // compiled from the disc: the one it boots first, then those it loads itself
 		bool cop2_full_sync = false; // the game is played with FullVU0SyncHack (PipelineInput), for make.txt
 		bool cop2_flag_hack = true; // the game is played with PCSX2's mVU flag hack (PipelineInput), for make.txt
+		bool fpu_full = false; // and with the EE FPU's clamping mode Full (PipelineInput), for make.txt
 	};
 
 	// A name Windows takes for a file or a folder: the title without what it
@@ -70,6 +71,7 @@ namespace ps2n::wizard
 		Programs programs = Programs::Earlier;
 		bool cop2_full_sync = false; // its make.txt says so already
 		bool cop2_flag_hack_off = false; // likewise
+		bool fpu_full = false; // likewise
 	};
 
 	// Whether `folder` is a game's folder as the wizard makes them: it says how
@@ -93,6 +95,7 @@ namespace ps2n::wizard
 		QString folder; // the game's folder
 		bool cop2_full_sync = false; // PCSX2's GameDB sets FullVU0SyncHack for the game: make.txt is given the line where it has none
 		bool cop2_flag_hack = true; // false: PCSX2's GameDB switches the mVU flag hack off for the game; likewise
+		bool fpu_full = false; // PCSX2's GameDB gives the game the EE FPU's clamping mode Full; likewise
 	};
 
 	// Gives the game's folder this PS2Native's programs: every file of the

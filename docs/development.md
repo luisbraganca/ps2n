@@ -365,10 +365,12 @@ dependency package, with the texts of Qt's source, fetched into
 folder, whichever made it, also has a copy of the toolchain, Qt and
 `ps2n-remake.exe`, and `make.txt`, how its modules are made (step P4.6,
 ADR 0034; with `cop2-full-sync=on` where PCSX2's GameDB has the game played
-with the full VU0 sync, ADR 0046, and `cop2-flag-hack=off` where the game's
-settings or PCSX2's GameDB over them switch the mVU flag hack off, ADR 0069:
-what the recompiler decides the game's COP2 instructions with, as the
-runtime plays it; the wizard's update gives an older folder the line where
+with the full VU0 sync, ADR 0046, `cop2-flag-hack=off` where the game's
+settings or PCSX2's GameDB over them switch the mVU flag hack off, and
+`fpu-full=on` where they have the EE FPU's clamping mode Full, ADR 0069:
+what the recompiler decides the game's COP2 instructions with and makes its
+FPU instructions for, as the runtime plays it; the wizard's update gives an
+older folder the line where
 PCSX2's GameDB has it): when a session ends, its launcher starts `ps2n-remake`, which
 merges what the sessions met into the folder's captures and, when that is
 more than the modules were compiled from (`work\compiled-from.txt`),
@@ -624,7 +626,10 @@ compiled code was decided with it on, so their blocks with VU0
 instructions run interpreted), `-no-fastmem`, `-round-nearest`, `-round-down` and
 `-round-up` (the EE FPU's, its division's and both VUs' rounding together),
 `-clamp-none`, `-clamp-extra` and `-clamp-extrasign` (both VUs' clamping
-mode of that name; the EE FPU's stays fixed), and `-fix-eetiming`,
+mode of that name), `-fpu-full` (the EE FPU's clamping mode Full; a program
+that has an image compiled for it, `PS2N_FPU_FULL_IMAGES`, is run with that
+one, the others with the code compiled for the other modes, whose blocks the
+mode changes run interpreted), and `-fix-eetiming`,
 `-fix-instantdma`, `-fix-dmabusy`, `-fix-giffifo`, `-fix-viffifo`,
 `-fix-vif1stall`, `-fix-ophflag`, `-fix-fpumul`, `-fix-vuaddsub`,
 `-fix-ibit`, `-fix-vuoverflow`, `-fix-vusync`, `-fix-xgkick`,
@@ -637,6 +642,7 @@ setting acts on them: the VU programs with `-eeskip3`, `-no-vu1instant`,
 `-fix-fullvu0sync`: there the stock run depends on where the system put
 PCSX2's memory, ADR 0056), the VU0 macro programs with `-no-flaghack`, the FPU's
 that compute (but `arithmetic`) with each `-round-` one and `-fix-fpumul`,
+the FPU's (but `branchdelay`) with `-fpu-full`,
 the DMA programs with each `-fix-` one of the DMA, GIF, VIF and timing, the
 VIF's with `-no-vu1instant` as well;
 `never-further`
@@ -895,6 +901,19 @@ stock,time` does it for `build/timed.txt`.
   against whenever one is quoted (ADR 0051). Agent Under Fire's runs with the
   thread on part from their session, stock and compiled alike: its numbers
   are still times of the same work.
+- **Nothing may run interpreted in the compiled run.** The script's lines say
+  it of the EE's code only. Of the I/O processor's and the vector units' the
+  run's log does ("blocks of micro code: ... 0 interpreted"): read it. After
+  a change of how blocks are planned, a folder's captures lack the changed
+  ones until a session has been played with the new programs and the folder
+  has compiled itself again. Timed before that, on 2026-11-30, Agent Under
+  Fire (played in the VUs' Extra mode, whose plans ADR 0069's third step
+  changed) took 12% less time than it takes: its VU1 code was slower on the
+  VU thread, and the game went another way, with 6.7 million VU1 programs
+  where there are 10.4 million. A copy's captures are made anew from a run of
+  its session: what the run wrote down (`vu-capture.toml`, beside its log)
+  into a folder of its own under the copy's `sessions`, then the copy's
+  `ps2n-remake --before-play`, and that folder taken away again.
 - **A measurement folder has its own counts,** taken on another session than
   the one timed, and a session that is timed is never among the profile's
   training runs.
