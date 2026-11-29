@@ -57,8 +57,10 @@ As of 2026-11-29. This section is replaced when it changes, never added to.
   rounding modes, the VUs' clamping modes and five game fixes of the VUs and
   the FPU, with micro code in the VUs' Extra clamping modes put right on the
   way (`36999f3`), then the VU XGKick sync fix, now carried out by PS2Native's
-  VU provider as microVU carries it out. The EE FPU's clamping mode stays
-  fixed. Jak and Daxter's session, held to stock PCSX2 whole, differs in VU0's
+  VU provider as microVU carries it out (`1959be7`), then the mVU flag hack,
+  a game's compile now deciding its VU0 instructions with the setting it is
+  played with (`make.txt`'s `cop2-flag-hack=off`). The EE FPU's clamping
+  mode stays fixed. Jak and Daxter's session, held to stock PCSX2 whole, differs in VU0's
   registers and twice in the general registers, at every setting; where each
   kind begins was traced to a cause listed in the execution model's "What is
   not reproduced". The
@@ -82,8 +84,8 @@ As of 2026-11-29. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,125 in the development trees on both systems; 1,115 (Windows)
-  and 1,114 (Linux) in the trees a release is made from, where eleven
+- **Tests:** 1,148 in the development trees on both systems; 1,138 (Windows)
+  and 1,137 (Linux) in the trees a release is made from, where eleven
   comparisons are disabled; none skipped.
 - **Speed, as 0.5 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on: Jak and Daxter

@@ -632,6 +632,31 @@ _start: cfc2  $v0, $vi16             # 00100000
     CHECK_EQ(stats.cop2Decided.size(), size_t{3});
 }
 
+TEST_CASE(cop2_instructions_are_decided_for_the_flag_hack_the_game_is_played_with) {
+    // The block above for a game played with PCSX2's mVU flag hack off
+    // (--cop2-flag-hack off; docs/adr/0069): every VU0 instruction's flags
+    // reach the registers, VMUL's too, and the image's table says what its
+    // decisions were made with.
+    const ElfFile elf = assemble(R"(
+        .text
+        .globl _start
+_start: cfc2  $v0, $vi16             # 00100000
+        vmul.xyz $vf1, $vf2, $vf3    # 00100004
+        vaddx.xyzw $vf3, $vf1, $vf2x # 00100008
+        jr    $ra                    # 0010000C
+        nop                          # 00100010
+)");
+    GenerateOptions options;
+    options.id = "test";
+    options.cop2Decide = true;
+    options.cop2FlagHack = false;
+    GenerateStats stats;
+    const std::string code = generate(analyze(elf), options, &stats);
+    CHECK_CONTAINS(code, "PS2N_VU0_DECIDED(acc, 9u, 0x00100004u, 0x6000u, VMUL(PS2N_VU0_FLAGS, 14, 1, 2, 3));");
+    CHECK_CONTAINS(code, "PS2N_VU0_DECIDED(acc, 9u, 0x00100008u, 0x6000u, VADDbc(PS2N_VU0_FLAGS, 15, 3, 1, 2, 0));");
+    CHECK_CONTAINS(code, "\tcop2_decided, 3, 0,\n");
+}
+
 TEST_CASE(cop2_instructions_ask_where_their_blocks_decide_differently) {
     // `mid` is a leader (the branch at `other` goes there). From _start the
     // block may end before it, where a block exists there already, or run on

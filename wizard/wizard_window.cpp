@@ -651,6 +651,8 @@ namespace ps2n::wizard
 				input.executables = s().executables;
 				input.folder = s().folder;
 				input.cop2_full_sync = FullVu0Sync(s().entry.serial);
+				input.cop2_flag_hack =
+					PlayedWithFlagHack(s().entry.serial, VMManager::GetGameSettingsPath(s().entry.serial, s().entry.crc));
 				m_pipeline->start(input);
 			}
 
@@ -701,8 +703,9 @@ namespace ps2n::wizard
 
 			void initializePage() override
 			{
-				PackageInput input{
-					s().kit.runtime, s().folder, s().title, s().image, s().bios, s().kit.toolchain, s().executables, FullVu0Sync(s().entry.serial)};
+				PackageInput input{s().kit.runtime, s().folder, s().title, s().image, s().bios, s().kit.toolchain, s().executables,
+					FullVu0Sync(s().entry.serial),
+					PlayedWithFlagHack(s().entry.serial, VMManager::GetGameSettingsPath(s().entry.serial, s().entry.crc))};
 				QString error;
 				m_ok = Package(input, &error);
 				m_launcher = LauncherPath(input);

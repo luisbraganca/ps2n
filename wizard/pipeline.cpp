@@ -192,6 +192,8 @@ namespace ps2n::wizard
 		hash.addData(toolchainStamp().toUtf8());
 		if (m_in.cop2_full_sync)
 			hash.addData(QByteArrayView("cop2 full sync\n"));
+		if (!m_in.cop2_flag_hack)
+			hash.addData(QByteArrayView("cop2 flag hack off\n"));
 		return QString::fromLatin1(hash.result().toHex());
 	}
 
@@ -453,8 +455,12 @@ namespace ps2n::wizard
 		// game's own code when its executable is a loader (Gran Turismo 3's).
 		m_program_ids = {QStringLiteral("game")};
 		// What the recompiler decides COP2 instructions with (ADR 0046).
-		const QStringList cop2 =
-			m_in.cop2_full_sync ? QStringList{QStringLiteral("--cop2-full-sync"), QStringLiteral("on")} : QStringList{};
+		QStringList cop2;
+		if (m_in.cop2_full_sync)
+			cop2 += {QStringLiteral("--cop2-full-sync"), QStringLiteral("on")};
+		// The mVU flag hack as the game is played with it (ADR 0069).
+		if (!m_in.cop2_flag_hack)
+			cop2 += {QStringLiteral("--cop2-flag-hack"), QStringLiteral("off")};
 		QStringList arguments = {QStringLiteral("compile"), boot, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
 			QDir(gen).filePath(QStringLiteral("game.cpp")), QStringLiteral("--parts"), QStringLiteral("64")};
 		arguments += cop2;

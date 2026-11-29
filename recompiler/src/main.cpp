@@ -64,6 +64,9 @@ void usage() {
         "                         docs/adr/0046). Also for bios\n"
         "      --cop2-full-sync on|off  decide it with PCSX2's FullVU0SyncHack, a gamefix\n"
         "                         its GameDB sets for a few games (default off)\n"
+        "      --cop2-flag-hack on|off  decide it with PCSX2's mVU flag hack as the\n"
+        "                         game is played with it: its own settings, PCSX2's\n"
+        "                         GameDB over them (default on, PCSX2's default)\n"
         "\n"
         "  ps2n-recomp info <elf> [--capture <file>] [--no-symbols]\n"
         "      Prints what the analysis finds, without writing anything.\n"
@@ -160,6 +163,7 @@ struct Args {
     bool comments = true;
     bool cop2Decide = true;
     bool cop2FullSync = false;
+    bool cop2FlagHack = true;
     unsigned parts = 1;
     unsigned outsideParts = 1;
     std::optional<uint32_t> at, base;
@@ -186,10 +190,10 @@ Args parse(int argc, char** argv) {
         else if (arg == "--iop") a.iopIds.push_back(value());
         else if (arg == "--no-symbols") a.symbols = false;
         else if (arg == "--no-comments") a.comments = false;
-        else if (arg == "--cop2-decide" || arg == "--cop2-full-sync") {
+        else if (arg == "--cop2-decide" || arg == "--cop2-full-sync" || arg == "--cop2-flag-hack") {
             const std::string text = value();
             if (text != "on" && text != "off") throw Error(arg + " takes on or off, not '" + text + "'");
-            (arg == "--cop2-decide" ? a.cop2Decide : a.cop2FullSync) = text == "on";
+            (arg == "--cop2-decide" ? a.cop2Decide : arg == "--cop2-full-sync" ? a.cop2FullSync : a.cop2FlagHack) = text == "on";
         }
         else if (arg == "--parts" || arg == "--outside-parts") {
             const std::string text = value();
@@ -253,6 +257,7 @@ int compile(const Args& a) {
     go.comments = a.comments;
     go.cop2Decide = a.cop2Decide;
     go.cop2FullSync = a.cop2FullSync;
+    go.cop2FlagHack = a.cop2FlagHack;
     go.parts = a.parts;
     if (go.parts > 1) go.headerName = a.out.stem().string() + ".h";
     if (!a.loadedBy.empty()) {
@@ -327,6 +332,7 @@ int compile(const Args& a) {
             og.comments = a.comments;
             og.cop2Decide = a.cop2Decide;
             og.cop2FullSync = a.cop2FullSync;
+            og.cop2FlagHack = a.cop2FlagHack;
             og.kind = 2;
             og.name = images[k].image.name();
             og.crc = pcsx2Crc(elf);
@@ -494,6 +500,7 @@ int bios(const Args& a) {
         go.comments = a.comments;
         go.cop2Decide = a.cop2Decide;
         go.cop2FullSync = a.cop2FullSync;
+        go.cop2FlagHack = a.cop2FlagHack;
         go.kind = 1;
         go.name = b.name + ", " + image.what;
         go.crc = b.crc;

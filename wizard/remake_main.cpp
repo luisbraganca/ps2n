@@ -80,8 +80,9 @@ namespace
 {
 	// How the folder's modules are made (make.txt, which the wizard and
 	// make-game.ps1 write): the game's title, its disc image and the BIOS image,
-	// the executables compiled, the one the disc boots first; and whether PCSX2's
-	// GameDB has the game played with FullVU0SyncHack (ADR 0046).
+	// the executables compiled, the one the disc boots first; whether PCSX2's
+	// GameDB has the game played with FullVU0SyncHack (ADR 0046), and whether
+	// the game is played with the mVU flag hack off (ADR 0069).
 	struct Recipe
 	{
 		QString title;
@@ -89,6 +90,7 @@ namespace
 		QString bios;
 		QStringList executables;
 		bool cop2FullSync = false;
+		bool cop2FlagHack = true;
 	};
 
 	bool ReadRecipe(const QDir& folder, Recipe* recipe, QString* error)
@@ -119,6 +121,8 @@ namespace
 				recipe->executables.push_back(value);
 			else if (key == QStringLiteral("cop2-full-sync"))
 				recipe->cop2FullSync = value == QStringLiteral("on");
+			else if (key == QStringLiteral("cop2-flag-hack"))
+				recipe->cop2FlagHack = value != QStringLiteral("off");
 		}
 		if (recipe->image.isEmpty() || recipe->bios.isEmpty() || recipe->executables.isEmpty())
 		{
@@ -608,6 +612,7 @@ int main(int argc, char* argv[])
 		input.modules = into;
 		input.incremental = true;
 		input.cop2_full_sync = recipe.cop2FullSync;
+		input.cop2_flag_hack = recipe.cop2FlagHack;
 		return input;
 	};
 	// The folder a round links the modules into, work/next-<time>; what a round

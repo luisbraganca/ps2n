@@ -35,6 +35,7 @@ namespace ps2n::wizard
 		QString toolchain; // the kit's toolchain folder, which the game's folder gets a copy of
 		QStringList executables; // compiled from the disc: the one it boots first, then those it loads itself
 		bool cop2_full_sync = false; // PCSX2's GameDB sets FullVU0SyncHack for the game (PipelineInput), for make.txt
+		bool cop2_flag_hack = true; // the game is played with PCSX2's mVU flag hack (PipelineInput), for make.txt
 	};
 
 	// A name Windows takes for a file or a folder: the title without what it
@@ -68,6 +69,7 @@ namespace ps2n::wizard
 		QString version; // the PS2Native its programs are of; empty where the folder does not say (0.1's did not)
 		Programs programs = Programs::Earlier;
 		bool cop2_full_sync = false; // its make.txt says so already
+		bool cop2_flag_hack_off = false; // likewise
 	};
 
 	// Whether `folder` is a game's folder as the wizard makes them: it says how
@@ -90,6 +92,7 @@ namespace ps2n::wizard
 		QString toolchain; // the kit's toolchain folder
 		QString folder; // the game's folder
 		bool cop2_full_sync = false; // PCSX2's GameDB sets FullVU0SyncHack for the game: make.txt is given the line where it has none
+		bool cop2_flag_hack = true; // false: PCSX2's GameDB switches the mVU flag hack off for the game; likewise
 	};
 
 	// Gives the game's folder this PS2Native's programs: every file of the

@@ -9,7 +9,10 @@
   FPU's clamping mode and three game fixes left fixed, committed and pushed
   at their word. The fourth, the VU XGKick sync fix, at their word: built and
   checked on 2026-11-29, committed and pushed at their word. The fifth, the
-  microVU flag hack off, at their word.
+  microVU flag hack off, at their word: built and checked the same day,
+  committed and pushed at their word, their game folders to be given its
+  programs at their word. The sixth, the full VU0 sync and the MPEG skip, at
+  their word.
 
 ## Context
 
@@ -663,3 +666,114 @@ How they were read:
 - **The fifth step is the microVU flag hack off:** a game's own compile
   making its EE code for that setting where the game's settings turn the
   hack off, checked against stock PCSX2, then the setting made changeable.
+
+## The fifth step: the mVU flag hack off (2026-11-29)
+
+At their "4. Ok". PCSX2's database switches the hack off for 77 games
+(`mvuFlag: 0`), Silent Hill 4 among them, none of the maintainer's; PCSX2
+applies its speed hacks over a game's own settings, where game fixes are
+enabled, which PS2Native fixes so.
+
+Where PCSX2 acts on it, and what PS2Native did and does:
+
+- **VU0's instructions in EE code** (`COP2FlagHackPass`,
+  `x86/iR5900Analysis.cpp`; `setupMacroOp`, `endMacroOp`,
+  `x86/microVU_Macro.inl`): with the hack off, every VU0 instruction that
+  writes the status or the MAC flags brings both registers up to date.
+  PS2Native's runtime did so already (`stepInfo`, its record of blocks, read
+  at run time). Its compiled code did not: what the recompiler decided of a
+  COP2 instruction was decided with the hack on, the runtime found it was
+  not what its record says, and ran such a block interpreted (321,590,945
+  times in Jak and Daxter's session with the hack off). Now the recompiler
+  decides it for the setting the game is played with (`ps2n-recomp
+  --cop2-flag-hack on|off`, for the executable, the code run outside it and
+  the BIOS), as it did for the full VU0 sync (ADR 0046).
+- **The micro programs** (`mVUsFlagHack`, `x86/microVU_Compile.inl`,
+  `microVU_Flags.inl`, the quick search of `microVU.h`): PS2Native's VU
+  provider read the setting already, plans and search alike. A new mode of
+  the self-test, with the hack off, found it agreeing with microVU in all
+  2,000 programs of each VU.
+- **A game's folder:** the wizard takes the game's own setting from the
+  settings file it writes, with PCSX2's GameDB over it, as the runtime will
+  play the game (`PlayedWithFlagHack`); compiles the game with it, and
+  writes `cop2-flag-hack=off` into `make.txt` where it is off, which
+  `ps2n-remake` reads for every compile after. The folder's fingerprint
+  holds the setting, so a compile with another one compiles everything
+  again. The wizard's update gives an older folder the line where PCSX2's
+  GameDB has the hack off (a game's own settings could not switch it off
+  before).
+
+Made changeable: `vuFlagHack`. The wizard greys out none of PCSX2's speed
+hacks now.
+
+The session's choices, for the maintainer to decide otherwise:
+
+- **`make.txt` holds the setting,** as it holds the full VU0 sync: a
+  game's settings are fixed in its folder when it is made, so it cannot
+  change after.
+- **The comparisons:** `same-as-stock-no-flaghack` for every program of
+  PS2Native's own and of ps2sdk, for the console-recorded VU programs and
+  for the VU0 macro programs (`cpu/vu0_macro/integer`, `transfer`).
+- **The game:** a copy of Jak and Daxter's measurement folder, given this
+  PS2Native's programs by the wizard and `cop2-flag-hack=off` in its
+  `make.txt`, compiled by its own `ps2n-remake`, its whole session run with
+  the hack off on both sides.
+
+Checked the same day (docs/app-log.md, "The fifth step"):
+
+- **The self-test:** with the hack off, all 2,000 micro programs of each VU
+  agree with microVU, nothing in the VU provider changed; every other
+  setting as before.
+- **Every new comparison passes** (23), and every test, none skipped: 1,148
+  in the development trees on Windows and inside WSL, 1,138 (Windows) and
+  1,137 (Linux) in the module trees, where the same 11 comparisons are
+  disabled as before. The recompiler's new unit test, the decisions of a
+  block with the hack off, passes on both systems.
+- **A game compiled for it:** a copy of Jak and Daxter's measurement
+  folder, its `make.txt` given `cop2-flag-hack=off`, compiled by its own
+  `ps2n-remake`, every image's table saying its COP2 instructions were
+  decided with the hack off (11,269 of them in the code run outside the
+  executable). Its whole session, the hack off on both sides, is at the
+  stock run's place and time at every sync point and the session at all 528
+  fingerprints, and no block ran interpreted over what was decided of a COP2
+  instruction, where with the folder compiled with the hack on 321,590,945
+  did. Its registers differ as they did with the hack off before: VU0's at
+  181 sync points, the general registers at 2, the causes those of the
+  fourth step. VU1's micro code ran mostly interpreted, as at any setting
+  that changes its plans, until a played session's capture is compiled.
+- **The runtime** plays a game whose own settings file switches the hack
+  off, and still refuses one that sets what stays fixed, naming that alone.
+- **The wizard's update** gives an older folder the line where PCSX2's
+  GameDB plays its game with the hack off: none of the maintainer's is one,
+  so a scratch copy of an older folder had its `make.txt` name Silent Hill
+  4's European executable, and got `cop2-flag-hack=off`.
+- **Not seen on a screen:** the wizard's pages, as before.
+
+The session put three things to them, each with its recommendation:
+
+1. Commit and push the fifth step. Recommended: yes.
+2. Give their game folders these programs now. Recommended: not yet. None
+   of their games is played with the hack off; with the next release.
+3. What next. Recommended: the two small fixes still fixed, together: the
+   full VU0 sync (3 games), which a game's compile can now follow from its
+   own settings as it follows the flag hack, and the MPEG skip (5 games), a
+   pattern PCSX2's EE recompiler finds in a block and answers itself.
+   Otherwise the EE FPU's clamping mode Full (158 games), the largest of what
+   is left, a step of its own.
+
+Their answers, the same day:
+
+> 1. Yes
+> 2. Yes
+> 3. Ok
+
+How they were read:
+
+- **The fifth step committed and pushed.**
+- **Their game folders given these programs now,** against the
+  recommendation: brought up to date from that commit by the wizard, as
+  `update-games.ps1` does, each checked.
+- **The sixth step is the two small fixes still fixed:** the full VU0 sync,
+  which a game's compile follows from the game's own settings as it follows
+  the flag hack, and the MPEG skip, each checked against stock PCSX2, then
+  made changeable.

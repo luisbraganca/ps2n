@@ -40,14 +40,15 @@ namespace ps2n::game
 	// PS2Native's VU provider carries VU1 out on it as PCSX2's VU recompiler
 	// does (docs/adr/0051). Nor are others of PCSX2's settings that PS2Native
 	// follows and that were checked against PCSX2 at their other values
-	// (docs/adr/0069): four speed hacks, INTC spin detection (IntcStat), wait
-	// loop detection (WaitLoop), EE cycle skipping (EECycleSkip) and Instant VU1
-	// (vu1Instant); and, in sections fixed otherwise (kChangeableKeys), fast
-	// memory access, the game fixes that PCSX2's core carries out itself, the
-	// rounding modes, the VUs' clamping modes, and six game fixes of the VUs
-	// and the FPU.
+	// (docs/adr/0069): five speed hacks, INTC spin detection (IntcStat), wait
+	// loop detection (WaitLoop), EE cycle skipping (EECycleSkip), Instant VU1
+	// (vu1Instant) and the mVU flag hack (vuFlagHack), which a game's own
+	// compile decides its code with as the game is played; and, in sections
+	// fixed otherwise (kChangeableKeys), fast memory access, the game fixes that
+	// PCSX2's core carries out itself, the rounding modes, the VUs' clamping
+	// modes, and six game fixes of the VUs and the FPU.
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
-	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {{"EmuCore/Speedhacks", "vuFlagHack"},
+	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {
 		{"EmuCore", "EnablePatches"}, {"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"},
 		{"EmuCore", "SaveStateOnShutdown"}, {"EmuCore", "BackupSavestate"}, {"EmuCore", "ManuallySetRealTimeClock"},
 		{"EmuCore", "UseSystemLocaleFormat"}, {"EmuCore", "RtcYear"}, {"EmuCore", "RtcMonth"}, {"EmuCore", "RtcDay"},

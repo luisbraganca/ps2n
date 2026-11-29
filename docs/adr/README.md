@@ -1108,3 +1108,16 @@ The numbers are the records' own; each is in the list below.
     until the next release; VU0's sticky flags kept as the console holds
     them, not as PCSX2's flag hack leaves them; next, the microVU flag hack
     off.
+  - **The fifth step,** at their "4. Ok": the mVU flag hack off, which
+    PCSX2's GameDB gives 77 games. PS2Native's runtime and VU provider
+    followed it already; its compiled code had been decided with it on, so
+    that such a game's blocks with VU0 instructions ran interpreted. Now a
+    game's compile decides them for the setting it is played with
+    (`ps2n-recomp --cop2-flag-hack`; the wizard takes the game's own setting
+    with PCSX2's GameDB over it, `make.txt` keeps it for `ps2n-remake`), and
+    the setting is changeable. A mode of the self-test with it off, 23
+    comparisons with stock PCSX2 at it, and a copy of Jak and Daxter's folder
+    compiled for it, whose whole session ran no block interpreted over it.
+  - **The maintainer's answers** ("1. Yes", "2. Yes", "3. Ok"): the fifth
+    step committed and pushed; their game folders given these programs from
+    that commit; next, the full VU0 sync and the MPEG skip.

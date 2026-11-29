@@ -165,8 +165,10 @@ include("${PS2N_ROOT}/tests/same-as-stock-known-differences.cmake")
 # sync point, for PS2Native's own programs and the ps2sdk ones; some for
 # console-recorded programs too (below). A name, and the setting as
 # ps2n-host -pcsx2-setting takes it:
-#   four speed hacks: wait loop detection and INTC spin detection off, EE cycle
-#   skipping at each of its three steps, Instant VU1 off;
+#   five speed hacks: wait loop detection and INTC spin detection off, EE cycle
+#   skipping at each of its three steps, Instant VU1 off, the mVU flag hack
+#   off (the programs' compiled code was decided with it on, so their blocks
+#   with VU0 instructions run interpreted);
 #   fast memory access off;
 #   the game fixes PCSX2's core carries out itself, of its events, DMA, GIF and
 #   VIF (those of the picture alone, the software renderer for films and the
@@ -186,6 +188,7 @@ set(PS2N_SETTING_COMPARISONS
 	"eeskip2|EmuCore/Speedhacks/EECycleSkip=2"
 	"eeskip3|EmuCore/Speedhacks/EECycleSkip=3"
 	"no-vu1instant|EmuCore/Speedhacks/vu1Instant=false"
+	"no-flaghack|EmuCore/Speedhacks/vuFlagHack=false"
 	"no-fastmem|EmuCore/CPU/Recompiler/EnableFastmem=false"
 	"fix-eetiming|EmuCore/Gamefixes/EETimingHack=true"
 	"fix-instantdma|EmuCore/Gamefixes/InstantDMAHack=true"
@@ -464,6 +467,7 @@ endforeach()
 #   the DMA programs with each game fix of the DMA, GIF and VIF, and the EE
 #   timing hack, which moves the DMA's events; the VIF's with Instant VU1 off
 #   as well, since the VIF starts VU1's programs;
+#   the VU programs, and the VU0 macro programs, with the mVU flag hack off;
 #   the VU programs in the other rounding modes and the VUs' other clamping
 #   modes, and with the game fixes of the VUs but the VU sync fix: where that
 #   acts on them, the stock run depends on where the system put PCSX2's memory
@@ -477,10 +481,12 @@ foreach(elf IN LISTS ps2autotests_elfs)
 	if(elf MATCHES "^vu/")
 		ps2n_add_setting_comparison("${elf}" eeskip3)
 		ps2n_add_setting_comparison("${elf}" no-vu1instant)
-		foreach(hack IN ITEMS round-nearest round-down round-up clamp-none clamp-extra clamp-extrasign
+		foreach(hack IN ITEMS no-flaghack round-nearest round-down round-up clamp-none clamp-extra clamp-extrasign
 				fix-vuaddsub fix-ibit fix-vuoverflow fix-xgkick)
 			ps2n_add_setting_comparison("${elf}" ${hack})
 		endforeach()
+	elseif(elf MATCHES "^cpu/vu0_macro/")
+		ps2n_add_setting_comparison("${elf}" no-flaghack)
 	elseif(elf MATCHES "^cpu/ee_fpu/(compare|convert|muldiv|sqrt)\\.elf$")
 		foreach(hack IN ITEMS round-nearest round-down round-up fix-fpumul)
 			ps2n_add_setting_comparison("${elf}" ${hack})

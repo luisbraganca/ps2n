@@ -10,6 +10,9 @@
 
 #include "pcsx2/Config.h"
 #include "pcsx2/GameDatabase.h"
+#include "pcsx2/INISettingsInterface.h"
+
+#include "common/FileSystem.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QTimer>
@@ -56,6 +59,9 @@ namespace ps2n::wizard
 			input.toolchain = kit.toolchain;
 			input.folder = game.folder;
 			input.cop2_full_sync = FullVu0Sync(SerialOf(game.boot).toStdString());
+			// (A game's own settings could not switch the flag hack off in a
+			// folder made before ADR 0069: only PCSX2's GameDB can have.)
+			input.cop2_flag_hack = PlayedWithFlagHack(SerialOf(game.boot).toStdString());
 			return input;
 		}
 	} // namespace
@@ -64,6 +70,28 @@ namespace ps2n::wizard
 	{
 		const GameDatabaseSchema::GameEntry* game = GameDatabase::findGame(serial);
 		return game && std::find(game->gameFixes.begin(), game->gameFixes.end(), Fix_FullVU0Sync) != game->gameFixes.end();
+	}
+
+	bool PlayedWithFlagHack(const std::string& serial, const std::string& settings)
+	{
+		// PCSX2's GameDB over the game's own settings: VMManager applies its
+		// speed hacks after the settings are loaded, where game fixes are
+		// enabled, which PS2Native fixes so.
+		if (const GameDatabaseSchema::GameEntry* game = GameDatabase::findGame(serial))
+		{
+			for (const auto& [id, value] : game->speedHacks)
+			{
+				if (id == SpeedHack::MVUFlag)
+					return value != 0;
+			}
+		}
+		if (!settings.empty() && FileSystem::FileExists(settings.c_str()))
+		{
+			INISettingsInterface ini(settings);
+			if (ini.Load())
+				return ini.GetBoolValue("EmuCore/Speedhacks", "vuFlagHack", true);
+		}
+		return true;
 	}
 
 	QString SerialOf(const QString& boot)
@@ -104,9 +132,10 @@ namespace ps2n::wizard
 			const UpdateInput input = InputFor(kit, game);
 			if (BringUpToDate(input, &error))
 			{
-				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s.\n", name.constData(),
+				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s.\n", name.constData(),
 					Standing(game).toLocal8Bit().constData(), PS2N_VERSION,
-					input.cop2_full_sync && !game.cop2_full_sync ? ", its make.txt given cop2-full-sync" : "");
+					input.cop2_full_sync && !game.cop2_full_sync ? ", its make.txt given cop2-full-sync" : "",
+					!input.cop2_flag_hack && !game.cop2_flag_hack_off ? ", its make.txt given cop2-flag-hack=off" : "");
 			}
 			else
 			{

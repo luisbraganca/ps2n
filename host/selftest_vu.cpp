@@ -921,14 +921,15 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	Rng rngThread{seed ^ 0x4D545655ull};
 	const bool vuThread = EmuConfig.Speedhacks.vuThread;
 	// And so has each mode after those (docs/adr/0069): the other clamp modes,
-	// the other rounding modes, and four game fixes of the VUs, the XGKICK
-	// game fix's VU1's alone (s_xgkick).
+	// the other rounding modes, four game fixes of the VUs, the XGKICK game
+	// fix's VU1's alone (s_xgkick), and the mVU flag hack off.
 	Rng rngExtra{seed ^ 0x4558545241ull}, rngExtraSign{seed ^ 0x4558545253ull}, rngNearest{seed ^ 0x524E454152ull},
 		rngDown{seed ^ 0x52444F574Eull}, rngUp{seed ^ 0x525550ull}, rngAddSub{seed ^ 0x46414444ull},
 		rngVuOverflow{seed ^ 0x46564F56ull}, rngVuSync{seed ^ 0x46565359ull}, rngNormalNans{seed ^ 0x4E4F524D4Eull},
-		rngXgkick{seed ^ 0x46584B49ull};
+		rngXgkick{seed ^ 0x46584B49ull}, rngNoFlagHack{seed ^ 0x4E4F464C4147ull};
 	const FPControlRegister fpcr0 = EmuConfig.Cpu.VU0FPCR, fpcr1 = EmuConfig.Cpu.VU1FPCR;
 	const bool addSub = fixes.VuAddSubHack, vuOverflow = fixes.VUOverflowHack, vuSync = fixes.VUSyncHack, xgkick = fixes.XgKickHack;
+	const bool flagHack = EmuConfig.Speedhacks.vuFlagHack;
 	struct Mode
 	{
 		bool overflow, ibit, nans, unknown, thread;
@@ -937,6 +938,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		bool extra = false, sign = false; // with overflow: the clamp modes Extra, and Extra + Preserve Sign
 		int round = -1; // an FPRoundMode for both VUs' programs, or -1 for theirs as they stand
 		bool addSub = false, vuOverflow = false, vuSync = false, xgkick = false; // game fixes
+		bool noFlagHack = false; // the mVU flag hack off (a speed hack of PCSX2's, on by default)
 	};
 	const Mode kModes[] = {
 		{false, false, false, false, false, "clamp mode None"},
@@ -958,6 +960,8 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		{true, false, false, false, false, "clamp mode Normal and the VU sync game fix", &rngVuSync, false, false, -1, false, false, true},
 		{true, false, false, false, false, "clamp mode Normal and the VU XGKick sync game fix, with XGKICKs", &rngXgkick, false, false, -1, false,
 			false, false, true},
+		{true, false, false, false, false, "clamp mode Normal and the mVU flag hack off", &rngNoFlagHack, false, false, -1, false, false, false,
+			false, true},
 	};
 	// Both sides anew where the setting of PCSX2's VU thread changes: microVU
 	// makes its way into and out of a program then (mVUreset), and the two
@@ -984,6 +988,18 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		ps2n::vu::Interpreter(0)->Reset();
 		ps2n::vu::Interpreter(1)->Reset();
 	};
+	// And where the mVU flag hack changes: both look their programs up with it
+	// (microVU's quick search, the provider's).
+	const auto setFlagHack = [](bool on) {
+		if (EmuConfig.Speedhacks.vuFlagHack == on)
+			return;
+		VU0.VI[REG_VPU_STAT].UL &= ~0x707u;
+		EmuConfig.Speedhacks.vuFlagHack = on;
+		CpuMicroVU0.Reset();
+		CpuMicroVU1.Reset();
+		ps2n::vu::Interpreter(0)->Reset();
+		ps2n::vu::Interpreter(1)->Reset();
+	};
 	int failures = 0;
 	for (int vu = 0; vu < 2; vu++)
 	{
@@ -1004,6 +1020,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 			s_unknownOften = mode.unknown;
 			s_vuThread = mode.thread;
 			setVuThread(mode.thread);
+			setFlagHack(!mode.noFlagHack);
 			if (mode.round < 0)
 				setRounding(fpcr0, fpcr1);
 			else
@@ -1015,6 +1032,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	}
 	s_vuThread = false;
 	setVuThread(vuThread);
+	setFlagHack(flagHack);
 	setRounding(fpcr0, fpcr1);
 	vu1Thread.mtvuInterrupts.store(0, std::memory_order_relaxed);
 	s_nanOften = false;

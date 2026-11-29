@@ -364,7 +364,12 @@ dependency package, with the texts of Qt's source, fetched into
 `-Out` into a folder of its own, from a tree committed and pushed. A game's
 folder, whichever made it, also has a copy of the toolchain, Qt and
 `ps2n-remake.exe`, and `make.txt`, how its modules are made (step P4.6,
-ADR 0034): when a session ends, its launcher starts `ps2n-remake`, which
+ADR 0034; with `cop2-full-sync=on` where PCSX2's GameDB has the game played
+with the full VU0 sync, ADR 0046, and `cop2-flag-hack=off` where the game's
+settings or PCSX2's GameDB over them switch the mVU flag hack off, ADR 0069:
+what the recompiler decides the game's COP2 instructions with, as the
+runtime plays it; the wizard's update gives an older folder the line where
+PCSX2's GameDB has it): when a session ends, its launcher starts `ps2n-remake`, which
 merges what the sessions met into the folder's captures and, when that is
 more than the modules were compiled from (`work\compiled-from.txt`),
 compiles only what changed (objects newer than their sources stay) into
@@ -614,7 +619,9 @@ on both sides, step G17), and one for each setting of PCSX2's that a game's
 settings may change and PS2Native follows, on both sides
 (`PS2N_SETTING_COMPARISONS` in `tests/tests.cmake`, ADR 0069):
 `same-as-stock-no-waitloop`, `-no-intcspin`, `-eeskip1` to `-eeskip3`,
-`-no-vu1instant`, `-no-fastmem`, `-round-nearest`, `-round-down` and
+`-no-vu1instant`, `-no-flaghack` (the mVU flag hack off: the programs'
+compiled code was decided with it on, so their blocks with VU0
+instructions run interpreted), `-no-fastmem`, `-round-nearest`, `-round-down` and
 `-round-up` (the EE FPU's, its division's and both VUs' rounding together),
 `-clamp-none`, `-clamp-extra` and `-clamp-extrasign` (both VUs' clamping
 mode of that name; the EE FPU's stays fixed), and `-fix-eetiming`,
@@ -622,13 +629,14 @@ mode of that name; the EE FPU's stays fixed), and `-fix-eetiming`,
 `-fix-vif1stall`, `-fix-ophflag`, `-fix-fpumul`, `-fix-vuaddsub`,
 `-fix-ibit`, `-fix-vuoverflow`, `-fix-vusync` and `-fix-xgkick` (PCSX2's
 game fix of that name on); for the console-recorded programs too where the
-setting acts on them: the VU programs with `-eeskip3`, `-no-vu1instant`, each
-`-round-` and `-clamp-` one and `-fix-vuaddsub`, `-fix-ibit`,
-`-fix-vuoverflow` and `-fix-xgkick` (not
+setting acts on them: the VU programs with `-eeskip3`, `-no-vu1instant`,
+`-no-flaghack`, each `-round-` and `-clamp-` one and `-fix-vuaddsub`,
+`-fix-ibit`, `-fix-vuoverflow` and `-fix-xgkick` (not
 `-fix-vusync`: there the stock run depends on where the system put PCSX2's
-memory, ADR 0056), the FPU's that compute (but `arithmetic`) with each
-`-round-` one and `-fix-fpumul`, the DMA programs with each `-fix-` one of
-the DMA, GIF, VIF and timing, the VIF's with `-no-vu1instant` as well;
+memory, ADR 0056), the VU0 macro programs with `-no-flaghack`, the FPU's
+that compute (but `arithmetic`) with each `-round-` one and `-fix-fpumul`,
+the DMA programs with each `-fix-` one of the DMA, GIF, VIF and timing, the
+VIF's with `-no-vu1instant` as well;
 `never-further`
 (ADR 0005: the compiled run's output against the stock run's, line by
 line; CTest runs the two it compares first), and for the console-recorded
@@ -646,12 +654,13 @@ against PCSX2's interpreter and recompiler (the FPU's and VU0's in each
 rounding and clamping mode PS2Native follows, and with the game fixes that
 change what they compute), and PS2Native's VU provider
 against PCSX2's VU recompiler on random micro programs
-(`host/selftest_vu.cpp`: 2,000 per VU in each of fourteen settings: the
+(`host/selftest_vu.cpp`: 2,000 per VU in each of fifteen settings: the
 clamp modes None, Normal, Extra and Extra + Preserve Sign, the last two and
 one each of the first two with a third of the floats NaN; None with the
 I-bit game fix, and with encodings PCSX2's VU recompiler knows nothing of;
 Normal rounding to the nearest, down and up; Normal with the VU add/sub, VU
-overflow and VU sync game fixes; and for VU1 two more: as on PCSX2's VU
+overflow and VU sync game fixes; Normal with the mVU flag hack off; and for
+VU1 two more: as on PCSX2's VU
 thread, where what a program's end tells the main thread is compared with
 the rest, and with the VU XGKick sync game fix, its programs holding XGKICKs
 of GIF packets that write nothing but NOPs, the transfer's registers

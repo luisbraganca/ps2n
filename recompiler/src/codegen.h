@@ -44,9 +44,10 @@ struct GenerateOptions {
     uint32_t programCrc = 0;
     // The settings of PCSX2's that what its recompiler decides of a COP2
     // instruction depends on, for the game the code is compiled for: its
-    // vuFlagHack (on unless switched off, and PS2Native fixes it) and its
-    // GameDB's FullVU0SyncHack (ps2n/rec_cop2.h; ADR 0046). The runtime
-    // compares what is decided with its own record all the same.
+    // vuFlagHack (on unless its settings or PCSX2's GameDB switch it off;
+    // --cop2-flag-hack, ADR 0069) and its GameDB's FullVU0SyncHack
+    // (ps2n/rec_cop2.h; ADR 0046). The runtime compares what is decided with
+    // its own record all the same.
     bool cop2FlagHack = true;
     bool cop2FullSync = false;
     // Whether to decide that at all (off: every COP2 instruction asks the

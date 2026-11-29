@@ -198,12 +198,13 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			}
 		};
 		fix_named(m_advanced_settings,
-			{"eeClampMode", "eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory", "vuFlagHack", "vu0Recompiler",
-				"vu1Recompiler", "iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel",
-				"saveStateOnShutdown", "savestateCompressionMethod", "pineEnable"});
+			{"eeClampMode", "eeRecompiler", "eeCache", "pauseOnTLBMiss", "extraMemory", "vu0Recompiler", "vu1Recompiler",
+				"iopRecompiler", "gameFixes", "patches", "backupSaveStates", "savestateCompressionLevel", "saveStateOnShutdown",
+				"savestateCompressionMethod", "pineEnable"});
 		// (Not among them: PCSX2's VU thread, "MTVU", docs/adr/0051; the rounding
 		// modes, the VUs' clamping modes, wait loop detection, INTC spin
-		// detection, fast memory access and Instant VU1, docs/adr/0069.)
+		// detection, fast memory access, Instant VU1 and the mVU flag hack, which
+		// the game's own compile decides its code with, docs/adr/0069.)
 		fix_named(m_emulation_settings, {"manuallySetRealTimeClock", "rtcUseSystemLocaleFormat"});
 		// (Nor EE cycle skipping, docs/adr/0069.)
 		if (m_emulation_settings)

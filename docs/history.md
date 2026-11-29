@@ -909,5 +909,14 @@ NaNs coming out the other way round in VU0's macro mode; and MAX.S, where
 PS2Native follows the console. All three are listed with what PS2Native does
 not reproduce. At the maintainer's word it was committed, their folders were
 left as they were, PS2Native kept the flags as the console holds them, and
-the microVU flag hack off was taken next.
+the microVU flag hack off was taken next. PCSX2's database switches it off
+for 77 games, and PS2Native's runtime followed it already, but their compiled
+code had been decided with it on, so their blocks with VU0 instructions ran
+interpreted. A game's own compile now decides them with the setting it is
+played with, which its folder keeps; the self-test, in a mode with the hack
+off, found the VU provider agreeing with microVU as it was, and a copy of
+Jak and Daxter's folder compiled so ran its whole session as the stock run
+without one such block interpreted. At the maintainer's word it was
+committed, their folders were given the programs, and the two small game
+fixes still fixed, the full VU0 sync and the MPEG skip, were taken next.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

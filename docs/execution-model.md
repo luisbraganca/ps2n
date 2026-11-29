@@ -212,7 +212,12 @@ unless another file is named):
     block, which registers they reach (`vu0::kStatus`, `vu0::kMac`). Between
     two instructions of a block microVU may leave the status register in a
     layout of its own; PS2Native keeps the console's layout throughout
-    (where that can show: "What is not reproduced").
+    (where that can show: "What is not reproduced"). With the hack off,
+    every such instruction brings both registers up to date. What compiled
+    code has of this was decided for the setting the game is played with
+    (`ps2n-recomp --cop2-flag-hack`: a game's folder has it in `make.txt`,
+    from the game's own settings and PCSX2's GameDB over them; ADR 0069);
+    where the runtime's record says otherwise, the block runs interpreted.
 
 ### The interpreter
 
@@ -1216,9 +1221,9 @@ leaves branches in delay slots out.
 **How it is held to microVU.** The self-test (`host/selftest_vu.cpp`) runs
 random micro programs on microVU and on the provider and compares
 everything the VU holds afterwards, its cycle count included: on 2,000 of
-them for each VU in each of its settings (fourteen for VU0, sixteen for
-VU1, among them as on PCSX2's VU thread, below, and with the XGKICK game
-fix), nothing differs. `selftest/vu-compiled` runs the
+them for each VU in each of its settings (fifteen for VU0, seventeen for
+VU1, among them as on PCSX2's VU thread, below, with the XGKICK game fix,
+and with the mVU flag hack off), nothing differs. `selftest/vu-compiled` runs the
 first 150 programs of each VU and setting with every block compiled ahead
 of time, and fails if one had to be interpreted; without that capture in
 the build it is skipped, not passed

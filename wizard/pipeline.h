@@ -61,6 +61,9 @@ namespace ps2n::wizard
 		// what the recompiler decides COP2 instructions with (ADR 0046), as the
 		// runtime will play the game.
 		bool cop2_full_sync = false;
+		// PCSX2's mVU flag hack as the game is played with it, its own setting
+		// with PCSX2's GameDB over it: likewise (ADR 0069).
+		bool cop2_flag_hack = true;
 	};
 
 	class Pipeline : public QObject

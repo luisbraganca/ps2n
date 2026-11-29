@@ -7384,3 +7384,90 @@ fast memory access). Committed and pushed; their folders keep their programs.
   register in a layout of its own at a block's end), "4. Ok" (to the microVU
   flag hack off as the next step). Committed and pushed; their folders keep
   their programs; the console's flags kept.
+
+### The fifth step: the mVU flag hack off (2026-11-29)
+
+- **Read first:** PCSX2's database has `mvuFlag: 0` for 77 games (Silent
+  Hill 4's three releases among them, none of the maintainer's), applied
+  over a game's own settings where game fixes are enabled
+  (`VMManager::ApplyGameFixes`, `applyGameFixes`), which PS2Native fixes so.
+  The hack acts in two places: the EE recompiler's `COP2FlagHackPass` runs
+  only with it on, and without it `setupMacroOp`/`endMacroOp` bring the
+  status and MAC registers up to date at every VU0 instruction that writes
+  them; and microVU's `mVUsFlagHack`, which its flag analysis and its quick
+  search of programs use. PS2Native's runtime read it already (`stepInfo`
+  with `EmuConfig.Speedhacks.vuFlagHack`; the VU provider's
+  `settings.flagHack`). Its compiled code did not: `ps2n-recomp` decided
+  COP2 instructions with it on (`GenerateOptions::cop2FlagHack`, which no
+  option set), so with it off the runtime ran every block where that
+  mattered interpreted.
+- **Built:**
+  - `ps2n-recomp --cop2-flag-hack on|off` for `compile` (the executable and
+    the code run outside it) and `bios`, recorded in each image's table
+    (its `cop2_settings`, bit 0).
+  - The wizard: `PlayedWithFlagHack(serial, settings)`, PCSX2's GameDB where
+    it sets `mvuFlag`, otherwise the game's settings file the settings step
+    writes, otherwise on; the compile and the folder get it
+    (`PipelineInput`, `PackageInput::cop2_flag_hack`); `make.txt` gets
+    `cop2-flag-hack=off` where it is off, `ps2n-remake` reads it, and the
+    folder's fingerprint (`compiled-from.txt`) holds it, so that a compile
+    with another setting compiles everything again. The update gives an
+    older folder the line where the GameDB has it off.
+  - `vuFlagHack` out of `kFixedKeys` and out of the wizard's greyed-out
+    settings.
+  - The self-test's mode "clamp mode Normal and the mVU flag hack off", for
+    both VUs, with random numbers of its own; both sides are reset where
+    the setting changes, since both look their programs up with it.
+  - `same-as-stock-no-flaghack` (`PS2N_SETTING_COMPARISONS`) for every
+    program of PS2Native's own and of ps2sdk (14), the console-recorded VU
+    programs (7) and the VU0 macro programs (`cpu/vu0_macro/integer`,
+    `transfer`): 23 tests more.
+  - A unit test of the recompiler: the block of the test with the hack on,
+    decided with it off (`cop2_instructions_are_decided_for_the_flag_hack_
+    the_game_is_played_with`).
+- **Checked** (`build\measure\settings-71a.ps1`, `settings-71b.ps1`, and
+  inside WSL `settings-71c-wsl.ps1`):
+  - The self-test, every mode: none of the 2,000 programs differs from
+    microVU; with the hack off, VU0's 2,000 (21,108 pairs) and VU1's 2,000
+    (21,133 pairs) agree as they are, nothing in the provider changed.
+  - The new comparisons and the self-tests: 26 passed.
+  - Every test: the development tree 1,148 passed on Windows and inside WSL,
+    0 failed, 0 skipped, 0 disabled; the module tree 1,138 on Windows and
+    1,137 inside WSL, 0 failed, 0 skipped, 11 disabled (as before); the
+    tools' unit tests 3 of 3 each time. The recompiler's new unit test,
+    added after those tools were built, then on both systems
+    (`settings-71f.ps1`): Windows' `ps2n_recomp_tests` 55 of 55, inside WSL
+    the tools' unit tests 3 of 3.
+  - A game's settings file switching the hack off is played; one setting
+    the full VU0 sync is refused, as before, naming that alone
+    (`settings-71e.ps1`).
+  - The wizard's update (`settings-71g.ps1`): a scratch copy of `kit15`'s
+    Jak and Daxter folder, programs of before, its `make.txt` naming
+    `SLES_524.45` (Silent Hill 4, `mvuFlag: 0` in the GameDB) in place of
+    its executable, brought up to date by `kit71`'s wizard: "Brought up to
+    date (PS2Native 0.5), its make.txt given cop2-flag-hack=off"; the copy
+    thrown away after.
+- **A game compiled for it** (`settings-71d.ps1`): a PS2Native folder made
+  from the module tree into `build\measure\kit71` (`update-games.ps1 -Parts
+  kit,update`), a copy of Jak and Daxter's measurement folder from `kit15`
+  in its games, brought up to date by its wizard, its `make.txt` given
+  `cop2-flag-hack=off`; its own `ps2n-remake --before-play` compiled it in
+  56 s (128 files), every image's table saying its decisions were made with
+  the hack off (`cop2_decided, 4, 0` for the executable, `11269, 0` for the
+  code run outside it, `78, 0` for the BIOS's kernel). Its whole session
+  (26,413 frames, Direct3D 12), the hack off on both sides, the folder's
+  modules: place and time the same as the stock run's at every sync point,
+  the session at all 528 fingerprints, and no block run interpreted over a
+  COP2 instruction's decision, where 321,590,945 were with the folder
+  compiled with the hack on (`settings-70j.ps1`). VU0's registers differ at
+  181 sync points and the general registers at 2, as with the hack on
+  modules: the NaN and MAX.S of the fourth step. VU1's blocks ran mostly
+  interpreted (1,933 of 2,865 different ones), their plans made with the
+  hack off, as at any setting that changes them, until a played session's
+  capture is compiled; `selftest/vu-compiled` holds compiled micro code with
+  the hack off to be found and run.
+- **The maintainer's answers:** "1. Yes" (to committing and pushing the
+  fifth step), "2. Yes" (to giving their game folders these programs now),
+  "3. Ok" (to the full VU0 sync and the MPEG skip as the next step).
+  Committed and pushed; their folders brought up to date from that commit
+  after.
