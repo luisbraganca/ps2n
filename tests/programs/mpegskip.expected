@@ -1,0 +1,4 @@
+-- TEST BEGIN
+sceMpegIsEnd's three instructions, eight calls: 00000000
+the same from another offset, eight calls: 00000000
+-- TEST END

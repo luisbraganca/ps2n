@@ -1121,3 +1121,15 @@ The numbers are the records' own; each is in the list below.
   - **The maintainer's answers** ("1. Yes", "2. Yes", "3. Ok"): the fifth
     step committed and pushed; their game folders given these programs from
     that commit; next, the full VU0 sync and the MPEG skip.
+  - **The sixth step,** at their "3. Ok": the full VU0 sync, which
+    PS2Native followed already, now also taken from a game's own settings by
+    its compile; and the MPEG skip, PCSX2's EE recompiler answering
+    sceMpegIsEnd itself, now in PS2Native's record of blocks
+    (`blocks::kMpegSkip`), with a test program of its own (`mpegskip`). Both
+    changeable; the Goemon TLB fix is the one game fix still fixed. The
+    self-test compares `nextBlockCycles` now, and has a mode with the full
+    VU0 sync.
+  - **The maintainer's answers** ("1. Yes", "2. No", "3. Wait"): the sixth
+    step committed and pushed, with the record of their folders' update;
+    their game folders keep their programs until the next release; what
+    comes next waits for their word.

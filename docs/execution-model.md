@@ -160,7 +160,12 @@ unless another file is named):
    passed, divided by eight; unless it has reached zero an event test
    follows, after which the same happens again. The eight is PCSX2's,
    whatever the loop's instructions cost. PCSX2's `WaitLoop` setting
-   switches this and the idle loops off.
+   switches this and the idle loops off. With PCSX2's MPEG skip game fix,
+   a block that is ps2sdk's `sceMpegIsEnd` (`lw reg, 0x40(a0)`; `jr ra`;
+   `lw v0, 0(reg)`) is not run either (`skipMPEG_By_Pattern`): `v0`
+   becomes 1, the PC is `ra`'s, the block counts one cycle (its none, made
+   one), and its end tests for events, so that a game waiting for a film to
+   end goes on (`blocks::kMpegSkip`; ADR 0069).
 7. **`FlushCache` is not called.** A `SYSCALL` whose number (`$v1`) the
    block has made a constant, 100 or 104, is not made: 706 cycles are
    counted instead (5,650 eighths) and the block is cut short after it.
@@ -1221,9 +1226,9 @@ leaves branches in delay slots out.
 **How it is held to microVU.** The self-test (`host/selftest_vu.cpp`) runs
 random micro programs on microVU and on the provider and compares
 everything the VU holds afterwards, its cycle count included: on 2,000 of
-them for each VU in each of its settings (fifteen for VU0, seventeen for
+them for each VU in each of its settings (sixteen for VU0, eighteen for
 VU1, among them as on PCSX2's VU thread, below, with the XGKICK game fix,
-and with the mVU flag hack off), nothing differs. `selftest/vu-compiled` runs the
+with the mVU flag hack off, and with the full VU0 sync), nothing differs. `selftest/vu-compiled` runs the
 first 150 programs of each VU and setting with every block compiled ahead
 of time, and fails if one had to be interpreted; without that capture in
 the build it is skipped, not passed

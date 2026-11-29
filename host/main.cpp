@@ -2607,6 +2607,11 @@ namespace
 			std::fprintf(stderr, "ps2n-host: %llu EE cycles passed in timeout loops that were not run\n",
 				static_cast<ull>(stats.timeout_loop_cycles));
 		}
+		if (stats.mpeg_skips)
+		{
+			std::fprintf(stderr, "ps2n-host: sceMpegIsEnd answered that the film has ended %llu times, not run (PCSX2's MPEG skip game fix)\n",
+				static_cast<ull>(stats.mpeg_skips));
+		}
 		if (stats.fixed_loop_skips)
 		{
 			std::fprintf(stderr,

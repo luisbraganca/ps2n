@@ -494,7 +494,19 @@ Block* ps2n::ee::blocks::Form(u32 startpc)
 
 	// ---- its instructions -------------------------------------------------------
 	u32 pc = startpc;
-	if (EmuConfig.Speedhacks.WaitLoop && timeout.possible)
+	// skipMPEG_By_Pattern, which recRecompile asks first: with PCSX2's MPEG
+	// skip game fix, a block that is ps2sdk's sceMpegIsEnd (lw reg, 0x40(a0);
+	// jr ra; lw v0, 0(reg)) is not compiled; its code sets v0 to 1 and goes on
+	// at ra, the block counting one cycle (its count of none, made one), with
+	// an event test (iBranchTest).
+	const bool mpeg_skip = EmuConfig.Gamefixes.SkipMPEGHack && end == startpc + 12 && words[1] == 0x03e00008u &&
+						   (words[0] & 0xffe0ffffu) == 0x8c800040u && words[2] == (0x8c020000u | (words[0] & 0x1f0000u) << 5);
+	if (mpeg_skip)
+	{
+		block.flags |= kMpegSkip;
+		pc = end;
+	}
+	else if (EmuConfig.Speedhacks.WaitLoop && timeout.possible)
 	{
 		// recSkipTimeoutLoop.
 		block.flags |= kTimeoutLoop;

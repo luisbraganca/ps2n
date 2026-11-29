@@ -57,9 +57,9 @@ namespace ps2n::wizard
 		// Only compiled and linked, from the C++ the last compile left, which
 		// has what the captures hold: no captures merged, nothing translated.
 		bool compile_only = false;
-		// PCSX2's FullVU0SyncHack, a gamefix its GameDB sets for a few games:
-		// what the recompiler decides COP2 instructions with (ADR 0046), as the
-		// runtime will play the game.
+		// PCSX2's FullVU0SyncHack, a gamefix its GameDB sets for a few games and
+		// a game's own settings may set (ADR 0069): what the recompiler decides
+		// COP2 instructions with (ADR 0046), as the runtime will play the game.
 		bool cop2_full_sync = false;
 		// PCSX2's mVU flag hack as the game is played with it, its own setting
 		// with PCSX2's GameDB over it: likewise (ADR 0069).

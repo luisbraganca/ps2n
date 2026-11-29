@@ -72,6 +72,21 @@ namespace ps2n::wizard
 		return game && std::find(game->gameFixes.begin(), game->gameFixes.end(), Fix_FullVU0Sync) != game->gameFixes.end();
 	}
 
+	bool PlayedWithFullVu0Sync(const std::string& serial, const std::string& settings)
+	{
+		// PCSX2's GameDB switches its game fixes on, never off, over the game's
+		// own settings (applyGameFixes).
+		if (FullVu0Sync(serial))
+			return true;
+		if (!settings.empty() && FileSystem::FileExists(settings.c_str()))
+		{
+			INISettingsInterface ini(settings);
+			if (ini.Load())
+				return ini.GetBoolValue("EmuCore/Gamefixes", "FullVU0SyncHack", false);
+		}
+		return false;
+	}
+
 	bool PlayedWithFlagHack(const std::string& serial, const std::string& settings)
 	{
 		// PCSX2's GameDB over the game's own settings: VMManager applies its

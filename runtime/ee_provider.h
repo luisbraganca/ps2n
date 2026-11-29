@@ -207,6 +207,9 @@ namespace ps2n::ee
 		/// EE cycles that passed in timeout loops without the loops being run
 		/// (ps2n/waitloop.h), in compiled and in interpreted code.
 		uint64_t timeout_loop_cycles = 0;
+		/// Times sceMpegIsEnd was not run, v0 set to 1 in its place (PCSX2's MPEG
+		/// skip game fix; blocks::kMpegSkip).
+		uint64_t mpeg_skips = 0;
 		/// Times round loops that had reached a fixed point which compiled code
 		/// did not run, and the EE cycles that passed in them
 		/// (PS2N_BLOCK_END_FIXED in ps2n/recomp.h); and how many times it

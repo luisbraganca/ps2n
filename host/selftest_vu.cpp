@@ -312,6 +312,9 @@ namespace
 		// of memory, size left, cycles, on its way, end of packet; its cycle).
 		u32 xgkick[6] = {};
 		u64 xgkickLast = 0;
+		// What the VU sync and full VU0 sync game fixes leave for the EE's
+		// COP2 instructions to wait by (VURegs::nextBlockCycles).
+		u32 nextBlockCycles = 0;
 		std::vector<u8> mem;
 		alignas(16) u8 vu1Regs[32 * 16 + 32 * 16]; // VU0 reaches VU1's registers
 	};
@@ -332,7 +335,7 @@ namespace
 		std::memcpy(R.micro_clipflags, m.clipflags, sizeof(m.clipflags));
 		std::memcpy(R.micro_statusflags, m.statusflags, sizeof(m.statusflags));
 		R.cycle = m.cycle;
-		R.nextBlockCycles = 0;
+		R.nextBlockCycles = m.nextBlockCycles;
 		R.start_pc = 0;
 		const u32 mask = vu ? 0x700u : 0x7u;
 		VU0.VI[REG_VPU_STAT].UL = (VU0.VI[REG_VPU_STAT].UL & ~mask) | m.stat;
@@ -365,6 +368,7 @@ namespace
 		std::memcpy(m.clipflags, R.micro_clipflags, sizeof(m.clipflags));
 		std::memcpy(m.statusflags, R.micro_statusflags, sizeof(m.statusflags));
 		m.cycle = R.cycle;
+		m.nextBlockCycles = R.nextBlockCycles;
 		m.stat = VU0.VI[REG_VPU_STAT].UL & (vu ? 0x700u : 0x7u);
 		m.told = vu ? vu1Thread.mtvuInterrupts.load(std::memory_order_relaxed) : 0;
 		m.mem.assign(R.Mem, R.Mem + MemSize(vu));
@@ -483,6 +487,12 @@ namespace
 				"the XGKICK fix's transfer (address, size left, cycles, on its way, end; cycle): microVU %04x %x %d %u %u %llu, PS2Native %04x %x %d %u %u %llu",
 				a.xgkick[0], a.xgkick[2], static_cast<int>(a.xgkick[3]), a.xgkick[4], a.xgkick[5], static_cast<unsigned long long>(a.xgkickLast),
 				b.xgkick[0], b.xgkick[2], static_cast<int>(b.xgkick[3]), b.xgkick[4], b.xgkick[5], static_cast<unsigned long long>(b.xgkickLast));
+			return text;
+		}
+		if (a.nextBlockCycles != b.nextBlockCycles)
+		{
+			std::snprintf(text, sizeof(text), "nextBlockCycles (the VU sync game fixes): microVU %u, PS2Native %u", a.nextBlockCycles,
+				b.nextBlockCycles);
 			return text;
 		}
 		if (a.cycle != b.cycle)
@@ -922,13 +932,15 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	const bool vuThread = EmuConfig.Speedhacks.vuThread;
 	// And so has each mode after those (docs/adr/0069): the other clamp modes,
 	// the other rounding modes, four game fixes of the VUs, the XGKICK game
-	// fix's VU1's alone (s_xgkick), and the mVU flag hack off.
+	// fix's VU1's alone (s_xgkick), the mVU flag hack off, and the full VU0
+	// sync game fix.
 	Rng rngExtra{seed ^ 0x4558545241ull}, rngExtraSign{seed ^ 0x4558545253ull}, rngNearest{seed ^ 0x524E454152ull},
 		rngDown{seed ^ 0x52444F574Eull}, rngUp{seed ^ 0x525550ull}, rngAddSub{seed ^ 0x46414444ull},
 		rngVuOverflow{seed ^ 0x46564F56ull}, rngVuSync{seed ^ 0x46565359ull}, rngNormalNans{seed ^ 0x4E4F524D4Eull},
-		rngXgkick{seed ^ 0x46584B49ull}, rngNoFlagHack{seed ^ 0x4E4F464C4147ull};
+		rngXgkick{seed ^ 0x46584B49ull}, rngNoFlagHack{seed ^ 0x4E4F464C4147ull}, rngFullSync{seed ^ 0x46554C4C5359ull};
 	const FPControlRegister fpcr0 = EmuConfig.Cpu.VU0FPCR, fpcr1 = EmuConfig.Cpu.VU1FPCR;
 	const bool addSub = fixes.VuAddSubHack, vuOverflow = fixes.VUOverflowHack, vuSync = fixes.VUSyncHack, xgkick = fixes.XgKickHack;
+	const bool fullSync = fixes.FullVU0SyncHack;
 	const bool flagHack = EmuConfig.Speedhacks.vuFlagHack;
 	struct Mode
 	{
@@ -939,6 +951,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 		int round = -1; // an FPRoundMode for both VUs' programs, or -1 for theirs as they stand
 		bool addSub = false, vuOverflow = false, vuSync = false, xgkick = false; // game fixes
 		bool noFlagHack = false; // the mVU flag hack off (a speed hack of PCSX2's, on by default)
+		bool fullSync = false; // the full VU0 sync game fix
 	};
 	const Mode kModes[] = {
 		{false, false, false, false, false, "clamp mode None"},
@@ -962,6 +975,8 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 			false, false, true},
 		{true, false, false, false, false, "clamp mode Normal and the mVU flag hack off", &rngNoFlagHack, false, false, -1, false, false, false,
 			false, true},
+		{true, false, false, false, false, "clamp mode Normal and the full VU0 sync game fix", &rngFullSync, false, false, -1, false, false,
+			false, false, false, true},
 	};
 	// Both sides anew where the setting of PCSX2's VU thread changes: microVU
 	// makes its way into and out of a program then (mVUreset), and the two
@@ -1015,6 +1030,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 			fixes.VUOverflowHack = mode.vuOverflow;
 			fixes.VUSyncHack = mode.vuSync;
 			fixes.XgKickHack = mode.xgkick;
+			fixes.FullVU0SyncHack = mode.fullSync;
 			s_xgkick = mode.xgkick;
 			s_nanOften = mode.nans;
 			s_unknownOften = mode.unknown;
@@ -1049,6 +1065,7 @@ int ps2n::selftest::CheckVuPrograms(uint32_t trials, uint32_t run, uint64_t seed
 	fixes.VUOverflowHack = vuOverflow;
 	fixes.VUSyncHack = vuSync;
 	fixes.XgKickHack = xgkick;
+	fixes.FullVU0SyncHack = fullSync;
 	VU0.VI[REG_FBRST].UL = fbrst;
 	VU0.VI[REG_VPU_STAT].UL &= ~0x707u;
 	return failures;

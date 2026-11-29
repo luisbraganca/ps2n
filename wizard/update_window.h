@@ -30,6 +30,11 @@ namespace ps2n::wizard
 	// recompiler decides the game's COP2 instructions with (ADR 0046).
 	bool FullVu0Sync(const std::string& serial);
 
+	// Whether the game is played with FullVU0SyncHack: PCSX2's GameDB, or the
+	// game's own settings file (`settings`, a path) where the GameDB does not
+	// switch it on (ADR 0069).
+	bool PlayedWithFullVu0Sync(const std::string& serial, const std::string& settings = {});
+
 	// Whether the game is played with PCSX2's mVU flag hack, which the
 	// recompiler decides its COP2 instructions with too (ADR 0069): PCSX2's
 	// GameDB where it sets it, otherwise the game's own settings file

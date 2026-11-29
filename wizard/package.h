@@ -34,7 +34,7 @@ namespace ps2n::wizard
 		QString bios; // the BIOS image
 		QString toolchain; // the kit's toolchain folder, which the game's folder gets a copy of
 		QStringList executables; // compiled from the disc: the one it boots first, then those it loads itself
-		bool cop2_full_sync = false; // PCSX2's GameDB sets FullVU0SyncHack for the game (PipelineInput), for make.txt
+		bool cop2_full_sync = false; // the game is played with FullVU0SyncHack (PipelineInput), for make.txt
 		bool cop2_flag_hack = true; // the game is played with PCSX2's mVU flag hack (PipelineInput), for make.txt
 	};
 

@@ -141,9 +141,8 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 			QStringLiteral("tools-line"),
 			tr("<strong>Game Fixes Settings</strong><hr>Game Fixes can work around incorrect emulation in some titles.<br>However, they can "
 			   "also cause problems in games if used incorrectly.<br>It is best to leave them all disabled unless advised otherwise.") +
-				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game, and all but three can be changed here. "
-				   "Those three stay as the database has them: the full VU0 sync, which the game's translated code is made for, and "
-				   "the MPEG skip and the Goemon TLB fix, which live in PCSX2's translation of the code.</b>"));
+				tr("<br><br><b>PS2Native applies the fixes PCSX2's database gives the game, and all but one can be changed here. "
+				   "That one stays as the database has it: the Goemon TLB fix, which lives in PCSX2's translation of the code.</b>"));
 	}
 
 	addWidget(m_graphics_settings = new GraphicsSettingsWidget(this, m_ui.settingsContainer), tr("Graphics"), QStringLiteral("image-fill"),
@@ -165,18 +164,20 @@ void SettingsWindow::setupUi(const GameList::Entry* game)
 		   "console.<br><br>Mouse over an option for additional information, and Shift+Wheel to scroll this panel.") +
 			tr("<br><br><b>What PS2Native carries out in PCSX2's place, the processors and the time they count, stays as PCSX2 "
 			   "has it, which the game's code was checked against, but for the rounding modes, the VUs' clamping modes, wait loop "
-			   "detection, INTC spin detection, fast memory access and Instant VU1, checked with each setting.</b>"));
+			   "detection, INTC spin detection, fast memory access, Instant VU1 and the mVU flag hack, checked with each "
+			   "setting.</b>"));
 
 	// What PS2Native carries out in PCSX2's place (the EE, its FPU, the VUs,
 	// the IOP, and the time they count), and what the runtime decides itself,
 	// is fixed (docs/adr/0032, decision 2): shown as PCSX2 has it, which the
 	// game's code has been checked against, and not changeable yet. Not among
 	// them: the EE's cycle rate, checked at every rate (G17), and what was
-	// checked at every value since (docs/adr/0069): four speed hacks, INTC
-	// spin detection, wait loop detection, EE cycle skipping and Instant VU1;
-	// fast memory access; the game fixes PCSX2's core carries out itself; the
-	// rounding modes and the VUs' clamping modes; six game fixes of the VUs
-	// and the FPU (ps2n::game::kChangeableKeys). Each fixed one says so, in its
+	// checked at every value since (docs/adr/0069): five speed hacks, INTC
+	// spin detection, wait loop detection, EE cycle skipping, Instant VU1 and
+	// the mVU flag hack; fast memory access; the game fixes PCSX2's core
+	// carries out itself; the rounding modes and the VUs' clamping modes; the
+	// game fixes of the VUs, the FPU and the EE's translation but the Goemon
+	// TLB fix (ps2n::game::kChangeableKeys). Each fixed one says so, in its
 	// help and its tooltip. Kept out of the game's settings file too, so that a
 	// value written there before does not stand.
 	{

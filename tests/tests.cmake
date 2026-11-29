@@ -179,7 +179,9 @@ include("${PS2N_ROOT}/tests/same-as-stock-known-differences.cmake")
 #   the VUs' clamping modes, both VUs' together, at each value but their
 #   default (the EE FPU's stays fixed: docs/execution-model.md, "What is not
 #   reproduced");
-#   the game fixes of the VUs and the FPU that PS2Native carries out.
+#   the game fixes of the VUs and the FPU that PS2Native carries out, and the
+#   full VU0 sync and the MPEG skip of PCSX2's EE recompiler (tests/programs/
+#   mpegskip.s holds the pattern the second looks for).
 # Several settings to a configuration are separated by commas.
 set(PS2N_SETTING_COMPARISONS
 	"no-waitloop|EmuCore/Speedhacks/WaitLoop=false"
@@ -209,6 +211,8 @@ set(PS2N_SETTING_COMPARISONS
 	"fix-vuoverflow|EmuCore/Gamefixes/VUOverflowHack=true"
 	"fix-vusync|EmuCore/Gamefixes/VUSyncHack=true"
 	"fix-xgkick|EmuCore/Gamefixes/XgKickHack=true"
+	"fix-fullvu0sync|EmuCore/Gamefixes/FullVU0SyncHack=true"
+	"fix-skipmpeg|EmuCore/Gamefixes/SkipMPEGHack=true"
 )
 
 # The settings of an entry of PS2N_SETTING_COMPARISONS as PCSX2_SETTINGS takes

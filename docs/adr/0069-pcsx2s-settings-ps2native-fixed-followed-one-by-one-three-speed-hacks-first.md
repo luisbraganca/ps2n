@@ -10,9 +10,10 @@
   at their word. The fourth, the VU XGKick sync fix, at their word: built and
   checked on 2026-11-29, committed and pushed at their word. The fifth, the
   microVU flag hack off, at their word: built and checked the same day,
-  committed and pushed at their word, their game folders to be given its
-  programs at their word. The sixth, the full VU0 sync and the MPEG skip, at
-  their word.
+  committed and pushed at their word, their game folders given its programs
+  at their word the same day. The sixth, the full VU0 sync and the MPEG
+  skip, at their word: built and checked the same day, committed and pushed
+  at their word. What comes next waits for their word.
 
 ## Context
 
@@ -777,3 +778,93 @@ How they were read:
   which a game's compile follows from the game's own settings as it follows
   the flag hack, and the MPEG skip, each checked against stock PCSX2, then
   made changeable.
+
+## The sixth step: the full VU0 sync and the MPEG skip (2026-11-29)
+
+At their "3. Ok". PCSX2's database gives the full VU0 sync to 3 games and the
+MPEG skip to 5. What PCSX2 does with each, and what PS2Native does:
+
+- **The full VU0 sync** (`FullVU0SyncHack`): every COP2 instruction of a
+  block has VU0 brought up to date first (`COP2MicroFinishPass`, its
+  `block_interlocked`), and microVU leaves the cycles of a block VU0 had no
+  time for in `nextBlockCycles` (`mVUtestCycles`, and 0 at an M bit and an
+  E bit), which the EE's COP2 instructions wait by, as with the VU sync fix.
+  PS2Native's runtime and VU provider followed all of it already, and a
+  game's compile decided its COP2 instructions with it where PCSX2's GameDB
+  gives it (ADR 0046). Now the compile also takes it from the game's own
+  settings (`PlayedWithFullVu0Sync`; PCSX2's GameDB switches game fixes on,
+  never off). The self-test compares `nextBlockCycles` now, in every mode,
+  and has a mode with the fix.
+- **The MPEG skip** (`SkipMPEGHack`): where a block of PCSX2's EE
+  recompiler is ps2sdk's `sceMpegIsEnd` (`lw reg, 0x40(a0)`; `jr ra`;
+  `lw v0, 0(reg)`), it compiles in its place code that sets `v0` to 1 and
+  goes on at `ra`, the block counting one cycle (its none, made one) with an
+  event test (`skipMPEG_By_Pattern`, `recRecompile`): a game that waits for
+  a film to end goes on. PS2Native did not have it. Now its record of blocks
+  finds the same three instructions where a block begins and marks the block
+  (`blocks::kMpegSkip`): the interpreter does what PCSX2's code does, and
+  compiled code hands the block to it, as it hands it a timeout loop. A new
+  test program, `tests/programs/mpegskip.s`, calls such a function and one
+  that differs from it in an offset.
+
+Made changeable: `FullVU0SyncHack`, `SkipMPEGHack`. The wizard greys out one
+game fix now, the Goemon TLB fix, which PS2Native does not carry out.
+
+The session's choices, for the maintainer to decide otherwise:
+
+- **The comparisons:** `same-as-stock-fix-fullvu0sync` and `-fix-skipmpeg`
+  for every program of PS2Native's own and of ps2sdk; not the full VU0
+  sync for the console-recorded VU programs, for the reason the VU sync fix
+  is not compared there (ADR 0056: where it acts on them, stock PCSX2's run
+  depends on where the system put its memory).
+- **No game:** none of the maintainer's has either fix in PCSX2's database,
+  and the MPEG skip acts on nothing but that one function.
+
+Checked the same day (docs/app-log.md, "The sixth step"):
+
+- **The self-test,** `nextBlockCycles` now among what it compares in every
+  mode: none of the 2,000 programs of either VU differs from microVU in any,
+  the new mode with the full VU0 sync among them.
+- **The MPEG skip:** `mpegskip` prints `00000000` for both functions under
+  stock PCSX2 and PS2Native; with the fix, `11111111` for the pattern and
+  `00000000` for the other, PS2Native's run stock PCSX2's at every sync
+  point.
+- **Every test passes,** none skipped: 1,216 in the development trees on
+  Windows and inside WSL, 1,206 (Windows) and 1,205 (Linux) in the module
+  trees, where the same 11 comparisons are disabled as before: 68 more, the
+  new program's and the two comparisons.
+- **The runtime** plays a game whose own settings file sets both fixes, and
+  refuses one that sets the Goemon TLB fix, naming that alone.
+- **Not seen on a screen:** the wizard's pages, as before.
+
+The session put three things to them, each with its recommendation:
+
+1. Commit and push the sixth step, with the record of their folders'
+   update. Recommended: yes.
+2. Give their game folders these programs now. Recommended: not yet. None of
+   their games has either fix in PCSX2's database, so their runs do not
+   change; with the next release.
+3. What next. What is left fixed: the EE FPU's clamping mode (Full for 158
+   games, None for 8, Extra + Preserve Sign for 100), and the Goemon TLB fix
+   (one game). Recommended: the EE FPU's clamping mode Full, which PCSX2
+   carries out with an FPU recompiler of its own (`x86/iFPUd.cpp`):
+   PS2Native's FPU instructions computed as that one computes them, a step
+   of its own and the largest of these. Otherwise a pause from the settings
+   for something else.
+
+Their answers, the same day:
+
+> 1. Yes
+> 2. No
+> 3. Wait
+
+How they were read:
+
+- **The sixth step committed and pushed,** with the record of their folders'
+  update.
+- **Their game folders keep `5130f72`'s programs,** as recommended: none of
+  their games has either fix in PCSX2's database. The next release gives them
+  this step's.
+- **What comes next waits for their word.** No further step is begun: the EE
+  FPU's clamping mode and the Goemon TLB fix stay fixed until they say
+  otherwise.

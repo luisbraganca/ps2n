@@ -918,5 +918,12 @@ off, found the VU provider agreeing with microVU as it was, and a copy of
 Jak and Daxter's folder compiled so ran its whole session as the stock run
 without one such block interpreted. At the maintainer's word it was
 committed, their folders were given the programs, and the two small game
-fixes still fixed, the full VU0 sync and the MPEG skip, were taken next.
+fixes still fixed, the full VU0 sync and the MPEG skip, were taken next. The
+first PS2Native followed already; a game's compile now takes it from the
+game's own settings too. The second, PCSX2's recompiler answering ps2sdk's
+sceMpegIsEnd itself so that a game waiting for a film goes on, PS2Native
+had not had: its record of blocks finds the same three instructions now,
+and a new test program holds it to stock PCSX2. Of the game fixes, only the
+Goemon TLB fix stays fixed. At the maintainer's word it was committed, their
+folders were left as they were, and what comes next waits for their word.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

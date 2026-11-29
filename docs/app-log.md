@@ -7471,3 +7471,91 @@ fast memory access). Committed and pushed; their folders keep their programs.
   "3. Ok" (to the full VU0 sync and the MPEG skip as the next step).
   Committed and pushed; their folders brought up to date from that commit
   after.
+
+### The maintainer's game folders given 5130f72's programs (2026-11-29)
+
+At their "2. Yes", as `docs/development.md` has it ("The maintainer's game
+folders brought up to date"):
+
+- **The trial first** (`build\measure\settings-72a.ps1`), the change being
+  new (the update may now give `make.txt` the flag hack's line): copies of
+  Killzone's and Gran Turismo 3's folders, `update-games.ps1 -Parts
+  saves,update,remake,check,again` with `kit71`'s programs (made from the
+  same code). Both brought up to date and compiled (115 and 23 s), the start
+  of a session of each the session at 18 of 18 fingerprints, the wizard
+  asked again changing nothing, the memory cards the bytes they were.
+- **Their folders** (`update-games.ps1`, every part; log
+  `build\measure\settings-72b-update.log`): `build\kit` made again from
+  `5130f72`, nothing differing from it (its licences name the commit), and
+  each of the eight folders of `build\kit\games` brought up to date by its
+  wizard and compiled again whole: `007 - Agent Under Fire` 327 s, `Agent
+  Under Fire` 97 s, Gran Turismo 3 23 s, Killzone 113 s, Primal 68 s,
+  Resident Evil – Code: Veronica X 39 s, Secret Agent Clank 53 s, SSX Tricky
+  59 s. The start of a session of each, run again with its new programs, the
+  session at 18 of 18 fingerprints, but Resident Evil's and Secret Agent
+  Clank's, which have none written down; the wizard asked again changed no
+  file; the memory cards, where a folder has them, the bytes they were. None
+  of the eight is played with the mVU flag hack off, so no `make.txt` got
+  the line. Primal and SSX Tricky, which have counted how their games are
+  played, count once more after their next session of three minutes (ADR
+  0049). Inside WSL, `build/PS2Native/games` has none.
+
+### The sixth step: the full VU0 sync and the MPEG skip (2026-11-29)
+
+- **Read first:**
+  - `FullVU0SyncHack` (3 games in PCSX2's database): `COP2MicroFinishPass`
+    takes every block as interlocked (`block_interlocked`), and microVU,
+    with it or the VU sync fix, writes `nextBlockCycles` where a program
+    stops for want of cycles (`mVUtestCycles`) and 0 at an M bit and at the
+    end. PS2Native's runtime followed both already (`microFinishPass` with
+    the setting; `vu_interp.cpp`), and a game's compile decided with it from
+    the GameDB (`cop2-full-sync`, ADR 0046).
+  - `SkipMPEGHack` (5 games): `skipMPEG_By_Pattern`, asked by `recRecompile`
+    before the timeout loop: where the block's scan ends 12 bytes after its
+    start and its words are `lw reg, 0x40(a0)`, `jr ra`, `lw v0, 0(reg)`,
+    the code compiled is `v0 = 1` (bits 0 to 63), the PC from `ra`, and
+    `iBranchTest()`: the block's cycles (none, `scaleblockcycles` makes them
+    one) and an event test where one is due. PS2Native had nothing of it.
+- **Built:**
+  - `blocks::kMpegSkip`: `Form()` marks such a block, with the fix on, as
+    PCSX2 finds it; `RunRecBlock` does what PCSX2's code does
+    (`EndRecBlock(0, true)`), `CompiledCodeCanRun` gives it to the
+    interpreter as it gives it a timeout loop, and the host says how many
+    times it answered so.
+  - `tests/programs/mpegskip.s`: eight calls to a function made of those
+    three instructions and eight to one that loads from 0x44, each result
+    printed as a digit.
+  - The wizard: `PlayedWithFullVu0Sync(serial, settings)`, PCSX2's GameDB or
+    the game's own settings file, for the compile and `make.txt`.
+  - `FullVU0SyncHack` and `SkipMPEGHack` in `kChangeableKeys`; the wizard's
+    game fixes page greys out the Goemon TLB fix alone, and its Advanced
+    page names the mVU flag hack among what is checked (it did not after the
+    fifth step).
+  - The self-test: `nextBlockCycles` among what it compares, in every mode;
+    a mode with the full VU0 sync, for both VUs.
+  - `same-as-stock-fix-fullvu0sync` and `-fix-skipmpeg` for every program of
+    PS2Native's own and of ps2sdk.
+- **Checked** (`build\measure\settings-73a.ps1`, `settings-73b.ps1`,
+  `settings-73e.ps1`, and inside WSL `settings-73c-wsl.ps1`):
+  - The self-test, every mode, `nextBlockCycles` compared: none of the 2,000
+    programs differs from microVU; with the full VU0 sync VU0's (21,048
+    pairs) and VU1's (21,035) agree as they are.
+  - `mpegskip` prints `00000000` twice under stock PCSX2 and PS2Native; with
+    the fix, `11111111` for the pattern and `00000000` for the other, and
+    PS2Native's run is stock PCSX2's at every sync point. The new tests and
+    the self-tests: 71 passed.
+  - A game's settings file setting both fixes is played; one setting the
+    Goemon TLB fix is refused, naming that alone.
+  - Every test (`settings-73b.ps1`, and inside WSL `settings-73c-wsl.ps1`,
+    `~/ps2n` given this working tree; every tree configured again, its
+    compiled self-test programs captured again): the development tree 1,216
+    passed on Windows and inside WSL, 0 failed, 0 skipped, 0 disabled; the
+    module tree 1,206 on Windows and 1,205 inside WSL, 0 failed, 0 skipped,
+    11 disabled (as before); the tools' unit tests 3 of 3 each time. 68 more
+    than after the fifth step: the new program's tests, and the two
+    comparisons for each of the 15 programs of PS2Native's own and ps2sdk's.
+- **The maintainer's answers:** "1. Yes" (to committing and pushing the
+  sixth step, with the record of their folders' update), "2. No" (to giving
+  their game folders these programs now), "3. Wait" (to what comes next).
+  Committed and pushed; their folders keep `5130f72`'s programs until the
+  next release; no further step begun.

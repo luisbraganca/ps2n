@@ -59,13 +59,18 @@ As of 2026-11-29. This section is replaced when it changes, never added to.
   way (`36999f3`), then the VU XGKick sync fix, now carried out by PS2Native's
   VU provider as microVU carries it out (`1959be7`), then the mVU flag hack,
   a game's compile now deciding its VU0 instructions with the setting it is
-  played with (`make.txt`'s `cop2-flag-hack=off`). The EE FPU's clamping
-  mode stays fixed. Jak and Daxter's session, held to stock PCSX2 whole, differs in VU0's
+  played with (`make.txt`'s `cop2-flag-hack=off`; `5130f72`), then the full
+  VU0 sync from a game's own settings too, and the MPEG skip, sceMpegIsEnd
+  answered in PS2Native's record of blocks. The EE FPU's clamping mode and
+  the Goemon TLB fix stay fixed, and what comes next waits for the
+  maintainer's word. Jak and Daxter's session, held to stock PCSX2 whole, differs in VU0's
   registers and twice in the general registers, at every setting; where each
   kind begins was traced to a cause listed in the execution model's "What is
   not reproduced". The
-  maintainer's folders have the first three, the icon since their PS2Native
-  folder was made again for ADR 0068.
+  maintainer's folders have all of it but the last step: their PS2Native
+  folder and its eight game folders were given `5130f72`'s programs on
+  2026-11-29, and keep them until the next release (none of their games has
+  either of the last step's fixes).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too. The module version is
@@ -84,8 +89,8 @@ As of 2026-11-29. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,148 in the development trees on both systems; 1,138 (Windows)
-  and 1,137 (Linux) in the trees a release is made from, where eleven
+- **Tests:** 1,216 in the development trees on both systems; 1,206 (Windows)
+  and 1,205 (Linux) in the trees a release is made from, where eleven
   comparisons are disabled; none skipped.
 - **Speed, as 0.5 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on: Jak and Daxter

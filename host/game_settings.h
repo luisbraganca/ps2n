@@ -46,7 +46,8 @@ namespace ps2n::game
 	// compile decides its code with as the game is played; and, in sections
 	// fixed otherwise (kChangeableKeys), fast memory access, the game fixes that
 	// PCSX2's core carries out itself, the rounding modes, the VUs' clamping
-	// modes, and six game fixes of the VUs and the FPU.
+	// modes, and the game fixes of the VUs, the FPU and the EE's translation but
+	// the Goemon TLB fix.
 	inline constexpr const char* kFixedSections[] = {"EmuCore/CPU", "EmuCore/CPU/Recompiler", "EmuCore/Gamefixes"};
 	inline constexpr std::pair<const char*, const char*> kFixedKeys[] = {
 		{"EmuCore", "EnablePatches"}, {"EmuCore", "EnablePINE"}, {"EmuCore", "EnableGameFixes"},
@@ -61,11 +62,14 @@ namespace ps2n::game
 	// EE's FPU, of its division and of the VUs, and the VUs' clamping modes,
 	// which PS2Native's semantics read as they run; the game fixes of the VUs
 	// and the FPU that PS2Native's semantics carry out as PCSX2's recompilers
-	// do. Not the EE FPU's clamping mode: in its modes None and Extra + Preserve
-	// Sign what PCSX2's recompiler computes depends on which of the FPU's
-	// registers its allocator holds in host registers, which PS2Native does not
-	// follow, and with Full none of the game's compiled code runs. Nor the full
-	// VU0 sync, which the game's compiled code is made for.
+	// do; the full VU0 sync, which a game's own compile follows from its
+	// settings as from PCSX2's GameDB, and the MPEG skip, both of PCSX2's EE
+	// recompiler, which PS2Native's record of blocks follows. Not the EE FPU's
+	// clamping mode: in its modes None and Extra + Preserve Sign what PCSX2's
+	// recompiler computes depends on which of the FPU's registers its allocator
+	// holds in host registers, which PS2Native does not follow, and with Full
+	// none of the game's compiled code runs. Nor the Goemon TLB fix, which
+	// PS2Native does not carry out.
 	inline constexpr std::pair<const char*, const char*> kChangeableKeys[] = {{"EmuCore/CPU/Recompiler", "EnableFastmem"},
 		{"EmuCore/Gamefixes", "EETimingHack"}, {"EmuCore/Gamefixes", "InstantDMAHack"}, {"EmuCore/Gamefixes", "DMABusyHack"},
 		{"EmuCore/Gamefixes", "GIFFIFOHack"}, {"EmuCore/Gamefixes", "VIFFIFOHack"}, {"EmuCore/Gamefixes", "VIF1StallHack"},
@@ -76,7 +80,7 @@ namespace ps2n::game
 		{"EmuCore/CPU/Recompiler", "vu1Overflow"}, {"EmuCore/CPU/Recompiler", "vu1ExtraOverflow"},
 		{"EmuCore/CPU/Recompiler", "vu1SignOverflow"}, {"EmuCore/Gamefixes", "FpuMulHack"}, {"EmuCore/Gamefixes", "VuAddSubHack"},
 		{"EmuCore/Gamefixes", "IbitHack"}, {"EmuCore/Gamefixes", "VUOverflowHack"}, {"EmuCore/Gamefixes", "VUSyncHack"},
-		{"EmuCore/Gamefixes", "XgKickHack"}};
+		{"EmuCore/Gamefixes", "XgKickHack"}, {"EmuCore/Gamefixes", "FullVU0SyncHack"}, {"EmuCore/Gamefixes", "SkipMPEGHack"}};
 	bool IsChangeableKey(std::string_view section, std::string_view key);
 
 	// The fixed settings a game's own settings file sets, "section/key" each.

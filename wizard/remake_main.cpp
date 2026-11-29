@@ -80,9 +80,9 @@ namespace
 {
 	// How the folder's modules are made (make.txt, which the wizard and
 	// make-game.ps1 write): the game's title, its disc image and the BIOS image,
-	// the executables compiled, the one the disc boots first; whether PCSX2's
-	// GameDB has the game played with FullVU0SyncHack (ADR 0046), and whether
-	// the game is played with the mVU flag hack off (ADR 0069).
+	// the executables compiled, the one the disc boots first; whether the game
+	// is played with FullVU0SyncHack (ADR 0046), and with the mVU flag hack off
+	// (ADR 0069), its own settings or PCSX2's GameDB over them saying so.
 	struct Recipe
 	{
 		QString title;

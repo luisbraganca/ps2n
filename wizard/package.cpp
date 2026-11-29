@@ -390,8 +390,9 @@ namespace ps2n::wizard
 			QStringLiteral("bios=") + bios_used};
 		for (const QString& executable : input.executables)
 			make.push_back(QStringLiteral("executable=") + executable);
-		// PCSX2's GameDB has the game played with FullVU0SyncHack: what the
-		// recompiler decides COP2 instructions with (ADR 0046).
+		// The game is played with FullVU0SyncHack, its own settings or PCSX2's
+		// GameDB say so: what the recompiler decides COP2 instructions with (ADR
+		// 0046, ADR 0069).
 		if (input.cop2_full_sync)
 			make.push_back(QStringLiteral("cop2-full-sync=on"));
 		// The game is played with PCSX2's mVU flag hack off, its own setting

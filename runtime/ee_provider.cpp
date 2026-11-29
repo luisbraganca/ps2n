@@ -1621,6 +1621,17 @@ namespace
 			return;
 		}
 
+		// skipMPEG_By_Pattern's code: v0's bits 0 to 63 are 1, the PC is ra's,
+		// and iBranchTest adds the block's cycles, none made one.
+		if (block.flags & blocks::kMpegSkip)
+		{
+			s_stats.mpeg_skips++;
+			cpuRegs.GPR.n.v0.UD[0] = 1;
+			cpuRegs.pc = cpuRegs.GPR.n.ra.UL[0];
+			EndRecBlock(0, true);
+			return;
+		}
+
 		RunRecSteps(block, 0, 0);
 	}
 
@@ -1694,7 +1705,7 @@ namespace
 	// to end a block. (One that runs a hook can: blockStart() runs the hook.)
 	bool CompiledCodeCanRun(const ImageInfo& image, const Block& block)
 	{
-		if (block.factor != 1 || (block.flags & blocks::kTimeoutLoop))
+		if (block.factor != 1 || (block.flags & (blocks::kTimeoutLoop | blocks::kMpegSkip)))
 			return false;
 		if ((block.flags & blocks::kCutShort) && LeaderIndex(image, block.nominal_end) < 0)
 			return false;
@@ -2386,12 +2397,13 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 		}
 
 		// Not one compiled code can carry out: the interpreter does. (A
-		// timeout loop is not run by anything.)
+		// timeout loop is not run by anything, nor is sceMpegIsEnd with the MPEG
+		// skip game fix, which RunRecBlock counts.)
 		if (block->flags & blocks::kTimeoutLoop)
 		{
 			s_stats.timeout_loop_entries++;
 		}
-		else
+		else if (!(block->flags & blocks::kMpegSkip))
 		{
 			s_stats.blocks_interpreted_at_labels++;
 			s_interpreted_at[addr]++;

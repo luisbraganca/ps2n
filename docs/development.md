@@ -627,13 +627,15 @@ instructions run interpreted), `-no-fastmem`, `-round-nearest`, `-round-down` an
 mode of that name; the EE FPU's stays fixed), and `-fix-eetiming`,
 `-fix-instantdma`, `-fix-dmabusy`, `-fix-giffifo`, `-fix-viffifo`,
 `-fix-vif1stall`, `-fix-ophflag`, `-fix-fpumul`, `-fix-vuaddsub`,
-`-fix-ibit`, `-fix-vuoverflow`, `-fix-vusync` and `-fix-xgkick` (PCSX2's
-game fix of that name on); for the console-recorded programs too where the
+`-fix-ibit`, `-fix-vuoverflow`, `-fix-vusync`, `-fix-xgkick`,
+`-fix-fullvu0sync` and `-fix-skipmpeg` (PCSX2's game fix of that name on;
+`tests/programs/mpegskip.s` holds the pattern the last looks for); for the
+console-recorded programs too where the
 setting acts on them: the VU programs with `-eeskip3`, `-no-vu1instant`,
 `-no-flaghack`, each `-round-` and `-clamp-` one and `-fix-vuaddsub`,
-`-fix-ibit`, `-fix-vuoverflow` and `-fix-xgkick` (not
-`-fix-vusync`: there the stock run depends on where the system put PCSX2's
-memory, ADR 0056), the VU0 macro programs with `-no-flaghack`, the FPU's
+`-fix-ibit`, `-fix-vuoverflow` and `-fix-xgkick` (not `-fix-vusync` nor
+`-fix-fullvu0sync`: there the stock run depends on where the system put
+PCSX2's memory, ADR 0056), the VU0 macro programs with `-no-flaghack`, the FPU's
 that compute (but `arithmetic`) with each `-round-` one and `-fix-fpumul`,
 the DMA programs with each `-fix-` one of the DMA, GIF, VIF and timing, the
 VIF's with `-no-vu1instant` as well;
@@ -654,12 +656,13 @@ against PCSX2's interpreter and recompiler (the FPU's and VU0's in each
 rounding and clamping mode PS2Native follows, and with the game fixes that
 change what they compute), and PS2Native's VU provider
 against PCSX2's VU recompiler on random micro programs
-(`host/selftest_vu.cpp`: 2,000 per VU in each of fifteen settings: the
+(`host/selftest_vu.cpp`: 2,000 per VU in each of sixteen settings: the
 clamp modes None, Normal, Extra and Extra + Preserve Sign, the last two and
 one each of the first two with a third of the floats NaN; None with the
 I-bit game fix, and with encodings PCSX2's VU recompiler knows nothing of;
 Normal rounding to the nearest, down and up; Normal with the VU add/sub, VU
-overflow and VU sync game fixes; Normal with the mVU flag hack off; and for
+overflow, VU sync and full VU0 sync game fixes (what the last two leave in
+`nextBlockCycles` compared too); Normal with the mVU flag hack off; and for
 VU1 two more: as on PCSX2's VU
 thread, where what a program's end tells the main thread is compared with
 the rest, and with the VU XGKick sync game fix, its programs holding XGKICKs
