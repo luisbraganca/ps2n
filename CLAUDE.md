@@ -43,70 +43,58 @@ As of 2026-11-30. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
-- **Released:** 0.5, a pre-release, on 2026-11-28: the tag `v0.5` on
-  `bbe4e56` (ADR 0063), with the menu over the game, opened with Esc
-  (ADR 0060), and PCSX2 v2.9.198.
-- **In `main`, in no release:** a second controller, for a second player
-  (ADR 0064; `1993dc8`); the wizard's windows carrying PS2Native's icon
-  (ADR 0066); the pointer hidden over a game in full screen while it is still
-  (ADR 0068; `0eb94a6`); settings of PCSX2's the wizard held fixed made
-  changeable a group at a time, each found followed and checked against
-  stock PCSX2 (ADR 0069): INTC spin detection, wait loop detection and EE
-  cycle skipping (`ccedf6e`), then Instant VU1, fast memory access and the
-  nine game fixes PCSX2's core carries out itself (`0558f89`), then the
-  rounding modes, the VUs' clamping modes and five game fixes of the VUs and
-  the FPU, with micro code in the VUs' Extra clamping modes put right on the
-  way (`36999f3`), then the VU XGKick sync fix, now carried out by PS2Native's
-  VU provider as microVU carries it out (`1959be7`), then the mVU flag hack,
-  a game's compile now deciding its VU0 instructions with the setting it is
-  played with (`make.txt`'s `cop2-flag-hack=off`; `5130f72`), then the full
-  VU0 sync from a game's own settings too, and the MPEG skip, sceMpegIsEnd
-  answered in PS2Native's record of blocks (`dd32e25`), then the EE FPU's
-  clamping mode Full, PCSX2's second FPU recompiler followed
-  (`ps2n/ops_fpu_full.h`), a game's compile making its FPU instructions of
-  it (`make.txt`'s `fpu-full=on`). The EE FPU's modes None and Extra +
-  Preserve Sign and the Goemon TLB fix stay fixed. Jak and Daxter's session,
-  held to stock PCSX2 whole, differs in VU0's registers and twice in the
-  general registers, at every setting; where each kind begins was traced to a
-  cause listed in the execution model's "What is not reproduced". In Full
-  stock PCSX2 does not get through it, nor does PS2Native, at the same
-  address. The maintainer's folders have all of it but the last two steps:
-  their PS2Native folder and its eight game folders were given `5130f72`'s
-  programs on 2026-11-29, and keep them until the next release (none of their
-  games has either fix of the sixth step, nor Full).
-- **Under way,** at the maintainer's word of 2026-11-30: release 0.6 (ADR
-  0071), as far as a draft; publishing it, the website and their game folders
-  wait for their word. The default mode's FPU clamping, measured on their
-  sessions, gained nothing on games and was not kept (ADR 0070).
+- **Released:** 0.6, a pre-release, on 2026-11-30: the tag `v0.6` on
+  `70e1701` (ADR 0071), with PCSX2 v2.9.198 and, since 0.5: a second
+  controller, for a second player (ADR 0064); the wizard's windows carrying
+  PS2Native's icon (ADR 0066); the pointer hidden over a game in full screen
+  while it is still (ADR 0068); and settings of PCSX2's the wizard had held
+  fixed made changeable, each found followed and checked against stock PCSX2
+  (ADR 0069), among them the VU XGKick sync fix, carried out as microVU
+  carries it out, and, compiled into a game's folder by the setting it is
+  played with, the mVU flag hack off (`make.txt`'s `cop2-flag-hack=off`) and
+  the EE FPU's clamping mode Full (`fpu-full=on`).
+- **In `main`, in no release:** nothing but 0.6's record.
+- **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
+  FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
+  Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
+  twice in the general registers, at every setting; where each kind begins
+  was traced to a cause listed in the execution model's "What is not
+  reproduced". In Full stock PCSX2 does not get through it, nor does
+  PS2Native, at the same address. The default mode's FPU results clamped only
+  where that changes them gained nothing on games and were not kept (ADR
+  0070).
+- **The maintainer's folders:** their PS2Native folders, on both systems, and
+  their eight game folders have 0.6's programs since 2026-11-30.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too. The module version is
   7.
-- **Games tried, eight:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
-  Daxter and Silent Hill 3, European releases; Resident Evil – Code: Veronica
-  X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's discs
-  are in `C:\ps2\<game>`. At their word on 2026-11-28 (ADR 0065), Silent
+- **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
+  Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
+  Veronica X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's
+  discs are in `C:\ps2\<game>`. At their word on 2026-11-28 (ADR 0065), Silent
   Hill 3 was deleted whole, its disc image too, and Jak and Daxter's folders
   on both systems. Jak's disc stays, and its two sessions still in use are
   kept in `build\measure\sessions\jak`. Their game folders are in
-  `build\kit\games`: seven folders of six of those games (Agent Under Fire has
-  two), and Primal's, a `.chd` they made that day and played: the start of its
-  session, run again at ADR 0068's update, was the session. Inside WSL,
-  `build/PS2Native/games` has none.
+  `build\kit\games`: eight folders of seven of those games (Agent Under Fire
+  has two). Inside WSL, `build/PS2Native/games` has none.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
 - **Tests:** 1,285 in the development trees on both systems; 1,275 (Windows)
   and 1,274 (Linux) in the trees a release is made from, where eleven
   comparisons are disabled; none skipped.
-- **Speed, as 0.5 has it,** on the maintainer's sessions, against stock PCSX2
-  v2.9.198 built as its releases are, with its VU thread on: Jak and Daxter
-  0.98 times its time, Gran Turismo 3 1.01, Agent Under Fire 0.98, Killzone
-  0.95; under WSL 2, Jak and Daxter 0.98. Jak and Daxter's compiled run on
-  Windows took about 3% more than 0.4's; why is not known, and at the
-  maintainer's word it is not looked into for now (ADR 0063).
+- **Speed, as 0.6 has it,** on the maintainer's sessions, against stock PCSX2
+  v2.9.198 built as its releases are, with its VU thread on, the games
+  compiled with counts of play made anew: Jak and Daxter 0.97 times its time,
+  Gran Turismo 3 1.02, Agent Under Fire 0.97, Killzone 0.94; under WSL 2, Jak
+  and Daxter 0.98. 0.5's 0.98, 1.01, 0.98 and 0.95 had older counts; on the
+  same modules 0.6's runtime takes as long as 0.5's. Why Jak and Daxter's
+  compiled run on Windows took about 3% more with 0.5 than with 0.4 is not
+  known, and at the maintainer's word it is not looked into for now (ADR
+  0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), first used for 0.5; this file cut.
+  (`b542370`), used for 0.5 and 0.6; this file cut.
 - **Dates:** from 2026-12-11, read whether PCSX2's issue 15185 has a reply,
   and tell the maintainer (ADR 0010); issue 15223, opened on 2026-11-22,
   likewise from 2026-12-22.

@@ -267,6 +267,10 @@ others: the measurement folders' own programs (`build\measure\kit15`,
 `build/kit-measure`) are 0.2's, their wizards make modules for an old
 runtime, and only their game folders are brought up to date by each
 release (ADR 0065, Primal's boot; `build\measure\primal-boot-65.ps1`).
+The runs count alike. Weighed, the four plays ten times the first sessions
+and the boot, gave nothing that ten rounds could show on compiled play; the
+plays alone made a first session 15% slower (ADR 0071;
+`build\measure\release-06-profile.ps1`).
 The build gives the compiler a copy of the profile named
 after what it holds, so a profile made again under the same name is
 compiled with (what was compiled with two profiles does not link). `kit.ps1`
@@ -925,7 +929,11 @@ stock,time` does it for `build/timed.txt`.
   made anew, Killzone stood at 0.936 of stock PCSX2's time, where the old
   ones gave 0.948 (ADR 0070).
 - **Alone on the computer,** two rounds at least, the order turned round every
-  other round. A difference smaller than the rounds' spread is not one.
+  other round. A difference smaller than the rounds' spread is not one. Two
+  runtimes, or two ways of compiling, that stand less than 2% apart are run in
+  ten alternating rounds or more, with the difference's standard error: on
+  Jak and Daxter 1.5% in six rounds was chance in the ten after (ADR 0071),
+  and 0.8% in four rounds likewise (ADR 0070).
 - **Before a release's notes quote a number,** its own runtime is timed.
 
 ## A release

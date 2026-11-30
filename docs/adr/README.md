@@ -1190,3 +1190,13 @@ The numbers are the records' own; each is in the list below.
   - **The session's choices:** "Handle" read as far as the draft, publishing,
     the website and their game folders put to them then; the games timed on
     copies whose counts (and, for Agent Under Fire, captures) were made anew.
+  - **Made and tried the same day** (`70e1701`): every test, both downloads,
+    the update from 0.5's folder. Timed: 0.97 (Jak and Daxter), 1.02 (Gran
+    Turismo 3), 0.97 (Agent Under Fire), 0.94 (Killzone) times stock PCSX2's
+    time, under WSL 2 0.98. 0.6's runtime takes as long as 0.5's on the same
+    modules; the profile's runs weighed differently gave nothing. A draft on
+    GitHub, for their word.
+  - **The maintainer's answers to the draft** ("1. Yes", "2. Yes", "3. Yes"):
+    published by the session (the tag `v0.6` on `70e1701`); the website and the
+    README moved to 0.6; their game folders (the eight of `build\kit\games` on
+    Windows) given 0.6's programs.

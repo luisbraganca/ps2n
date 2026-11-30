@@ -2,7 +2,7 @@
 
 - Date: 2026-11-28
 - Status: accepted (the maintainer's words, below). Built, checked,
-  committed and pushed at their word; in no release.
+  committed and pushed at their word; in 0.6 (ADR 0071).
 
 ## Context
 

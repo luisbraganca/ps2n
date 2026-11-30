@@ -3,7 +3,7 @@
 - Date: 2026-11-28
 - Status: accepted (the maintainer's words, below). Built, checked, committed
   and pushed (`1993dc8`), and given to the maintainer's game folders, at their
-  word; in no release.
+  word; in 0.6 (ADR 0071).
 
 ## Context
 

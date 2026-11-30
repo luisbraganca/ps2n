@@ -3,8 +3,8 @@
 - Date: 2026-11-28
 - Status: accepted (the maintainer's words, below). The first step built,
   checked, committed and pushed at their word (`ccedf6e`); the second, the
-  settings probably followed already, likewise, at their word too; neither in
-  a release. The third, the rounding and clamping modes and the game fixes of
+  settings probably followed already, likewise, at their word too. The third,
+  the rounding and clamping modes and the game fixes of
   the processors, at their word: built and checked on 2026-11-29, the EE
   FPU's clamping mode and three game fixes left fixed, committed and pushed
   at their word. The fourth, the VU XGKick sync fix, at their word: built and
@@ -14,7 +14,8 @@
   at their word the same day. The sixth, the full VU0 sync and the MPEG
   skip, at their word: built and checked the same day, committed and pushed
   at their word. The seventh, the EE FPU's clamping mode Full, at their word:
-  built and checked on 2026-11-30, committed at their word.
+  built and checked on 2026-11-30, committed at their word. All seven are in
+  0.6 (ADR 0071).
 
 ## Context
 

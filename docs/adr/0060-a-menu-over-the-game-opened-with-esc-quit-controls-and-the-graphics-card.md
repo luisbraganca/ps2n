@@ -2,7 +2,7 @@
 
 - Date: 2026-11-25
 - Status: accepted (the maintainer's words, below). Built, committed and
-  pushed; given to the maintainer's game folders; in no release yet. Reboot and
+  pushed; given to the maintainer's game folders; in 0.5 (ADR 0063). Reboot and
   the close button asking first (2026-11-26) likewise, at their answers.
 
 ## Context

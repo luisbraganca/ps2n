@@ -953,6 +953,14 @@ found on the way to be costing time, is measured on games next (ADR 0070). On
 the same day it was: on four games' sessions, each copy's counts made anew,
 it gained nothing, where a bench of nothing but FPU instructions had shown
 18%. It was put to them with the advice not to keep it, and at their word it
-was not kept; the seventh step was pushed, and a release, 0.6, is made next
-(ADR 0071).
+was not kept; the seventh step was pushed, and a release, 0.6, was made next
+(ADR 0071): committed and pushed as `70e1701`, both downloads made from it and
+tried on both systems, and timed on copies of the folders counted anew, at
+0.97 (Jak and Daxter), 1.02 (Gran Turismo 3), 0.97 (Agent Under Fire) and
+0.94 (Killzone) times stock PCSX2's time with its VU thread on. Its runtime
+takes as long as 0.5's on the same modules. Along the way, the training runs
+that the runtime's profile is made of were weighed differently on trial
+runtimes, which gave nothing that ten rounds could show. At the maintainer's
+word it was published the same evening, the website and the README moved to
+it, and their game folders were given its programs, each compiled and checked.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".
