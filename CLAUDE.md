@@ -67,8 +67,9 @@ As of 2026-11-30. This section is replaced when it changes, never added to.
   their eight game folders have 0.6's programs since 2026-11-30.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
-  include, which stock PCSX2's trees are built with too. The module version is
-  7.
+  include, which stock PCSX2's trees are built with too and which PCSX2 itself
+  has since v2.9.201. The newest on 2026-11-30, v2.9.206, is not looked into, at
+  the maintainer's word. The module version is 7.
 - **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
   Veronica X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's

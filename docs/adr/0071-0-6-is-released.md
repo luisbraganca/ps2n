@@ -161,3 +161,28 @@ folders given its programs (2026-11-30)", has the detail:
   again, its start was the session at every fingerprint compared; asked again,
   the wizard changed nothing; their memory cards are unchanged.
 - **The website and the README** moved to 0.6.
+
+## The old files deleted afterwards
+
+Put to them once 0.6 was out: delete the files nothing uses any more, about 16
+GB: 0.5's release files on both systems, and the measurement copies no list
+names (`kit74`, and `kit15`'s copies of the four timed games, whose place
+`kit75`'s took). Recommended: yes. Their answer, on 2026-11-30:
+
+> 2. Yes
+
+How it was read: those files, and nothing else. Before anything was deleted,
+every session and memory card in them was found to be the same bytes
+elsewhere (29 of them), and every disc, folder and session the lists name to
+be there. docs/app-log.md, "The old files deleted (2026-11-30)", has the
+detail.
+
+The other question put with it was whether to check PCSX2's newest version,
+v2.9.206. Put again when the deletion was reported, with whether to commit its
+record, their words were, the same day:
+
+> 1. Yes
+> 2. Nah don't bother.
+
+How they were read: this record is committed and pushed, and the newest version
+is not looked into.

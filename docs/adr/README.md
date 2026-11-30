@@ -1200,3 +1200,6 @@ The numbers are the records' own; each is in the list below.
     published by the session (the tag `v0.6` on `70e1701`); the website and the
     README moved to 0.6; their game folders (the eight of `build\kit\games` on
     Windows) given 0.6's programs.
+  - **Afterwards** ("2. Yes"): 0.5's release files on both systems and the
+    measurement copies no list names deleted, every session and card in them
+    found elsewhere first.

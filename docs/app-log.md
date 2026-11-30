@@ -8085,3 +8085,31 @@ The maintainer's answers: "1. Yes", "2. Yes", "3. Yes" (ADR 0071).
 - **Agent Under Fire's two folders** have captures of micro code older than
   ADR 0069's third step, so their next session runs some of VU1's blocks
   interpreted, which the folder compiles when the game is closed.
+
+### The old files deleted (2026-11-30)
+
+The maintainer's answer: "2. Yes" (ADR 0071). By `build\measure\clean-06.ps1`
+and, inside WSL, `clean-06-linux.sh`.
+
+- **Found first:** nothing in the lists or the repository's scripts still named
+  them but `training-vut.txt` (an older copy of the list), moved to `kit75`'s
+  folders. The 29 sessions and memory cards in them are the same bytes
+  elsewhere (`kit75`, the maintainer's folders, `build\measure\sessions`).
+  Nothing of PS2Native ran on either system.
+- **Deleted on Windows:**
+  - `build\measure\kit74`, 8.3 GB counted: ADR 0069's seventh step's copies;
+  - `kit15`'s `aut`, `gt3`, `jak` and `killzone`, and the twins that step made
+    of three of them;
+  - 0.5's downloads, folders and `check`, from `build\release\0.5`. Its logs
+    stay, since the record names them. Both files are on GitHub.
+- **Deleted inside WSL:** the same of 0.5's, 3.0 GB, its logs kept. WSL's disk
+  file was then given its space back (`fstrim`, `--compact`): 40.3 GB to 36.9.
+- **Free space on C:** 406.1 GB before, 418.5 GB after the files, 447.7 GB
+  after WSL was stopped and its disk file compacted. The last step gave more
+  than the disk file shrank by; why was not looked into.
+- **Looked at after:** inside WSL the clone at `70e1701` with nothing differing,
+  `git fsck --connectivity-only` with no fault, the four build trees, the
+  measurement folders, and clang 22.1.3.
+- **Kept:** `kit15`'s `primal`, `jakfirst` and `gt3first` and `kit75`'s four
+  (both in the lists), `kit-measure`, 0.1's own folder, and 0.6's files, where
+  the Jak and Daxter folder its download made is the next release's `-Earlier`.
