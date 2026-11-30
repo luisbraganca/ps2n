@@ -916,7 +916,14 @@ stock,time` does it for `build/timed.txt`.
   `ps2n-remake --before-play`, and that folder taken away again.
 - **A measurement folder has its own counts,** taken on another session than
   the one timed, and a session that is timed is never among the profile's
-  training runs.
+  training runs. They are of one shape of code: a header or the recompiler
+  that changed since leaves the counts of the functions it changed unused,
+  and a copy does not count anew by itself as a folder someone plays from
+  does. Before a release is timed, `work\count-again.txt` in the copy and
+  `ps2n-remake` without `--before-play` (its session has to say
+  `frames-a-second`). On 2026-11-30 the copies' counts were eight days old:
+  made anew, Killzone stood at 0.936 of stock PCSX2's time, where the old
+  ones gave 0.948 (ADR 0070).
 - **Alone on the computer,** two rounds at least, the order turned round every
   other round. A difference smaller than the rounds' spread is not one.
 - **Before a release's notes quote a number,** its own runtime is timed.
@@ -944,7 +951,10 @@ through the same parts (`scripts\windows\release.ps1`,
    from, none skipped; each download, unpacked, makes a game and runs a session
    again as itself; a folder of the release before is brought up to date.
 5. **Time it,** alone on the computer: `time-games.ps1`, and `release.sh
-   --parts stock,time`.
+   --parts stock,time`. The copies timed have counts, and captures, of this
+   code ("Compiled games timed against stock PCSX2"): made anew after the
+   `training` part has given them this tree's programs and before the
+   `profile` part, where the code has changed since they were made.
 6. **The notes,** `build\release\notes-<version>.md`: what it is, the two
    downloads with their SHA-256, how it works, what it needs, the games tried,
    known limits, the licences. Each speed claim says which stock PCSX2. The

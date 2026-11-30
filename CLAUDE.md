@@ -74,9 +74,10 @@ As of 2026-11-30. This section is replaced when it changes, never added to.
   their PS2Native folder and its eight game folders were given `5130f72`'s
   programs on 2026-11-29, and keep them until the next release (none of their
   games has either fix of the sixth step, nor Full).
-- **Under way,** at the maintainer's word of 2026-11-30: the default mode's
-  FPU clamping measured on their sessions, on copies, and the numbers put to
-  them before any of it is kept (ADR 0070).
+- **Under way,** at the maintainer's word of 2026-11-30: release 0.6 (ADR
+  0071), as far as a draft; publishing it, the website and their game folders
+  wait for their word. The default mode's FPU clamping, measured on their
+  sessions, gained nothing on games and was not kept (ADR 0070).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too. The module version is

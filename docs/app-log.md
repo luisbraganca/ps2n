@@ -7795,3 +7795,71 @@ folders brought up to date"):
   programs now), "3. Ok." (to the default mode's FPU clamping next, measured
   first). Committed; their folders keep `5130f72`'s programs until the next
   release; what is measured next is ADR 0070's.
+
+### The default mode's FPU clamping measured (ADR 0070, 2026-11-30)
+
+- **What was asked:** whether clamping an FPU result only where that changes
+  it (an infinity or a NaN), as the bench's trial had (48.7 ms to 39.9), is
+  worth keeping on games. At the maintainer's "3. Ok." it was measured on
+  their sessions before anything of it was kept.
+- **How** (`build\measure\fpu-70a.ps1`): for Jak and Daxter, Gran Turismo 3,
+  Agent Under Fire and Killzone two copies each in `build\measure\kit75`, made
+  from `kit74`'s (the toolchain of the tree as committed, `aa855e4`; Agent
+  Under Fire's with the captures made anew), in the default mode: `-asis`, and
+  `-fast`, whose toolchain's `ops_fpu.h` asks the result's exponent first.
+  The counts that order and shape a game's compile are of one shape of code
+  (a header's change makes them another function's), so each copy counted its
+  session again, as a folder does after a session (`work\count-again.txt` and
+  `ps2n-remake`, 2 to 6 minutes each), and was compiled with what it counted.
+  Then stock PCSX2, as it is and fast in turns, four rounds each, all with
+  PCSX2's VU thread on; and Jak and Daxter and Killzone ten rounds more, the
+  two alone (`fpu-70b.ps1`).
+- **Results.** As it is and fast against each other, four rounds: 0.992
+  (Jak and Daxter), 0.999 (Gran Turismo 3), 0.997 (Agent Under Fire), 0.996
+  (Killzone), each inside the rounds' spread. Ten rounds more: Jak and Daxter
+  +0.06% with a standard error of 0.43%, Killzone -0.10% with 0.24%. There is
+  no gain on games, and the game module grows by 0.5% and 0.9%. The numbers
+  are in ADR 0070.
+- **Beside it, for a release's timing:** counted anew, the compiled games
+  stand at 0.961 (Jak and Daxter), 1.006 (Gran Turismo 3), 0.970 (Agent Under
+  Fire) and 0.936 (Killzone) of stock PCSX2's time. Their measuring copies in
+  `kit15` had counts of 2026-11-22, of code that has changed since; with them
+  Killzone stood at 0.948 and Gran Turismo 3 at 1.008 the same day. A folder
+  counts anew after its first session on new programs; a measuring copy has to
+  be made to.
+- **The maintainer's answers,** the same day: "1. No", "2. Yes", "3. Yes",
+  "4. Yep let's handle next release" (ADR 0070). The change is not kept,
+  `aa855e4` was pushed, this record is committed, and 0.6 is made next.
+
+## 0.6 (ADR 0071)
+
+### What it holds, and how it is made (2026-11-30)
+
+The maintainer's words: "4. Yep let's handle next release".
+
+Since 0.5, 0.6 holds:
+
+- the second controller, for a second player (ADR 0064);
+- PCSX2's settings the wizard held fixed, made changeable, in seven steps
+  (ADR 0069), with micro code in the VUs' Extra clamping modes put right on
+  the way;
+- the pointer hidden over a game in full screen while it is still (ADR 0068);
+- PS2Native's icon on the wizard's windows (ADR 0066).
+
+PCSX2 is v2.9.198 and the module version 7, as in 0.5. It is made as 0.5 was,
+by the scripts in the repository:
+
+1. The version 0.6, committed and pushed.
+2. The runtime's profile of play made again on each system, the training
+   folders brought up to date first.
+3. The trees the downloads come from built with it and tested.
+4. Both downloads made and tried, a folder of 0.5's download brought up to
+   date among the tries.
+5. The release's runtime timed against stock PCSX2 v2.9.198.
+6. A draft for the maintainer.
+
+What differs from 0.5: the copies it is timed on (ADR 0070). On Windows the
+four of `kit75` counted anew on 2026-11-30, Agent Under Fire's with its
+captures made anew, take the place of `kit15`'s in both lists
+(`build\pgo\training.txt`, `build\measure\timed.txt`). Inside WSL Jak and
+Daxter's copy is counted anew, and Agent Under Fire's captures are made anew.

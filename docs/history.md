@@ -949,5 +949,10 @@ lets Full and Normal be chosen, and its settings pages were seen for the
 first time in these steps: its own check mode saves them, which the steps
 before had said no script reaches. At the maintainer's word it was committed,
 their folders were left as they were, and the default mode's FPU clamping,
-found on the way to be costing time, is measured on games next (ADR 0070).
+found on the way to be costing time, is measured on games next (ADR 0070). On
+the same day it was: on four games' sessions, each copy's counts made anew,
+it gained nothing, where a bench of nothing but FPU instructions had shown
+18%. It was put to them with the advice not to keep it, and at their word it
+was not kept; the seventh step was pushed, and a release, 0.6, is made next
+(ADR 0071).
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".

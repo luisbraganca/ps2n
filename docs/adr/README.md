@@ -29,9 +29,9 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057 |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured first) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1166,3 +1166,27 @@ The numbers are the records' own; each is in the list below.
   Functions that look first took the bench's FPU workload from 48.7 ms to
   39.9 (stock PCSX2 49.6). To be measured on their sessions, on copies, before
   any of it is kept.
+  - **Measured the same day:** on four games' sessions, each copy with its
+    counts made anew, no gain (0.99 to 1.00 of the time as it is, inside the
+    rounds' spread; ten rounds more on Jak and Daxter and on Killzone: +0.06%
+    and -0.10%), and the game module 0.5% to 0.9% larger. Put to them with the
+    recommendation not to keep it. Beside it: with counts made anew the
+    compiled games stand at 0.96, 1.01, 0.97 and 0.94 of stock PCSX2's time,
+    and the measuring copies had counts eight days old.
+  - **The maintainer's answers** ("1. No", "2. Yes", "3. Yes", "4. Yep let's
+    handle next release"): not kept; `aa855e4` pushed; this record committed;
+    0.6 made next (ADR 0071).
+- [ADR 0071](0071-0-6-is-released.md): the maintainer's words of 2026-11-30,
+  "4. Yep let's handle next release".
+  - **Made as 0.5 was,** by the scripts of ADR 0061: the version 0.6,
+    committed and pushed; the runtime's profile of play made again on each
+    system from that tree; both downloads made from it and tried, a folder of
+    0.5's download brought up to date among the tries; the release's runtime
+    timed against stock PCSX2 v2.9.198 before the notes quote a number; then a
+    draft pre-release on GitHub.
+  - **What it holds since 0.5:** the second controller (ADR 0064), PCSX2's
+    settings made changeable (ADR 0069), the pointer hidden in full screen
+    (ADR 0068), the icon on the wizard's windows (ADR 0066).
+  - **The session's choices:** "Handle" read as far as the draft, publishing,
+    the website and their game folders put to them then; the games timed on
+    copies whose counts (and, for Agent Under Fire, captures) were made anew.
