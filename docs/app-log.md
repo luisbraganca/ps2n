@@ -8113,3 +8113,286 @@ and, inside WSL, `clean-06-linux.sh`.
 - **Kept:** `kit15`'s `primal`, `jakfirst` and `gt3first` and `kit75`'s four
   (both in the lists), `kit-measure`, 0.1's own folder, and 0.6's files, where
   the Jak and Daxter folder its download made is the next release's `-Earlier`.
+
+## Faster updates (ADR 0072)
+
+The maintainer's words, on 2026-11-30: "Ok work on faster updates".
+
+### What an update was, and what it has to be (2026-11-30)
+
+- **Why every update compiled everything.** A game's folder told its toolchain
+  by files' sizes and times (`work\objects\toolchain.txt`, and in
+  `work\compiled-from.txt`). Every link of the runtime writes
+  `ps2n-host.lib` again, so it was another each time.
+- **Relinked, it is the same.** The import library of two links of one day, 18:49
+  and 19:11, is the same 26,414 bytes, and every file of the two toolchains made
+  then is the same.
+- **The folders' last five updates, by the contents of what they were given:**
+
+| From | To | What of the toolchain differed |
+|---|---|---|
+| `d50ef76` | `bbe4e56` (0.5) | nothing |
+| `bbe4e56` | `1993dc8` (the second controller) | nothing |
+| `1993dc8` | `0eb94a6` (the hidden pointer) | nothing |
+| `0eb94a6` | `5130f72` (the settings) | `vu_steps.inc`, `ops_vu0.h`, `vu_ops.h`, `vu_recomp.h`, the recompiler |
+| `5130f72` | `70e1701` (0.6) | `ops_fpu.h`, `ops_fpu_full.h`, `recomp.h`, the recompiler |
+
+### What was built
+
+- **`wizard/toolchain.{h,cpp}`:** a toolchain told by contents; what an object is
+  made with (the compiler, the flags, the counts, the headers its source
+  includes); what the objects of a folder were made with (`made-with.txt`); and
+  a folder of 0.6 or earlier taken over.
+- **`wizard/include_closure.h`:** what a file includes, itself or through others,
+  from its `#include` lines alone, with a unit test of its own (`unit/wizard`,
+  ten cases): the tools' unit tests are four now.
+- **`wizard/recipe.{h,cpp}`:** how a folder's modules are made, moved out of
+  `remake_main.cpp`, since the wizard's update reads it too.
+- **`wizard/pipeline.cpp`:** translating only where what it takes is another
+  (`work\translated-from.txt`), and what can be translated apart at once; an
+  object kept only where it is made with what it would be made with now.
+- **`wizard/package.cpp`, `wizard/update_window.cpp`:** the folder taken over
+  before the new programs are copied, and what the update changes said.
+- **`wizard/remake_main.cpp`:** the play counted again only where the game's own
+  code is compiled again.
+
+### How it was checked
+
+**The method.** A copy of a game's folder, from a PS2Native folder made from the
+tree (`build\measure\kit76`). Something of that folder's toolchain is changed;
+its wizard brings the copy up to date; the copy compiles what is left, as its
+launcher has it do. Then the copy is compiled whole, from nothing, with the
+same programs, and every object of the two is compared, byte for byte, but for
+the time COFF objects have in their header. By `faster-72a.ps1` (the changes),
+`faster-72c.ps1` (the situations), `faster-72d.ps1` (the faults planted),
+`faster-72g.ps1` (the rehearsal), `faster-72h.ps1` (the pictures), all in
+`build\measure`; inside WSL `faster-72.sh`.
+
+**What made the checks see something:**
+
+- A change of a comment changes no object, so an object passed over cannot be
+  told from one compiled again. Each header was given a function the compiler
+  has to emit, with a number of its own each time.
+- Four objects of the BIOS differed in a copy compiled whole, with nothing
+  changed: LLVM names a static function of a profile by its source's path, and
+  the copy's is another. Copies are compiled whole where they stand first.
+- Every case begins from nothing compiled, and not from what the code under test
+  left of the case before: two faults had passed because of that.
+- A fault's source put back with its old time is not built again: `ninja`
+  compares times, and the faults added up. Put back with a new one.
+- One case had not been run at all, and said nothing: the wizard had refused
+  ("is running: close it first"), Windows still holding the program that had
+  ended a moment before. Once in about ninety updates. An update the wizard does
+  not do counts as wrong since, after one more try.
+
+**Found by reading the code again,** and closed:
+
+- A file of C++ deleted from `work\generated` would not have been written again,
+  translating being skipped: what is there is part of what says so now, and a
+  0.6 folder is taken over only where every object has its source.
+- A folder given back to 0.6's programs keeps `translated-from.txt` of the later
+  ones, which says nothing of what 0.6 translated since. Where 0.6 compiled
+  last, whatever else is said is older.
+- A file copied over another may have its size and its time. An update removes
+  the digests that were kept.
+- An `#include` after a comment on its line, an `#embed` and an `#import`: no
+  header of ours has one, and they are read so that none is passed over.
+- The flags an earlier PS2Native compiled with were taken for the same from 0.1
+  on. Version by version, 0.2 to 0.6 are the same in all that is written down of
+  them (their flags, those for the counts, what they told a toolchain and their
+  objects by); 0.1 gave no function a section of its own on Linux. It is the one
+  that wrote no `programs.txt`, and a folder without one is not taken over.
+- `make-game.ps1` compiles into the same folder and says nothing of it: it takes
+  back what the folder's own compile had said.
+- What the window said of an update was whether the toolchain's files were the
+  same and every object made with them; it says now whether the modules are the
+  ones a compile with the new programs would leave, which is what is asked.
+
+### The changes, each held to a whole compile (2026-12-01)
+
+Jak and Daxter's copy, alone on the computer; it has 128 objects and compiles
+whole in 54 to 56 s. "Have it" are the objects that a whole compile makes
+otherwise than before the change.
+
+| What an update changes | Have it | Compiled | Seconds |
+|---|---:|---:|---:|
+| nothing: every file written anew | 0 | 0 | 1.4 |
+| the import library, another byte | 0 | 0 | 2.1 |
+| the linker, another byte | 0 | 0 | 2.1 |
+| `module_entry.cpp` | 4 | 4 | 2.2 |
+| `runtime/game_module.h` | 4 | 4 | 2.2 |
+| `ps2n/vu_ops.h` | 21 | 21 | 3.8 |
+| `ps2n/vu_step.h` | 21 | 21 | 3.8 |
+| `ps2n/iop_ops.h` | 21 | 21 | 5.8 |
+| `ps2n/ops_fpu_full.h` | 90 | 90 | 31.4 |
+| the same, its contents other and its size the same | 90 | 90 | 31.5 |
+| `ps2n/ee_state.h` | 90 | 90 | 31.6 |
+| `ps2n/ops_cop0.h` | 90 | 90 | 31.7 |
+| `ps2n/ops_vu0.h` | 107 | 107 | 33.1 |
+| `ps2n/pcsx2_layout.h` | 124 | 124 | 34.4 |
+| the recompiler, another byte (three runs) | 0 | 0 | 23.4 to 23.5 |
+| the recompiler, its version another | 2 | 124 | 55.7 |
+| the compiler, another byte | 0 | 128 | 34.3 |
+| what is said of 10 objects says otherwise, and the entry a comment more | 0 | 13 | 3.2 |
+
+- **Every object of an incremental compile is a whole compile's,** in each of
+  them. None with the change was missed. None was compiled without it but where
+  the recompiler's version, the compiler or what is said of an object is
+  another, where it has to be.
+- **On four more games' copies the same:** Gran Turismo 3's (129 objects) with
+  all of those changes; Agent Under Fire's (221), Killzone's (138) and Primal's
+  (77, a folder without captures) with eight of them.
+- **Inside WSL the same,** on a copy of Jak and Daxter's folder with counts, with
+  ten of them: 0, 4, 21, 21, 90, 107, 124, 124, 128 and 0 objects compiled for
+  nothing, the entry, `vu_ops.h`, `iop_ops.h`, `ops_fpu_full.h`, `ops_vu0.h`,
+  `pcsx2_layout.h`, the recompiler's version, the compiler and the linker, in
+  3.4, 2.1, 12.0, 18.9, 81.0, 84.9, 85.1, 113.1, 82.5 and 2.1 s, on half the
+  processors and with Windows' batch beside it, where a whole compile took 90 to
+  116 s.
+
+### The situations, held to a whole compile the same way
+
+On Gran Turismo 3's copy on Windows and Jak and Daxter's inside WSL, all as they
+should be:
+
+- **A compile stopped** after 8 to 10 of its objects, and started again; two
+  updates, the first one's compile stopped; an update taken back before it was
+  compiled (no object written).
+- **A translation stopped** with 2 to 43 of its 129 files written, and finished;
+  or the update taken back and another made.
+- **A translation that fails** (a capture that is none), on Windows: it says so,
+  none of its programs is left running, and with the capture put right it
+  compiles.
+- **The folder moved:** nothing compiled.
+- **A file of C++ deleted** by hand: written again.
+- **Other counts** put in (Windows): every object compiled with them.
+- **A session's new code** (one IOP block) after an update: 17 objects.
+- **A folder 0.6's programs compiled last,** by what it says: everything
+  compiled. And one really given back to 0.6's wizard and compiled by its
+  programs, then brought up to date again (Windows), with and without what those
+  wrote of it.
+- **A folder of 0.6** as it left it: taken over, nothing compiled. Its
+  toolchain's time changed since, its contents changed, or changed as the new
+  programs have them; its captures changed (17 objects); a source gone; what it
+  says of its toolchain another: compiled as it would have been.
+- **A game made from nothing,** Gran Turismo 3 from its disc: by the wizard (16 s
+  on Windows, 14 inside WSL), where the first start compiles nothing, and a
+  header of the IOP's code 4 of its 77 objects; and by `make-game.ps1` on
+  Windows, twice over, where the folder's own compile makes everything once
+  more, as it always has.
+- **A game 0.1's own wizard made,** on Windows: brought up to date, all of its 77
+  objects compiled, none at the next start.
+- **The counts:** not again after an update of the import library or of the
+  entry; again after one of the EE's code; and the counting itself (95 s on
+  Windows, 603 s inside WSL), after which an update that changes nothing
+  compiles nothing.
+
+### The faults planted
+
+Each in the sources, built, and the cases named run on Gran Turismo 3's copy.
+All twenty-five are caught.
+
+| Fault | Caught by |
+|---|---|
+| an `#include` of an `#include` not followed | a header of both (`ops_vu0.h`) |
+| headers no part of what an object is made with | a header of the EE's code |
+| an object made with something else not removed | the same |
+| the toolchain no part of what the modules are compiled from | the same |
+| the C++ taken for translated wherever it was once | the recompiler; a session's new code |
+| a 0.6 folder's toolchain not compared | its time, its contents changed |
+| the digests kept told by size alone, and kept over an update | a header of the same size |
+| what is in `work\generated` not looked at | a file deleted |
+| what is said of objects believed where 0.6 compiled since | the folder 0.6 compiled |
+| what is said of the C++ kept when a 0.6 folder is taken over | the folder given back, without what 0.6 wrote |
+| the entry's own source no part of it | the entry |
+| the counts no part of it | other counts |
+| the play never counted again | the counts |
+| the play counted again after every update | the counts |
+| a 0.6 folder's captures not compared | its captures changed |
+| the captures no part of what the C++ is translated from | a session's new code |
+| a 0.6 folder never taken over | a 0.6 folder as it left it |
+| a folder that does not say whose its programs are taken over | a 0.6 folder without its `programs.txt` |
+| a source's time not looked at | the recompiler's version |
+| 0.6's flags written down otherwise | a 0.6 folder's captures changed |
+| what is said of the C++ kept while it is translated again | a translation stopped, its update taken back |
+| the recompiler no part of what the C++ is translated from | the recompiler's version |
+| a translation's failure passed over | a translation that fails |
+| the next step begun before every translation has ended | a compile stopped |
+| the flags no part of what an object is made with | a program with other flags (the control, with the flags in it, is right) |
+
+### The eight folders, on copies
+
+An update of the maintainer's eight game folders, rehearsed on copies of them
+(`build\measure\kit77`; their own only read), in seconds of compiling. "At 0.6":
+the update of 2026-11-30.
+
+| Folder | Objects | At 0.6 | Nothing changes | A header of the micro code | A header of the EE's code | Compiled whole |
+|---|---:|---:|---:|---:|---:|---:|
+| 007 - Agent Under Fire | 470 | 328 | 1.2 | 2.8 | 279.1 | 285 |
+| Agent Under Fire | 221 | 97 | 1.2 | 4.3 | 80.0 | 87 |
+| Gran Turismo 3 | 128 | 23 | 1.3 | 2.5 | 16.8 | 22 |
+| Killzone | 138 | 116 | 1.2 | 2.9 | 100.9 | 113 |
+| Primal | 128 | 68 | 1.2 | 2.4 | 57.9 | 67 |
+| Resident Evil – Code: Veronica X | 77 | 40 | 1.2 | 1.9 | 33.9 | 38 |
+| Secret Agent Clank | 77 | 55 | 1.2 | 1.9 | 53.4 | 54 |
+| SSX Tricky | 128 | 60 | 1.3 | 2.7 | 53.1 | 59 |
+| **All** | | **787** | **9.8** | **21.5** | **675.0** | **723** |
+
+- **The first column of "nothing"** is the first update of a folder 0.6 left:
+  taken over, its whole toolchain read. A start after that takes 0.05 to 0.08 s.
+- **Compiled whole** after it, each is what the update left, object for object.
+  The two folders with counts (Primal's, SSX Tricky's) differ in the BIOS's four
+  objects, being copies at another path.
+- **The header of the EE's code** was changed back from the micro code's, whose
+  17 objects it has compiled again as well.
+- **The wizard's own time** for the eight: 52 s for the first update, which reads
+  both toolchains whole (44 s once the last change was in), 22 s for the next.
+- **`update-games.ps1` on fresh copies** (its parts `saves`, `update`, `remake`,
+  `check` and `again`), with the final programs: 86 s in all, its checks
+  included, where the same took 14 minutes at 0.6. The start of each session the
+  script's rule chose, run again with the new programs, is the session at 18 of
+  18 fingerprints; the wizard asked again changed nothing; the memory cards are
+  as they were.
+
+### What a session's own compile takes
+
+On copies of Jak and Daxter's folder, with 0.6's programs and with these, three
+times each, alone on the computer:
+
+| A session that | 0.6 | Now |
+|---|---:|---:|
+| ran functions no session ran before, and met no new code | 22.2 to 23.3 s | 0.9 s |
+| met a new block of IOP code | 25.6 to 25.8 s | 25.5 to 25.8 s |
+| met a new block of micro code | 23.9 s | 23.4 to 25.2 s |
+
+The first links the modules again in the new order and does nothing else now.
+The others translate everything again, as before, of which the game's
+executable takes 21 s. A game of several executables translates them at once:
+007's whole compile went from 328 s to 285.
+
+### Measured for a step that is not built
+
+A change of the EE's headers still has nearly all of a game compiled again.
+Whether it changes what a file comes to is known after the front half of its
+compile (the C++ read and its code written as LLVM's own, before any
+optimizing):
+
+- **The front half** is 5%, 12% and 19% of the compile of three of Killzone's
+  files (3.0 of 66.5 s, 1.3 of 10.6, 1.2 of 6.2), with other work beside it.
+- **A compile in two halves gives the same object,** byte for byte, for three
+  files of Primal's folder with its counts, two of the game's and one of the
+  BIOS's, and takes about as long as in one.
+
+### The tests
+
+At below-normal priority on Windows and on half the processors inside WSL. The
+trees' tests ran before the last change, 0.1's case, which is in the wizard
+alone; the unit tests and the cases it touches ran after it on both systems.
+
+| | The tools' unit tests | The module tree | The development tree |
+|---|---|---|---|
+| Windows | 4 passed | 1,275 passed, 11 disabled | 1,285 passed |
+| Linux (WSL 2, Ubuntu 22.04) | 4 passed | 1,274 passed, 11 disabled | 1,285 passed |
+
+None failed and none was skipped. `unit/wizard` is new among the tools' unit
+tests. The eleven disabled are the ones a module tree has had disabled before.

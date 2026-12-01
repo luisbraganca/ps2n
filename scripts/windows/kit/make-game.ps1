@@ -184,6 +184,11 @@ if (-not $PlayOnly) {
     Say "taken from the disc image: $(@($boot) + $moreNames -join ', ')"
 
     # ---- the C++ ---------------------------------------------------------------------------------
+    # What the folder's own recompile (ps2n-remake) wrote down of what it made is not of what is made here: it
+    # then makes everything once more itself, before the game first starts.
+    foreach ($said in 'objects\made-with.txt', 'objects\toolchain.txt', 'translated-from.txt', 'compiled-from.txt') {
+        Remove-Item -LiteralPath (Join-Path $work $said) -ErrorAction SilentlyContinue
+    }
     if ($Captures) { Add-Captures (Resolve-Path -LiteralPath $Captures).Path }
     if (Test-Path -LiteralPath $sessions) {
         foreach ($session in (Get-ChildItem -LiteralPath $sessions -Directory)) { Add-Captures $session.FullName }

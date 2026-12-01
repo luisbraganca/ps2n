@@ -964,3 +964,21 @@ runtimes, which gave nothing that ten rounds could show. At the maintainer's
 word it was published the same evening, the website and the README moved to
 it, and their game folders were given its programs, each compiled and checked.
 docs/app-log.md, "Three of PCSX2's speed hacks made changeable (ADR 0069)".
+
+The same evening they asked for faster updates (ADR 0072). Every update of a
+game's folder had its whole game compiled again, minutes for each, because the
+folder told its toolchain by files' sizes and times, and every link of the
+runtime writes the import library again, the same bytes: three of their folders'
+last five updates had changed nothing a game is compiled from. A folder tells it
+by contents now, each step of a compile on its own: what the C++ is translated
+from and with; and of each object the compiler, the flags, the counts and the
+headers its source includes, itself or through others. An update that changes
+nothing a game is made from has copies of their eight folders compile for ten
+seconds, where 0.6's had them compile for thirteen minutes; one that changes a
+header of the micro code, for twenty-two; one that changes a header of the EE's
+code, still nearly everything. Every object an update keeps was held to a whole
+compile of the same programs, byte for byte, on copies of five games' folders and
+inside WSL, for each kind of change and in every situation that was thought of,
+and twenty-five faults planted in the code were each caught, two of them only
+once the checks had been made able to. docs/app-log.md, "Faster updates (ADR
+0072)".

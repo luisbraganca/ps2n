@@ -19,3 +19,10 @@ add_executable(ps2n_host_tests host_tests.cpp)
 target_include_directories(ps2n_host_tests PRIVATE "${PROJECT_SOURCE_DIR}/host")
 ps2n_set_warnings(ps2n_host_tests)
 add_test(NAME unit/host COMMAND ps2n_host_tests)
+
+# What a file of C++ includes (wizard/include_closure.h, a header of its own
+# that needs neither Qt nor PCSX2).
+add_executable(ps2n_wizard_tests wizard_tests.cpp)
+target_include_directories(ps2n_wizard_tests PRIVATE "${PROJECT_SOURCE_DIR}/wizard")
+ps2n_set_warnings(ps2n_wizard_tests)
+add_test(NAME unit/wizard COMMAND ps2n_wizard_tests)

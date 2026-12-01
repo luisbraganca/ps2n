@@ -25,6 +25,7 @@ step: they describe the scripts that came into the repository then.
 | Work on Linux | [Linux](#linux), [Linux inside WSL, from Windows](#linux-inside-wsl-from-windows) |
 | Change the website or the README | [The website](#the-website) |
 | Run anything long on a computer someone may be playing on | [Batches on a computer someone is playing on](#batches-on-a-computer-someone-is-playing-on) |
+| Know what an update has a game compile again; change what a game is made with | [What an update compiles again](#what-an-update-compiles-again) |
 | Give the maintainer's game folders new programs | [The maintainer's game folders brought up to date](#the-maintainers-game-folders-brought-up-to-date) |
 | Measure speed against stock PCSX2 | [Compiled games timed against stock PCSX2](#compiled-games-timed-against-stock-pcsx2) |
 | Make a release | [A release](#a-release) |
@@ -82,7 +83,9 @@ wizard/                   ps2n-wizard, the application a game is made with (Phas
                           its five steps (wizard_window.cpp), the recompile (pipeline.cpp), the game's folder
                           (package.cpp), PCSX2's archive of patches fetched or given where PCSX2 is not installed
                           (patches.cpp; step P4.8), the games made with an earlier PS2Native brought up to date
-                          (update_window.cpp; ADR 0048); and ps2n-remake (remake_main.cpp; step P4.6, ADR 0034), the same
+                          (update_window.cpp; ADR 0048); what a game's modules are made with, told by contents
+                          (toolchain.cpp, include_closure.h; ADR 0072), and how they are made, as make.txt says
+                          (recipe.cpp); and ps2n-remake (remake_main.cpp; step P4.6, ADR 0034), the same
                           recompile in a small window of its own, with which a game's folder compiles what its
                           sessions met for the first time itself, after a session and before the game starts (ADR
                           0040); a game's launcher on Linux (launcher_main.cpp, Qt's
@@ -92,8 +95,9 @@ wizard/                   ps2n-wizard, the application a game is made with (Phas
                           a window of its own (settings_window.cpp: PCSX2's SettingsWindow class with the pages a
                           game has), with what they call of the rest of PCSX2's frontend (stand_ins.cpp,
                           pcsx2-qt/MainWindow.h, found before PCSX2's) and of the core (host_interface.cpp)
-tests/unit/               unit tests of the build-time tools, and of a rule of the host's that needs nothing of PCSX2
-                          (host_tests.cpp: when the pointer hides over a game, host/pointer_hiding.h)
+tests/unit/               unit tests of the build-time tools, and of two rules that need nothing of PCSX2 (host_tests.cpp:
+                          when the pointer hides over a game, host/pointer_hiding.h; wizard_tests.cpp: what a file of
+                          C++ includes, wizard/include_closure.h)
 tests/module/             what a module defines for itself, tested (stack_probe.cpp: its __chkstk)
 tests/disc/               a small disc of our own in three formats, for the runtime's reading of a disc (disc/formats)
 tests/                    CTest registration for programs booted on the core, the driver script, the recorded
@@ -378,7 +382,7 @@ older folder the line where
 PCSX2's GameDB has it): when a session ends, its launcher starts `ps2n-remake`, which
 merges what the sessions met into the folder's captures and, when that is
 more than the modules were compiled from (`work\compiled-from.txt`),
-compiles only what changed (objects newer than their sources stay) into
+compiles only what changed ("What an update compiles again" below) into
 `work\next-<time>`, in a window of its own in front, with how far it has
 got and Later, which closing it is too (ADR 0040; `work\remake.log` says
 what each run did); the launcher puts those modules in place at the next
@@ -410,9 +414,10 @@ PS2Native's runtime, launcher and toolchain; `programs.txt` in a game's
 folder says which PS2Native's its programs are (the version, and a
 fingerprint of the runtime and toolchain they were copied from; a folder
 `make-game.ps1` made says nothing, and is listed as an earlier one's). The
-folder's own recompile then compiles the game again before its next start
-(the toolchain being another), saying why (`work\brought-up-to-date.txt`),
-and, where the folder had its counts, counts once more after a session
+folder's own recompile then compiles again before its next start what the
+newer programs change of the game (ADR 0072), saying why
+(`work\brought-up-to-date.txt`), and, where that is the game's own code and
+the folder had its counts, counts once more after a session
 (`work\count-again.txt`). For checks, `ps2n-wizard --update <folder>` does
 it without a window, a line written for each game, and `--updates <folder>
 --shots <folder> [--auto]` opens the window and saves it as a picture. The game never starts with anything left to compile: before the
@@ -427,6 +432,51 @@ picture, and presses Next itself (`--without-pcsx2`: as on a computer
 without PCSX2; `--fetch-patches`: the archive fetched unasked); run from
 the build tree it needs `deps\windows-x64\deps\bin` on `PATH` and
 `QT_PLUGIN_PATH` set to `deps\windows-x64\deps\plugins`.
+
+## What an update compiles again
+
+A game's folder that the wizard brought up to date compiles again, before the
+game next starts, only what its newer programs change of the game
+([ADR 0072](adr/0072-an-update-compiles-again-only-what-it-changes.md);
+`wizard/toolchain.h`, `wizard/pipeline.cpp`). The same rule holds for a
+session's new code.
+
+| Step | Done again where this is another | Said in the folder |
+|---|---|---|
+| Anything at all | a file of the toolchain (the compiler, the linker, the recompiler, a header, the entry's source, the import library) by its contents, the flags, the captures, the order of the functions, the executables, the settings the code is made for | `work\compiled-from.txt` |
+| Translating | the recompiler, the captures, the executables, those settings, the BIOS image's contents, the disc image's name, size or time; or a file of `work\generated` is not there, or of another size | `work\translated-from.txt` |
+| Compiling a file | the compiler, the flags, the counts, the headers that file includes itself or through others; or the file is newer than its object | `made-with.txt` beside the objects |
+| Linking | whenever anything at all is: it takes a second | |
+
+- **A file of the toolchain is what it holds** (SHA-256), not when it was
+  written. `work\toolchain-digests.txt` keeps the digests with each file's size
+  and time, so that a start of the game reads none of the toolchain; an update
+  removes it, and all of it is read again once.
+- **What a file includes** is read from its `#include` lines, every branch of an
+  `#if` counted as taken (`wizard/include_closure.h`; `unit/wizard`). An
+  `#include` whose name is not written there (a macro) counts as every header:
+  in the headers a game's code includes, write the name.
+- **So a change costs a user what it touches:** nothing for the runtime alone;
+  the micro code or the IOP's code for a header of theirs; nearly everything
+  for `ps2n/recomp.h`, `ps2n/ops_*.h` of the EE and `ps2n/pcsx2_layout.h`; the
+  translating, and the files that come out otherwise, for the recompiler (its
+  version is in every file it writes, so a new version compiles everything).
+- **What has to stay so when this code changes:** an object is never taken for
+  one that a whole compile would make otherwise. Try it as ADR 0072 did: an
+  incremental compile and a whole one of the same programs in the same folder,
+  and every object of the two the same, byte for byte. The change that is tried
+  has to be one the compiler emits something for (a function marked
+  `[[gnu::used]]`), or an object that was passed over cannot be told from one
+  compiled again. A copy in another place is compiled whole there first: LLVM
+  names a static function of a profile by its source's path, and the BIOS's
+  four objects come out otherwise at another one.
+- **A folder of 0.2 to 0.6** wrote its toolchain down by sizes and times
+  (`work\objects\toolchain.txt`). The wizard takes it over before it copies the
+  new programs: where that is the toolchain the folder still has, what it holds
+  is written down by contents. The compiler's flags up to 0.6 are written down
+  for that in `toolchain.cpp` (`FlagsUpTo06`) and stay as they are when
+  `platform.h` changes. A folder of 0.1, whose flags were others, or one
+  `make-game.ps1` made has no `programs.txt`, and is compiled whole once.
 
 ## A game compiled into the host
 
@@ -876,15 +926,16 @@ inside WSL. Their help has the parts.
   name the commit and say so when the tree had changes.
 - **A trial first where the change is new:** the same script on copies
   (`-Games <a folder of copies>`, without the `build` and `kit` parts).
-- **What is checked:** each folder compiles its game again (seconds to
-  minutes); the start of one of its sessions, run again with the new programs,
-  is the session at every fingerprint compared; the wizard asked again finds
-  it up to date and changes nothing; its memory cards are the bytes they were.
-- **Say so when reporting:** every update today has a game compile again
-  whole, and a folder that has counted how its game is played count once more
-  after its next session of three minutes (ADR 0049). The wizard tells one
-  toolchain from another by its files' sizes and times, and every link of the
-  runtime writes the host's import library again.
+- **What is checked:** each folder compiles what the new programs change of its
+  game (nothing, or minutes); the start of one of its sessions, run again with
+  the new programs, is the session at every fingerprint compared; the wizard
+  asked again finds it up to date and changes nothing; its memory cards are the
+  bytes they were.
+- **Say so when reporting:** what each folder compiled ("What an update compiles
+  again" above), and which of those that have counted how their game is played
+  count once more after their next session of three minutes: those whose game's
+  own code was compiled again (ADR 0049, ADR 0072). Up to 0.6 every update had
+  every game compile again whole.
 
       & scripts\windows\hidden.ps1 -Script update-games.ps1 -Arguments '-Bios <BIOS image>' -Output build\measure\update-games.log
       scripts\windows\wsl.ps1 -Script update-games.sh -Bios <BIOS image> -Log build\wsl\update-games.log

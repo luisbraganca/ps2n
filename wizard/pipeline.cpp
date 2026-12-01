@@ -161,75 +161,141 @@ namespace ps2n::wizard
 		return QDir::toNativeSeparators(QDir(m_in.toolchain).filePath(QStringLiteral("bin/") + name));
 	}
 
-	QString Pipeline::fingerprint() const
+	namespace
+	{
+		// What the folder's captures hold, each kind.
+		void AddCaptures(QCryptographicHash& hash, const PipelineInput& input)
+		{
+			const QDir own(QDir(input.folder).filePath(QStringLiteral("captures")));
+			for (const char* kind : {"capture", "bios-capture", "vu-capture", "iop-capture"})
+			{
+				hash.addData(QByteArray(kind) + "\n");
+				QFile file(own.filePath(QString::fromLatin1(kind) + QStringLiteral(".toml")));
+				if (file.open(QIODevice::ReadOnly))
+					hash.addData(file.readAll());
+				hash.addData(QByteArrayView("\n--\n"));
+			}
+		}
+
+		// The settings the game is played with that its code is made for.
+		void AddSettings(QCryptographicHash& hash, const PipelineInput& input)
+		{
+			if (input.cop2_full_sync)
+				hash.addData(QByteArrayView("cop2 full sync\n"));
+			if (!input.cop2_flag_hack)
+				hash.addData(QByteArrayView("cop2 flag hack off\n"));
+			if (input.fpu_full)
+				hash.addData(QByteArrayView("fpu full\n"));
+		}
+
+		// The folder's captures, the order its functions are placed in and its
+		// executables, with what they are compiled with (`tools`).
+		QString FingerprintWith(const PipelineInput& input, const QByteArray& tools)
+		{
+			QCryptographicHash hash(QCryptographicHash::Sha256);
+			const QDir own(QDir(input.folder).filePath(QStringLiteral("captures")));
+			AddCaptures(hash, input);
+			// The order the game's functions are placed in (ADR 0044): a session
+			// that ran functions no session ran before has the modules linked again.
+			// Only where there is one, so that a folder without it is as it was.
+			QFile order(own.filePath(QStringLiteral("functions-ran.txt")));
+			if (order.open(QIODevice::ReadOnly))
+			{
+				hash.addData(QByteArrayView("functions-ran\n"));
+				hash.addData(order.readAll());
+				hash.addData(QByteArrayView("\n--\n"));
+			}
+			hash.addData(input.executables.join(QLatin1Char('\n')).toUtf8());
+			hash.addData(tools);
+			AddSettings(hash, input);
+			return QString::fromLatin1(hash.result().toHex());
+		}
+
+		// What is in work/generated, each file by its name and its size: not by
+		// its time, which a folder copied elsewhere may have anew.
+		QString Generated(const QString& folder)
+		{
+			const QDir gen(QDir(folder).filePath(QStringLiteral("work/generated")));
+			QStringList files;
+			QDirIterator it(gen.path(), QDir::Files, QDirIterator::Subdirectories);
+			while (it.hasNext())
+			{
+				it.next();
+				files.push_back(QStringLiteral("%1 %2").arg(gen.relativeFilePath(it.filePath())).arg(it.fileInfo().size()));
+			}
+			files.sort();
+			return QString::fromLatin1(QCryptographicHash::hash(files.join(QLatin1Char('\n')).toUtf8(), QCryptographicHash::Sha256).toHex());
+		}
+
+		// What work/translated-from.txt holds once the C++ is translated: what
+		// from and with, and what came of it.
+		QString TranslatedFrom(const QString& folder, const QString& from)
+		{
+			return from + QLatin1Char('\n') + Generated(folder) + QLatin1Char('\n');
+		}
+	} // namespace
+
+	QString FingerprintOf(const PipelineInput& input, Toolchain& tools)
+	{
+		// What the C++ is translated and compiled with: a folder whose programs
+		// were brought up to date compiles again what they change of it before its
+		// next start, the modules of an older recompiler and runtime being no
+		// longer the ones its runtime loads (ADR 0046). By contents (ADR 0072):
+		// the same programs built again, or changed only where no game's code is
+		// made from them, change nothing of it.
+		return FingerprintWith(input, QByteArray("\n--made with\n") + tools.everything(input.count).toUtf8());
+	}
+
+	QString TranslationOf(const PipelineInput& input, Toolchain& tools)
 	{
 		QCryptographicHash hash(QCryptographicHash::Sha256);
-		const QDir own(QDir(m_in.folder).filePath(QStringLiteral("captures")));
-		for (const char* kind : {"capture", "bios-capture", "vu-capture", "iop-capture"})
-		{
-			hash.addData(QByteArray(kind) + "\n");
-			QFile file(own.filePath(QString::fromLatin1(kind) + QStringLiteral(".toml")));
-			if (file.open(QIODevice::ReadOnly))
-				hash.addData(file.readAll());
-			hash.addData(QByteArrayView("\n--\n"));
-		}
-		// The order the game's functions are placed in (ADR 0044): a session
-		// that ran functions no session ran before has the modules linked again.
-		// Only where there is one, so that a folder without it is as it was.
-		QFile order(own.filePath(QStringLiteral("functions-ran.txt")));
-		if (order.open(QIODevice::ReadOnly))
-		{
-			hash.addData(QByteArrayView("functions-ran\n"));
-			hash.addData(order.readAll());
-			hash.addData(QByteArrayView("\n--\n"));
-		}
-		hash.addData(m_in.executables.join(QLatin1Char('\n')).toUtf8());
-		// What the C++ is translated and compiled with: a folder whose programs
-		// were brought up to date compiles itself again whole before its next
-		// start, the modules of an older recompiler and runtime being no longer
-		// the ones its runtime loads (ADR 0046).
-		hash.addData(QByteArrayView("\n--toolchain\n"));
-		hash.addData(toolchainStamp().toUtf8());
-		if (m_in.cop2_full_sync)
-			hash.addData(QByteArrayView("cop2 full sync\n"));
-		if (!m_in.cop2_flag_hack)
-			hash.addData(QByteArrayView("cop2 flag hack off\n"));
-		if (m_in.fpu_full)
-			hash.addData(QByteArrayView("fpu full\n"));
+		hash.addData(tools.translator().toUtf8());
+		AddCaptures(hash, input);
+		hash.addData(input.executables.join(QLatin1Char('\n')).toUtf8());
+		// The BIOS image by what it holds, and the disc image, of which the whole
+		// is not read for this, by its name, its size and its time: a folder that
+		// is moved, or a disc image that is, is translated from the same.
+		const QFileInfo disc(input.image);
+		hash.addData(QStringLiteral("\n%1\n%2 %3 %4")
+						 .arg(FileDigest(input.bios), disc.fileName())
+						 .arg(disc.size())
+						 .arg(disc.lastModified().toMSecsSinceEpoch())
+						 .toUtf8());
+		hash.addData(QByteArrayView("\n--settings\n"));
+		AddSettings(hash, input);
 		return QString::fromLatin1(hash.result().toHex());
 	}
 
-	QString Pipeline::toolchainStamp() const
+	bool ModulesStand(const PipelineInput& input, Toolchain& tools)
 	{
-		QStringList files = {QStringLiteral("bin/") + platform::Program(QStringLiteral("ps2n-recomp")),
-			QStringLiteral("bin/") + platform::kCompiler, QStringLiteral("bin/") + platform::kLinker};
-		files += platform::kToolchainFiles;
-		const QDir toolchain(m_in.toolchain);
-		QDirIterator headers(toolchain.filePath(QStringLiteral("include")), QDir::Files, QDirIterator::Subdirectories);
-		while (headers.hasNext())
-			files.push_back(toolchain.relativeFilePath(headers.next()));
-		// A module made to count is built from LLVM's profile runtime and
-		// module_counts.cpp as well.
-		if (m_in.count)
-			files += {platform::kProfileRuntime, platform::kCountsSource};
-		std::sort(files.begin(), files.end());
-		QString stamp;
-		for (const QString& file : files)
-		{
-			const QFileInfo info(toolchain.filePath(file));
-			stamp += QStringLiteral("%1 %2 %3\n").arg(file).arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
-		}
-		return stamp;
+		return ReadText(QDir(input.folder).filePath(QStringLiteral("work/compiled-from.txt"))).trimmed() == FingerprintOf(input, tools);
 	}
 
-	QString Pipeline::objectsStamp() const
+	void KeepEarlier(const PipelineInput& input)
 	{
-		QString stamp = toolchainStamp();
-		if (m_in.count)
-			stamp += QStringLiteral("compiled to count\n");
-		if (!m_profile.isEmpty())
-			stamp += QStringLiteral("compiled with the counts %1\n").arg(QString::fromLatin1(Sha256(m_profile).toHex()));
-		return stamp;
+		const QDir folder(input.folder);
+		if (!CompiledUpTo06(folder.filePath(QStringLiteral("work/objects"))))
+			return;
+		// (Of a later PS2Native's compile before that one, if there is one.)
+		QFile::remove(folder.filePath(QStringLiteral("work/translated-from.txt")));
+		QString stamp;
+		if (!KeepEarlierObjects(folder.path(), &stamp))
+			return;
+		// What they were compiled from, as 0.6 wrote it: where the captures are
+		// those still, with its toolchain, the C++ is theirs and so are the modules.
+		const QString compiled = folder.filePath(QStringLiteral("work/compiled-from.txt"));
+		if (ReadText(compiled).trimmed() != FingerprintWith(input, QByteArray("\n--toolchain\n") + stamp.toUtf8()))
+			return;
+		Toolchain tools(input.toolchain);
+		WriteText(folder.filePath(QStringLiteral("work/translated-from.txt")), TranslatedFrom(input.folder, TranslationOf(input, tools)));
+		WriteText(compiled, FingerprintOf(input, tools) + QLatin1Char('\n'));
+	}
+
+	bool Pipeline::translated()
+	{
+		// (A PS2Native up to 0.6 that compiled since said nothing of this.)
+		return !CompiledUpTo06(m_objects) && ReadText(QDir(m_in.folder).filePath(QStringLiteral("work/translated-from.txt"))) ==
+												 TranslatedFrom(m_in.folder, TranslationOf(m_in, m_tools));
 	}
 
 	void Pipeline::start(const PipelineInput& input)
@@ -249,6 +315,7 @@ namespace ps2n::wizard
 		m_jobs = std::max(1, QThread::idealThreadCount());
 		const QDir folder(m_in.folder);
 		m_objects = folder.filePath(QStringLiteral("work/") + (m_in.objects.isEmpty() ? QStringLiteral("objects") : m_in.objects));
+		m_tools = Toolchain(m_in.toolchain, folder.filePath(QStringLiteral("work/toolchain-digests.txt")));
 		// The folder's counts of its user's play, once it has them (docs/adr/0045),
 		// in every compile to play with.
 		m_profile = m_in.profile;
@@ -277,7 +344,8 @@ namespace ps2n::wizard
 		if (m_in.compile_only)
 		{
 			// What the captures hold is translated already: compiled and linked.
-			m_fingerprint = fingerprint();
+			m_fingerprint = FingerprintOf(m_in, m_tools);
+			m_tools.keep();
 			compileAll();
 			return;
 		}
@@ -390,7 +458,8 @@ namespace ps2n::wizard
 			WriteText(merged_list, names.join(QLatin1Char('\n')) + QLatin1Char('\n'));
 			// A game's own recompile has nothing to do when the sessions met
 			// nothing its modules were not compiled from.
-			m_fingerprint = fingerprint();
+			m_fingerprint = FingerprintOf(m_in, m_tools);
+			m_tools.keep();
 			if (m_in.incremental &&
 				ReadText(QDir(m_in.folder).filePath(QStringLiteral("work/compiled-from.txt"))).trimmed() == m_fingerprint)
 			{
@@ -400,6 +469,14 @@ namespace ps2n::wizard
 				return;
 			}
 			emit newCode();
+			// What ps2n-recomp would write is there already: only what it is compiled
+			// with is another, or the order the functions are placed in.
+			if (m_in.incremental && translated())
+			{
+				emit line(tr("what the C++ is translated from and with is as it was: not translated again"));
+				compileAll();
+				return;
+			}
 			extract();
 		});
 	}
@@ -436,6 +513,9 @@ namespace ps2n::wizard
 				QDir(work.filePath(left)).removeRecursively();
 		}
 		QDir().mkpath(gen);
+		// What is there is of this translating once all of it has ended well.
+		QFile::remove(folder.filePath(QStringLiteral("work/translated-from.txt")));
+		const QString from = TranslationOf(m_in, m_tools);
 
 		const auto captured = [&](const char* kind) {
 			const QString file = QDir(own).filePath(QString::fromLatin1(kind) + QStringLiteral(".toml"));
@@ -521,7 +601,11 @@ namespace ps2n::wizard
 		registry("bios", {QStringLiteral("bios_rom0"), QStringLiteral("bios_rom1"), QStringLiteral("bios_kernel"), QStringLiteral("bios_loader")});
 		registry("vu", m_have_vu ? QStringList{QStringLiteral("--vu"), QStringLiteral("game")} : QStringList{});
 		registry("iop", m_have_iop ? QStringList{QStringLiteral("--iop"), QStringLiteral("game")} : QStringList{});
-		runInTurn(std::move(jobs), [this]() { compileAll(); });
+		runAtOnce(std::move(jobs), [this, from]() {
+			// (Not written, the next compile translates again.)
+			WriteText(QDir(m_in.folder).filePath(QStringLiteral("work/translated-from.txt")), TranslatedFrom(m_in.folder, from));
+			compileAll();
+		});
 	}
 
 	void Pipeline::compileAll()
@@ -529,11 +613,6 @@ namespace ps2n::wizard
 		const QDir folder(m_in.folder);
 		const QString gen = folder.filePath(QStringLiteral("work/generated"));
 		const QString obj = m_objects;
-		// Objects another toolchain compiled, or compiled otherwise: to count, or
-		// with other counts, or without.
-		const QString stamp = objectsStamp();
-		if (m_in.incremental && ReadText(QDir(obj).filePath(QStringLiteral("toolchain.txt"))) != stamp)
-			QDir(obj).removeRecursively();
 		const QString entry = QDir(m_in.toolchain).filePath(QStringLiteral("src/module_entry.cpp"));
 		const QString counts = QDir(m_in.toolchain).filePath(platform::kCountsSource);
 		const std::pair<const char*, QStringList> kinds[] = {
@@ -550,26 +629,61 @@ namespace ps2n::wizard
 			QStringList all = sources;
 			all += {QDir(gen).filePath(QStringLiteral("registry_%1.cpp").arg(kind)), entry};
 			for (const QString& source : all)
-				m_compiles.push_back({kind, source, QDir(dir).filePath(QFileInfo(source).completeBaseName() + platform::kObject)});
+				m_compiles.push_back({kind, source, QDir(dir).filePath(QFileInfo(source).completeBaseName() + platform::kObject), false, source == entry});
 			// A module made to count hands the host its counts (docs/adr/0045).
 			if (m_in.count)
-				m_compiles.push_back({kind, counts, QDir(dir).filePath(QFileInfo(counts).completeBaseName() + platform::kObject), true});
+				m_compiles.push_back({kind, counts, QDir(dir).filePath(QFileInfo(counts).completeBaseName() + platform::kObject), true, true});
 		}
-		// The objects from now on are this toolchain's, so compiled; a game's own
-		// recompile compiles only what is newer than its object.
-		if (!WriteText(QDir(obj).filePath(QStringLiteral("toolchain.txt")), stamp))
+		// An object made with something else (another compiler, other flags, a
+		// header of those its source includes; to count, or with other counts, or
+		// without) goes, and the folder says of every object what it is made with
+		// before the first is compiled: an object that is there is so made. A
+		// game's own recompile then compiles only what is not there, or is newer
+		// than its object (docs/adr/0072).
+		const QStringList plain = CompileFlags(false, QString());
+		const QStringList flags = CompileFlags(m_in.count, m_profile.isEmpty() ? QString() : QString::fromLatin1(Sha256(m_profile).toHex()));
+		const QMap<QString, QString> before = m_in.incremental ? ReadMadeWith(obj) : QMap<QString, QString>();
+		QMap<QString, QString> now;
+		for (const Compile& c : m_compiles)
 		{
-			fail(tr("Cannot write %1.").arg(QDir(obj).filePath(QStringLiteral("toolchain.txt"))));
+			const QString name = c.kind + QLatin1Char('/') + QFileInfo(c.object).fileName();
+			const QString made = m_tools.made(c.source, c.plain ? plain : flags);
+			now.insert(name, made);
+			if (before.value(name) == made || !QFileInfo::exists(c.object))
+				continue;
+			if (!QFile::remove(c.object))
+			{
+				fail(tr("%1 cannot be written.").arg(QDir::toNativeSeparators(c.object)));
+				return;
+			}
+		}
+		m_tools.keep();
+		if (!WriteMadeWith(obj, now))
+		{
+			fail(tr("Cannot write %1.").arg(QDir(obj).filePath(QStringLiteral("made-with.txt"))));
 			return;
 		}
+		// What a PS2Native up to 0.6 said of them.
+		QFile::remove(QDir(obj).filePath(QStringLiteral("toolchain.txt")));
 		for (size_t i = 0; i < m_compiles.size(); i++)
 		{
-			if (!m_in.incremental || Stale(m_compiles[i].source, m_compiles[i].object))
+			const Compile& c = m_compiles[i];
+			if (!m_in.incremental || (c.tools ? !QFileInfo::exists(c.object) : Stale(c.source, c.object)))
 				m_todo.push_back(i);
 		}
-		emit stage(m_todo.size() == m_compiles.size() ?
-					   tr("Compiling %1 files, %2 at a time").arg(m_todo.size()).arg(m_jobs) :
-					   tr("Compiling %1 of %2 files, the others as they were, %3 at a time").arg(m_todo.size()).arg(m_compiles.size()).arg(m_jobs));
+		int of_the_game = 0;
+		for (const size_t i : m_todo)
+		{
+			const Compile& c = m_compiles[i];
+			of_the_game += c.tools || QFileInfo(c.source).completeBaseName().startsWith(QStringLiteral("registry_")) ? 0 : 1;
+		}
+		emit compiling(of_the_game);
+		if (m_todo.empty())
+			emit stage(tr("Nothing to compile: the %1 files are as they were").arg(m_compiles.size()));
+		else if (m_todo.size() == m_compiles.size())
+			emit stage(tr("Compiling %1 files, %2 at a time").arg(m_todo.size()).arg(m_jobs));
+		else
+			emit stage(tr("Compiling %1 of %2 files, the others as they were, %3 at a time").arg(m_todo.size()).arg(m_compiles.size()).arg(m_jobs));
 		emit progress(0, static_cast<int>(m_todo.size()));
 		startCompiles();
 	}
@@ -677,6 +791,72 @@ namespace ps2n::wizard
 			m_running = false;
 			emit finished(true, QString());
 		});
+	}
+
+	void Pipeline::runAtOnce(std::deque<Job> jobs, std::function<void()> next)
+	{
+		m_turn = std::move(jobs);
+		m_after_turn = std::move(next);
+		startAtOnce();
+	}
+
+	void Pipeline::startAtOnce()
+	{
+		if (!m_running)
+			return;
+		if (m_cancelled)
+		{
+			fail(tr("Stopped."));
+			return;
+		}
+		if (m_turn.empty() && m_compile_processes.empty())
+		{
+			std::function<void()> next = std::move(m_after_turn);
+			m_after_turn = nullptr;
+			next();
+			return;
+		}
+		while (m_running && !m_turn.empty() && static_cast<int>(m_compile_processes.size()) < m_jobs)
+		{
+			const Job job = std::move(m_turn.front());
+			m_turn.pop_front();
+			emit line(job.describe);
+			QProcess* p = new QProcess(this);
+			m_compile_processes.push_back(p);
+			p->setProcessChannelMode(QProcess::MergedChannels);
+			p->setProgram(job.program);
+			p->setArguments(job.arguments);
+			connect(p, &QProcess::finished, this, [this, p, job](int code, QProcess::ExitStatus status) {
+				const QString output = QString::fromLocal8Bit(p->readAll()).trimmed();
+				m_compile_processes.erase(std::find(m_compile_processes.begin(), m_compile_processes.end(), p));
+				p->deleteLater();
+				// One stopped because another failed, or because the user stopped it all.
+				if (!m_running)
+					return;
+				if (m_cancelled)
+				{
+					fail(tr("Stopped."));
+					return;
+				}
+				if (status != QProcess::NormalExit || code != 0)
+				{
+					if (!output.isEmpty())
+						emit line(output);
+					fail(tr("%1 failed (exit code %2).").arg(job.describe).arg(code));
+					return;
+				}
+				startAtOnce();
+			});
+			connect(p, &QProcess::errorOccurred, this, [this, p, job](QProcess::ProcessError error) {
+				if (error != QProcess::FailedToStart)
+					return;
+				// (It does not end then, having never begun.)
+				m_compile_processes.erase(std::find(m_compile_processes.begin(), m_compile_processes.end(), p));
+				p->deleteLater();
+				fail(tr("%1: %2 did not start.").arg(job.describe, job.program));
+			});
+			p->start();
+		}
 	}
 
 	void Pipeline::runInTurn(std::deque<Job> jobs, std::function<void()> next)

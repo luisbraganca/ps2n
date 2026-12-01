@@ -28,7 +28,7 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057 |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071 |
@@ -1203,3 +1203,29 @@ The numbers are the records' own; each is in the list below.
   - **Afterwards** ("2. Yes"): 0.5's release files on both systems and the
     measurement copies no list names deleted, every session and card in them
     found elsewhere first.
+- [ADR 0072](0072-an-update-compiles-again-only-what-it-changes.md): the
+  maintainer's words of 2026-11-30, "Ok work on faster updates": an update of a
+  game's folder compiles again only what its newer programs change of the game.
+  - **Found first:** every update had every game compile again whole, because a
+    folder told its toolchain by files' sizes and times, and every link of the
+    runtime writes its import library again, the same bytes. Three of the last
+    five updates of their folders had changed nothing a game is compiled from.
+  - **By contents now,** each step of a compile on its own: translating again
+    only where the recompiler, the captures or the settings are another; a file
+    of C++ only where the compiler, its flags, the counts or a header it
+    includes is; what can be translated apart, at once. A folder of 0.2 to 0.6
+    is taken over. The play is counted again only where the game's own code is
+    compiled again.
+  - **Checked:** every object an update keeps is the one a whole compile makes,
+    byte for byte, on copies of five games' folders and inside WSL, for each
+    kind of change and in every situation thought of; twenty-five faults planted
+    in the code were each caught.
+  - **What it gives,** on copies of their eight folders: an update that changes
+    nothing a game is made from compiles for 10 s, where 0.6's compiled for 13
+    minutes; one that changes a header of the micro code for 22 s. One that
+    changes a header of the EE's code still compiles nearly everything (675 s of
+    723).
+  - **The maintainer's answers** ("1. Yes 2. Now. 3. Yes. 4. ^Yes"): committed
+    and pushed; their game folders given these programs after it; a step further
+    next, which has only the files compiled again whose code a change reaches
+    (ADR 0073); the step's trial copies deleted.

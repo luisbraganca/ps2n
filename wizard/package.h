@@ -15,8 +15,9 @@
 // And a game's folder made by an earlier PS2Native brought up to date
 // (docs/adr/0048): given this PS2Native's programs in the place of its own,
 // the runtime, the launcher and the toolchain, and nothing else of it touched.
-// Its own recompile then compiles the game again before it next starts, the
-// toolchain being another (Pipeline::toolchainStamp).
+// Its own recompile then compiles again, before the game next starts, what
+// those programs change of it: nothing, where what it is made with is by
+// contents what it was (docs/adr/0072; toolchain.h).
 
 #pragma once
 
@@ -101,9 +102,12 @@ namespace ps2n::wizard
 	// Gives the game's folder this PS2Native's programs: every file of the
 	// runtime a game's folder has, the launcher under the game's name, and the
 	// toolchain in the place of its own. Its sessions, its saves, its settings,
-	// what its sessions met and what it compiled stay as they are; modules an
-	// earlier compile left for its next start go, being the earlier programs'.
+	// what its sessions met and what it compiled stay as they are. Modules an
+	// earlier compile left for its next start stay too: what these programs
+	// change of them is compiled again before that, into newer ones.
 	// Nothing is changed while the game runs or compiles: false then, and
 	// whenever the folder could not be given them all, with *error saying why.
-	bool BringUpToDate(const UpdateInput& input, QString* error);
+	// *same: these programs change nothing of what the game's code is made
+	// from, so that none of it is compiled again.
+	bool BringUpToDate(const UpdateInput& input, QString* error, bool* same);
 } // namespace ps2n::wizard

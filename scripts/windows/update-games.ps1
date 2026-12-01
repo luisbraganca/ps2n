@@ -16,8 +16,9 @@ wizard (docs\adr\0048), and checks that each still plays what it played.
   update   <kit>\runtime\ps2n-wizard.exe --update <folder>, without a window:
            the folder gets this PS2Native's runtime, launcher and toolchain
   remake   the folder's own ps2n-remake --before-play, as its launcher runs it
-           before the game starts: it compiles the game again. Its modules are
-           put in place as the launcher puts them
+           before the game starts: it compiles what the new programs change of
+           the game (docs\adr\0072). Its modules are put in place as the launcher
+           puts them
   check    the start of one of the folder's sessions run again with the new
            programs (game.ps1 -Runtime: nothing is written into the folder).
            It must be the session at every fingerprint compared
@@ -36,8 +37,9 @@ below-normal priority. Run it on the hidden desktop: ps2n-remake has a window.
 Make the PS2Native folder only from a tree with nothing left to commit: its
 licences name the commit, and say so when the tree had changes.
 
-A folder that has counted how its game is played counts once more after its
-next session of three minutes (docs\adr\0049): say so when reporting.
+A folder that has counted how its game is played, and whose game's own code was
+compiled again, counts once more after its next session of three minutes
+(docs\adr\0049, docs\adr\0072): say so when reporting.
 
 .EXAMPLE
 & scripts\windows\hidden.ps1 -Script update-games.ps1 -Arguments '-Bios C:\bios\scph70004.bin' -Output build\measure\update-games.log

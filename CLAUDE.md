@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-11-30. This section is replaced when it changes, never added to.
+As of 2026-12-01. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -53,7 +53,8 @@ As of 2026-11-30. This section is replaced when it changes, never added to.
   carries it out, and, compiled into a game's folder by the setting it is
   played with, the mVU flag hack off (`make.txt`'s `cop2-flag-hack=off`) and
   the EE FPU's clamping mode Full (`fpu-full=on`).
-- **In `main`, in no release:** nothing but 0.6's record.
+- **In `main`, in no release:** an update of a game's folder compiles again only
+  what its newer programs change of its game (ADR 0072).
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -255,7 +256,7 @@ They hold whatever the task. The decision each comes from is in
 | Giving the maintainer's game folders new programs | `docs/development.md`, "The maintainer's game folders brought up to date" |
 | Running anything long, or opening a window | `docs/development.md`, "Batches on a computer someone is playing on" |
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
-| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048 |
+| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072 |
 | The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060 |
 | A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |

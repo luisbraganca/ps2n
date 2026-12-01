@@ -164,13 +164,15 @@ namespace ps2n::wizard
 			}
 			QString error;
 			const UpdateInput input = InputFor(kit, game);
-			if (BringUpToDate(input, &error))
+			bool same = false;
+			if (BringUpToDate(input, &error, &same))
 			{
-				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s%s.\n", name.constData(),
+				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s%s%s.\n", name.constData(),
 					Standing(game).toLocal8Bit().constData(), PS2N_VERSION,
 					input.cop2_full_sync && !game.cop2_full_sync ? ", its make.txt given cop2-full-sync" : "",
 					!input.cop2_flag_hack && !game.cop2_flag_hack_off ? ", its make.txt given cop2-flag-hack=off" : "",
-					input.fpu_full && !game.fpu_full ? ", its make.txt given fpu-full=on" : "");
+					input.fpu_full && !game.fpu_full ? ", its make.txt given fpu-full=on" : "",
+					same ? ", what its game is made with as it was" : "");
 			}
 			else
 			{
@@ -190,8 +192,9 @@ namespace ps2n::wizard
 		auto* what = new QLabel(
 			tr("<p>A game's folder has its own copy of PS2Native's programs, so a game made with an earlier PS2Native keeps the "
 			   "programs it was made with.</p>"
-			   "<p><b>Bringing it up to date</b> gives its folder the programs of PS2Native %1. The game then compiles itself again "
-			   "before it next starts, which takes a few minutes. Its saves, its settings and its sessions stay as they are.</p>")
+			   "<p><b>Bringing it up to date</b> gives its folder the programs of PS2Native %1. What they change of the game is compiled "
+			   "again before it next starts, which can take some minutes, and can be nothing. Its saves, its settings and its sessions "
+			   "stay as they are.</p>")
 				.arg(QStringLiteral(PS2N_VERSION)),
 			this);
 		what->setWordWrap(true);
@@ -297,7 +300,7 @@ namespace ps2n::wizard
 			if (m_list->item(i)->checkState() == Qt::Checked)
 				ticked.push_back(m_list->item(i)->data(Qt::UserRole).toString());
 		}
-		int done = 0, failed = 0;
+		int done = 0, failed = 0, nothing = 0;
 		QGuiApplication::setOverrideCursor(Qt::WaitCursor);
 		setEnabled(false);
 		for (const QString& folder : ticked)
@@ -306,19 +309,27 @@ namespace ps2n::wizard
 			m_status->setText(tr("Bringing %1 up to date...").arg(game.title));
 			QApplication::processEvents();
 			QString error;
-			const bool ok = BringUpToDate(InputFor(m_kit, game), &error);
+			bool same = false;
+			const bool ok = BringUpToDate(InputFor(m_kit, game), &error, &same);
 			const qsizetype at = m_folders.indexOf(folder);
 			if (at >= 0)
-				m_said[at] = ok ? tr("Brought up to date: it compiles its game again before it next starts.") : tr("Not brought up to date: %1").arg(error);
+			{
+				m_said[at] = !ok ? tr("Not brought up to date: %1").arg(error) :
+							 same ? tr("Brought up to date: the newer programs change nothing of its game's code.") :
+									tr("Brought up to date: what the newer programs change of its game is compiled again before it next starts.");
+			}
 			(ok ? done : failed)++;
+			nothing += ok && same ? 1 : 0;
 		}
 		setEnabled(true);
 		QGuiApplication::restoreOverrideCursor();
 		Refresh();
 		if (failed == 0 && done == 1)
-			m_status->setText(tr("One game brought up to date. It compiles itself again before it next starts."));
+			m_status->setText(nothing == 1 ? tr("One game brought up to date. Nothing of its code changes.") :
+											 tr("One game brought up to date. What changes of it is compiled again before it next starts."));
 		else if (failed == 0)
-			m_status->setText(tr("%1 games brought up to date. Each compiles itself again before it next starts.").arg(done));
+			m_status->setText(nothing == done ? tr("%1 games brought up to date. Nothing of their code changes.").arg(done) :
+												tr("%1 games brought up to date. What changes of each is compiled again before it next starts.").arg(done));
 		else
 			m_status->setText(tr("%1 brought up to date, %2 not: the list says why. Bring those up to date again once that is put right.")
 								  .arg(done)

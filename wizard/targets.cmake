@@ -78,6 +78,7 @@ add_executable(ps2n-wizard WIN32
 	"${PS2N_ROOT}/host/game_settings.h"
 	"${PS2N_ROOT}/assets/ps2n.rc"
 	"${CMAKE_CURRENT_LIST_DIR}/host_interface.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/include_closure.h"
 	"${CMAKE_CURRENT_LIST_DIR}/main.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/package.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/package.h"
@@ -86,8 +87,12 @@ add_executable(ps2n-wizard WIN32
 	"${CMAKE_CURRENT_LIST_DIR}/pipeline.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/pipeline.h"
 	"${CMAKE_CURRENT_LIST_DIR}/platform.h"
+	"${CMAKE_CURRENT_LIST_DIR}/recipe.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/recipe.h"
 	"${CMAKE_CURRENT_LIST_DIR}/settings_window.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/stand_ins.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/toolchain.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/toolchain.h"
 	"${CMAKE_CURRENT_LIST_DIR}/update_window.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/update_window.h"
 	"${CMAKE_CURRENT_LIST_DIR}/wizard_window.cpp"
@@ -131,7 +136,12 @@ add_executable(ps2n-remake WIN32
 	"${CMAKE_CURRENT_LIST_DIR}/pipeline.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/pipeline.h"
 	"${CMAKE_CURRENT_LIST_DIR}/platform.h"
+	"${CMAKE_CURRENT_LIST_DIR}/include_closure.h"
+	"${CMAKE_CURRENT_LIST_DIR}/recipe.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/recipe.h"
 	"${CMAKE_CURRENT_LIST_DIR}/remake_main.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/toolchain.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/toolchain.h"
 )
 ps2n_not_the_runtime(ps2n-remake)
 set_target_properties(ps2n-remake PROPERTIES

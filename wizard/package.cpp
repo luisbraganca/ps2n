@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "package.h"
+#include "pipeline.h"
 #include "platform.h"
+#include "recipe.h"
+#include "toolchain.h"
 
 // PS2Native's version: version.txt at the repository's root, which the build
 // writes into this header (cmake/ps2n-inject.cmake).
@@ -155,10 +158,9 @@ namespace ps2n::wizard
 					return false;
 				}
 				// With the time it was last written, which a copy on Linux does not
-				// keep (on Windows it does): the game's own recompile tells the
-				// objects the wizard compiled from another toolchain's by the
-				// toolchain's files' sizes and times (Pipeline::toolchainStamp), and
-				// would otherwise compile them all again after the first session.
+				// keep (on Windows it does): the game's own recompile tells by a
+				// file's size and time whether what it held is written down already
+				// (Toolchain::digest), and would otherwise read it all again.
 				QFile copied(to);
 				if (copied.open(QIODevice::ReadWrite))
 				{
@@ -203,25 +205,6 @@ namespace ps2n::wizard
 			s_for = key;
 			s_fingerprint = QString::fromLatin1(QCryptographicHash::hash(lines.join(QLatin1Char('\n')).toUtf8(), QCryptographicHash::Sha256).toHex());
 			return s_fingerprint;
-		}
-
-		// A fingerprint of a toolchain folder alone, the same way: whether a
-		// game's folder compiles with the same tools after it was given programs
-		// as before.
-		QString ToolchainFingerprint(const QDir& toolchain)
-		{
-			QStringList lines;
-			QDirIterator tools(toolchain.path(), QDir::Files, QDirIterator::Subdirectories);
-			while (tools.hasNext())
-			{
-				const QFileInfo file(tools.next());
-				lines.push_back(QStringLiteral("%1 %2 %3")
-									.arg(toolchain.relativeFilePath(file.filePath()))
-									.arg(file.size())
-									.arg(file.lastModified().toMSecsSinceEpoch()));
-			}
-			std::sort(lines.begin(), lines.end());
-			return QString::fromLatin1(QCryptographicHash::hash(lines.join(QLatin1Char('\n')).toUtf8(), QCryptographicHash::Sha256).toHex());
 		}
 
 		// The lines "key=value" of one of a folder's text files, in order; lines
@@ -481,7 +464,7 @@ namespace ps2n::wizard
 		return game;
 	}
 
-	bool BringUpToDate(const UpdateInput& input, QString* error)
+	bool BringUpToDate(const UpdateInput& input, QString* error, bool* same)
 	{
 		const QDir folder(input.folder);
 		const QString shown = QDir::toNativeSeparators(folder.absolutePath());
@@ -519,22 +502,33 @@ namespace ps2n::wizard
 			return false;
 		}
 
-		const bool same_tools =
-			ToolchainFingerprint(QDir(folder.filePath(QStringLiteral("toolchain")))) == ToolchainFingerprint(QDir(input.toolchain));
+		// What 0.6 and those before it wrote of what they compiled is of their
+		// toolchain's sizes and times, which go with it: first written down by
+		// contents. Then whether these programs change anything of what the game
+		// is compiled from.
+		*same = false;
+		QString why;
+		if (Recipe recipe; ReadRecipe(folder, &recipe, &why))
+		{
+			const PipelineInput own = InputOf(QDir(folder.absolutePath()), recipe);
+			KeepEarlier(own);
+			Toolchain tools(input.toolchain);
+			*same = ModulesStand(own, tools);
+		}
 		if (!CopyPrograms(QDir(input.runtime), QDir(input.toolchain), folder, LauncherIn(folder, game.title), error))
 			return false;
 
-		// What the folder counted of how its game is played (docs/adr/0045) was
-		// counted of the code the earlier toolchain made. With another one the
-		// game is compiled with those counts once more, what still fits of them
-		// taken, and counts again after a session (ps2n-remake: work/count-again.txt);
-		// and a game the earlier programs could not count for is tried again.
-		if (!same_tools)
-		{
-			QFile::remove(folder.filePath(QStringLiteral("work/count/failed.txt")));
-			if (QFileInfo::exists(folder.filePath(QStringLiteral("captures/profile.profdata"))))
-				WriteText(folder.filePath(QStringLiteral("work/count-again.txt")), {QStringLiteral(PS2N_VERSION)});
-		}
+		// What its toolchain holds is read anew: a file copied here may have the
+		// size and the time of the one it takes the place of.
+		QFile::remove(folder.filePath(QStringLiteral("work/toolchain-digests.txt")));
+
+		// A game whose play the earlier programs could not count (docs/adr/0045)
+		// is tried again. What the folder counted was counted of the code the
+		// earlier toolchain made: where it is compiled again with another, with
+		// those counts and what still fits of them, it counts once more after a
+		// session, which its own recompile sees to (ps2n-remake,
+		// work/count-again.txt).
+		QFile::remove(folder.filePath(QStringLiteral("work/count/failed.txt")));
 
 		// PCSX2's GameDB has the game played with FullVU0SyncHack, which a
 		// folder made before the recompiler decided COP2 instructions with it
@@ -551,6 +545,8 @@ namespace ps2n::wizard
 			more.push_back(QStringLiteral("fpu-full=on"));
 		if (!more.isEmpty())
 		{
+			// (Its code is then made otherwise than it was.)
+			*same = false;
 			const QString path = folder.filePath(QStringLiteral("make.txt"));
 			QFile file(path);
 			QString text;

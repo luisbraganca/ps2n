@@ -81,10 +81,11 @@ folder has its own copy of them. To bring it up to date, start this
 PS2Native.exe and choose "Games made earlier..." in its first step. It lists
 the games in this folder's games\, and those of any folder you add (the earlier
 PS2Native's folder, or a game's folder wherever it is), and gives those you
-tick this version's programs: the runtime, the launcher and the toolchain. The
-game then compiles itself again before it next starts, a few minutes; its
-saves, its settings and its sessions stay as they are. programs.txt in a
-game's folder says which PS2Native's its programs are.
+tick this version's programs: the runtime, the launcher and the toolchain. What
+they change of the game is compiled again before it next starts, which can take
+a few minutes, and can be nothing; its saves, its settings and its sessions stay
+as they are. programs.txt in a game's folder says which PS2Native's its programs
+are.
 
 In the window: the keyboard and the first controller play; F11 or Alt+Enter
 covers the screen, where the pointer hides once it is still or clicked, until
