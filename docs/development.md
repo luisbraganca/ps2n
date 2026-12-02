@@ -442,7 +442,8 @@ game next starts, only what its newer programs change of the game
 ([ADR 0072](adr/0072-an-update-compiles-again-only-what-it-changes.md),
 [ADR 0073](adr/0073-a-file-is-compiled-again-only-where-its-code-changes.md);
 `wizard/toolchain.h`, `wizard/pipeline.cpp`). The same rule holds for a
-session's new code.
+session's new code, which changes only the files of its own code
+([ADR 0074](adr/0074-after-a-session-only-what-it-met-is-compiled.md)).
 
 | Step | Done again where this is another | Said in the folder |
 |---|---|---|
@@ -470,6 +471,24 @@ session's new code.
   stands, counted over everything read by then: a piece in another header would
   have every file that uses it compiled again after any change of a header's
   length. `unit/wizard` fails where there is one.
+- **A file of a game's code is what it is whatever the others hold**
+  ([ADR 0074](adr/0074-after-a-session-only-what-it-met-is-compiled.md)): it
+  holds the table of what the runtime says of its own functions' blocks
+  (`FunctionInfo::blocks`), names a block to the runtime by its address, and
+  declares the functions its code names, with no header shared by all. And the
+  code a game ran outside its executable, whose functions come and go as
+  sessions capture more of it, is in a file for each 64 KB of addresses in
+  which one begins (`work\generated\game_outside\game_outside_at00140000.cpp`,
+  a folder an earlier PS2Native given the game's folder back takes nothing
+  from; an image of fewer than 10,000 instructions in one file beside the
+  folder). So what a session meets changes the files
+  of its own code and the tables, and no other: nothing may give a file's code
+  a number counted over the whole image, or put a function in a file by what
+  the others are.
+- **The translating takes seconds:** the recompiler looks an address up by
+  halves in an image made of pieces (the code outside an executable is
+  thousands of them), and generates the functions on every core, the same text
+  as one after another would.
 - **So a change costs a user what it touches:** nothing for the runtime alone; a
   look at each file that includes it for a header, and then the files whose code
   it changes; the translating, and the files whose code comes out otherwise, for

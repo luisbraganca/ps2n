@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -43,15 +44,21 @@ void usage() {
         "      --no-comments      leave the disassembly out of the output\n"
         "      --parts <n>        for a program too large to compile as one file:\n"
         "                         spread the functions over n files beside the\n"
-        "                         output, <name>_part001.cpp and so on, with a\n"
-        "                         header <name>.h; the output then holds the tables\n"
+        "                         output, <name>_part001.cpp and so on; the output\n"
+        "                         then holds the tables\n"
         "      --outside <file.cpp>  also write the image <id>_outside: the code the\n"
         "                         captures hold outside the executable's code (code it\n"
         "                         copied into kernel memory, for one), followed from\n"
-        "                         where it ran. It may hold nothing\n"
-        "      --outside-parts <n>  spread that image's functions over n files, as\n"
-        "                         --parts does the executable's: <file>_part001.cpp\n"
-        "                         and so on, and a header <file>.h, beside it\n"
+        "                         where it ran, and an image of its own for each other\n"
+        "                         version of code at the same addresses (<id>_outside_2\n"
+        "                         and so on). It may hold nothing\n"
+        "      --outside-apart    each of those images of 10,000 instructions or more\n"
+        "                         in a file for each 64 KB of addresses in which one of\n"
+        "                         its functions begins, in a folder named after <file>\n"
+        "                         beside it: <stem>/<stem>_at00140000.cpp,\n"
+        "                         <stem>/<stem>_2_at00140000.cpp ..., their tables in\n"
+        "                         <file>, <stem>_2.cpp ...; each smaller one in a file\n"
+        "                         of its own beside <file>, <stem>_2.cpp and so on\n"
         "      --loaded-by <elf>  the executable is one that program loads itself (a\n"
         "                         game made of several executables): the image is\n"
         "                         used while memory holds its code, and takes from\n"
@@ -170,7 +177,7 @@ struct Args {
     bool cop2FlagHack = true;
     bool fpuFull = false;
     unsigned parts = 1;
-    unsigned outsideParts = 1;
+    bool outsideApart = false;
     std::optional<uint32_t> at, base;
     unsigned count = 32;
 };
@@ -195,6 +202,7 @@ Args parse(int argc, char** argv) {
         else if (arg == "--iop") a.iopIds.push_back(value());
         else if (arg == "--no-symbols") a.symbols = false;
         else if (arg == "--no-comments") a.comments = false;
+        else if (arg == "--outside-apart") a.outsideApart = true;
         else if (arg == "--cop2-decide" || arg == "--cop2-full-sync" || arg == "--cop2-flag-hack" || arg == "--fpu-full") {
             const std::string text = value();
             if (text != "on" && text != "off") throw Error(arg + " takes on or off, not '" + text + "'");
@@ -203,11 +211,11 @@ Args parse(int argc, char** argv) {
              : arg == "--cop2-flag-hack" ? a.cop2FlagHack
                                          : a.fpuFull) = text == "on";
         }
-        else if (arg == "--parts" || arg == "--outside-parts") {
+        else if (arg == "--parts") {
             const std::string text = value();
             const auto n = parseInt(text);
             if (!n || *n < 1 || *n > 999) throw Error(arg + " takes a number from 1 to 999, not '" + text + "'");
-            (arg == "--parts" ? a.parts : a.outsideParts) = static_cast<unsigned>(*n);
+            a.parts = static_cast<unsigned>(*n);
         }
         else if (arg == "--at" || arg == "--base" || arg == "--count") {
             const std::string text = value();
@@ -251,10 +259,29 @@ void printAnalysis(const ElfFile& elf, const Program& prog) {
     for (const Note& n : prog.notes) std::printf("  note: %s\n", n.message.c_str());
 }
 
+// An image of the code a game ran outside its executable is put apart
+// (--outside-apart) where it holds this many instructions or more: its
+// functions in a file for each span of this many bytes of addresses in which
+// one begins (ADR 0074).
+constexpr size_t kOutsideApartFrom = 10000;
+constexpr uint32_t kOutsideSpan = 0x10000;
+
+// Takes away the files in `dir` that `earlier` says an earlier run may have
+// written and this one did not write (`written`): a game's own compile takes
+// every file of its game's code it finds, and would build them into it.
+template <typename Earlier>
+void removeEarlier(const std::filesystem::path& dir, const std::set<std::string>& written, const Earlier& earlier) {
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(dir.empty() ? std::filesystem::path(".") : dir, error)) {
+        const std::string file = entry.path().filename().string();
+        if (earlier(file) && !written.count(file)) std::filesystem::remove(entry.path(), error);
+    }
+}
+
 int compile(const Args& a) {
     if (a.positional.size() != 1) throw Error("compile takes one executable");
     if (a.out.empty()) throw Error("compile needs --out <file.cpp>");
-    if (a.outsideParts > 1 && a.outside.empty()) throw Error("--outside-parts is for the image --outside writes");
+    if (a.outsideApart && a.outside.empty()) throw Error("--outside-apart is for the image --outside writes");
 
     const std::filesystem::path path = a.positional[0];
     const ElfFile elf = ElfFile::load(path);
@@ -268,7 +295,6 @@ int compile(const Args& a) {
     go.cop2FlagHack = a.cop2FlagHack;
     go.fpuFull = a.fpuFull;
     go.parts = a.parts;
-    if (go.parts > 1) go.headerName = a.out.stem().string() + ".h";
     if (!a.loadedBy.empty()) {
         // Tied to the executable that loads it, which the runtime knows by
         // its CRC; its own CRC names it in the captures.
@@ -282,12 +308,25 @@ int compile(const Args& a) {
 
     // The main file is the output as named; the others are beside it, named
     // after it. A file that would not change is left alone, so that only the
-    // parts that did change are compiled again.
+    // parts that did change are compiled again. What an earlier PS2Native
+    // wrote beside them and this one does not goes: the header of the parts
+    // (each part declares what it names since ADR 0074), parts beyond those
+    // there are now.
     if (a.out.has_parent_path()) std::filesystem::create_directories(a.out.parent_path());
+    const std::string outStem = a.out.stem().string();
+    std::set<std::string> written;
     for (const GeneratedFile& file : files) {
-        const std::filesystem::path path = file.suffix == ".cpp" ? a.out : a.out.parent_path() / (a.out.stem().string() + file.suffix);
+        const std::filesystem::path path = file.suffix == ".cpp" ? a.out : a.out.parent_path() / (outStem + file.suffix);
         writeFileIfChanged(path, file.text);
+        written.insert(path.filename().string());
     }
+    removeEarlier(a.out.parent_path(), written, [&](const std::string& file) {
+        if (file == outStem + ".h") return true;
+        const std::string part = outStem + "_part";
+        if (file.size() <= part.size() + 4 || file.compare(0, part.size(), part) != 0 || !file.ends_with(".cpp")) return false;
+        return std::all_of(file.begin() + static_cast<std::ptrdiff_t>(part.size()), file.end() - 4,
+                           [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; });
+    });
 
     std::printf("%s: %zu functions, %zu instructions, %zu block leaders; %zu delegated (%.1f%%); "
                 "%zu functions run on into the next (%zu instructions); left to the interpreter: %zu places, "
@@ -322,18 +361,26 @@ int compile(const Args& a) {
             }
         }
 
-        // In parts as the executable's code is, when it is asked for: a game
-        // that loads its code from its data has all of it here (Gran Turismo
-        // 3's, 28.7 MB of C++, took 146 s to compile as one file). Then each
-        // further version is a file of its own, named after the first with its
-        // number (<stem>_2.cpp), in parts of its own where it is large; with
-        // one part, all of them are in the one file.
+        // Apart, as a game's folder asks for it (--outside-apart): an image of
+        // kOutsideApartFrom instructions or more in a file for each 64 KB of
+        // addresses in which a function begins, so that what a session adds
+        // changes the files of its addresses and no other (ADR 0074; a game
+        // that loads its code from its data has all of it here: Gran Turismo
+        // 3's, 28.7 MB of C++, took 146 s to compile as one file); a smaller
+        // one in one file. The first image's files are named after the
+        // output, each further version's after it with its number
+        // (<stem>_2.cpp, <stem>_2_at00140000.cpp). The files of spans of
+        // addresses are in a folder of their own beside the files of the
+        // tables, named after the output (<stem>/): an earlier PS2Native, given
+        // the game's folder back, compiles the files it finds beside the
+        // others and none in it. Not apart, all of them are in the one file.
         const std::filesystem::path dir = a.outside.parent_path();
         const std::string stem = a.outside.stem().string();
+        const std::filesystem::path spans = dir / stem;
         if (!dir.empty()) std::filesystem::create_directories(dir);
-        const bool apart = a.outsideParts > 1;
         std::string together;
-        std::vector<unsigned> partsOf(images.size(), 1);
+        std::set<std::string> writtenOutside = {a.outside.filename().string()};
+        std::set<std::string> writtenSpans;
         size_t functions[2] = {}, instructions[2] = {};
         for (size_t k = 0; k < images.size(); ++k) {
             GenerateOptions og;
@@ -348,54 +395,32 @@ int compile(const Args& a) {
             og.crc = pcsx2Crc(elf);
             if (k == 0) og.layerIds.assign(ids.begin() + 1, ids.end());
             const std::string fileStem = k == 0 ? stem : strprintf("%s_%zu", stem.c_str(), k + 1);
-            if (apart) {
-                og.parts = k == 0 ? a.outsideParts
-                                  : static_cast<unsigned>(std::clamp<size_t>(programs[k].instructionCount / 10000 + 1, 1, a.outsideParts));
-                if (og.parts > 1) og.headerName = fileStem + ".h";
-            }
-            partsOf[k] = og.parts;
+            if (a.outsideApart && programs[k].instructionCount >= kOutsideApartFrom) og.addressSpan = kOutsideSpan;
             GenerateStats stats;
             const std::vector<GeneratedFile> files = generateFiles(programs[k], og, &stats);
             functions[k ? 1 : 0] += stats.functions;
             instructions[k ? 1 : 0] += stats.instructions;
-            if (apart) {
-                for (const GeneratedFile& file : files) writeFileIfChanged(dir / (fileStem + file.suffix), file.text);
+            if (a.outsideApart) {
+                for (const GeneratedFile& file : files) {
+                    const std::string name = fileStem + file.suffix;
+                    const bool span = file.suffix.compare(0, 3, "_at") == 0;
+                    writeFileIfChanged((span ? spans : dir) / name, file.text);
+                    (span ? writtenSpans : writtenOutside).insert(name);
+                }
             } else {
                 together += files.front().text;
             }
         }
-        if (!apart) writeFileIfChanged(a.outside, together);
+        if (!a.outsideApart) writeFileIfChanged(a.outside, together);
 
-        // The files of versions an earlier compile made that this one did not,
-        // and of parts it no longer has: else a game's own compile, which takes
-        // every file of its game's code it finds, would build them into it.
-        std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(dir.empty() ? std::filesystem::path(".") : dir, error)) {
-            const std::string file = entry.path().filename().string();
-            if (file.size() <= stem.size() + 1 || file.compare(0, stem.size() + 1, stem + "_") != 0) continue;
-            size_t at = stem.size() + 1;
-            size_t number = 0;
-            const size_t digits = at;
-            while (at < file.size() && std::isdigit(static_cast<unsigned char>(file[at]))) number = number * 10 + (file[at++] - '0');
-            if (at == digits) continue; // <stem>_part001.cpp: the first image's own
-            const std::string rest = file.substr(at);
-            size_t part = 0;
-            if (rest.compare(0, 5, "_part") == 0 && rest.size() > 9 && rest.compare(rest.size() - 4, 4, ".cpp") == 0) {
-                for (size_t i = 5; i + 4 < rest.size(); ++i) {
-                    if (!std::isdigit(static_cast<unsigned char>(rest[i]))) {
-                        part = 0;
-                        break;
-                    }
-                    part = part * 10 + (rest[i] - '0');
-                }
-                if (part == 0) continue;
-            } else if (rest != ".cpp" && rest != ".h") {
-                continue;
-            }
-            const bool made = apart && number >= 2 && number <= images.size() &&
-                              (part == 0 ? (rest == ".cpp" || partsOf[number - 1] > 1) : part <= partsOf[number - 1] && partsOf[number - 1] > 1);
-            if (!made) std::filesystem::remove(entry.path(), error);
-        }
+        // The files an earlier compile made that this one did not: of versions
+        // and spans of addresses it no longer has, and the parts and headers of
+        // an earlier PS2Native.
+        removeEarlier(dir, writtenOutside, [&](const std::string& file) {
+            return file == stem + ".h" ||
+                   (file.compare(0, stem.size() + 1, stem + "_") == 0 && (file.ends_with(".cpp") || file.ends_with(".h")));
+        });
+        removeEarlier(spans, writtenSpans, [](const std::string& file) { return file.ends_with(".cpp"); });
 
         std::printf("%s: %zu functions, %zu instructions of the code it ran outside its executable", ids.front().c_str(), functions[0],
                     instructions[0]);

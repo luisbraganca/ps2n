@@ -102,6 +102,10 @@ struct Options {
 struct Program {
     const ElfFile* elf = nullptr;
     std::vector<AddrRange> ranges;        // executable address ranges, sorted
+    // Whether no range overlaps the next, so that an address is looked up by
+    // halves (the analysis sets it): the code a game ran outside its
+    // executable is thousands of ranges.
+    bool rangesApart = false;
     std::vector<Function> functions;      // sorted by start, not overlapping
     std::vector<Note> notes;
     std::map<Source, size_t> sourceCounts;
@@ -114,6 +118,8 @@ struct Program {
 
     // Whether `addr` is the address of an instruction.
     bool inCode(uint32_t addr) const;
+    // The range that holds `addr`, or null.
+    const AddrRange* rangeOf(uint32_t addr) const;
     // The instruction word at `addr`; zero outside the loaded image.
     uint32_t word(uint32_t addr) const;
     r5900::Insn insn(uint32_t addr) const { return r5900::Insn(word(addr), addr); }

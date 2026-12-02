@@ -32,11 +32,16 @@ bool Function::isLeader(uint32_t addr) const { return std::binary_search(leaders
 
 std::string Function::displayName() const { return name.empty() ? strprintf("sub_%08x", start) : name; }
 
-bool Program::inCode(uint32_t addr) const {
-    if (addr & 3) return false;
+bool Program::inCode(uint32_t addr) const { return (addr & 3) == 0 && rangeOf(addr) != nullptr; }
+
+const AddrRange* Program::rangeOf(uint32_t addr) const {
+    if (rangesApart) {
+        auto it = std::upper_bound(ranges.begin(), ranges.end(), addr, [](uint32_t a, const AddrRange& r) { return a < r.start; });
+        return it != ranges.begin() && (it - 1)->contains(addr) ? &*(it - 1) : nullptr;
+    }
     for (const auto& r : ranges)
-        if (r.contains(addr)) return true;
-    return false;
+        if (r.contains(addr)) return &r;
+    return nullptr;
 }
 
 uint32_t Program::word(uint32_t addr) const {
@@ -105,6 +110,10 @@ public:
     void run() {
         prog_.ranges = elf_.codeRanges();
         if (prog_.ranges.empty()) throw Error(elf_.name() + ": no executable code found (no SHF_EXECINSTR sections or PF_X segments)");
+        prog_.rangesApart = true;
+        for (size_t i = 1; i < prog_.ranges.size(); ++i) {
+            if (prog_.ranges[i].start < prog_.ranges[i - 1].end) prog_.rangesApart = false;
+        }
         if (options_.followCode) {
             followCode();
         } else {
@@ -136,11 +145,7 @@ private:
     std::set<uint32_t> labelRefs_;           // pointers that are not function starts
     std::set<uint32_t> absorbed_;            // suggested starts inside a function whose size is known
 
-    const AddrRange* rangeOf(uint32_t a) const {
-        for (const auto& r : prog_.ranges)
-            if (r.contains(a)) return &r;
-        return nullptr;
-    }
+    const AddrRange* rangeOf(uint32_t a) const { return prog_.rangeOf(a); }
     bool inCode(uint32_t a) const { return (a & 3) == 0 && rangeOf(a) != nullptr; }
     uint32_t word(uint32_t a) const { return prog_.word(a); }
 

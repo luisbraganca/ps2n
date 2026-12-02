@@ -8664,3 +8664,234 @@ has had disabled before.
 The runtime takes `asm.h` too, and is what it was: of the 14,024,704 bytes of its
 code 69,255 differ from those of `8404727`'s, as 69,175 do between two builds of one
 source. It was not timed.
+
+### The maintainer's answers (2026-12-02)
+
+"1. Yes 2. Now 3. Yes" (ADR 0073): committed and pushed as `dd09308`; their game
+folders given these programs; the trial copies deleted. The fourth question, what
+comes next, was not answered.
+
+Their eight game folders on Windows, by `update-games.ps1` with every part, from
+08:15:08 to 08:29:10 (`build\measure\update-games-73.log`): the PS2Native folder
+made from `dd09308` with nothing differing, its toolchain one file more
+(`ps2n/asm.h`); each folder brought up to date (the wizard 2.6 to 4.5 s), and its
+whole game compiled once, as the rehearsal on copies had it:
+
+| | Files | Compiled | In the rehearsal |
+|---|---:|---:|---:|
+| 007 - Agent Under Fire | 470 | 313 s | 308 s |
+| Agent Under Fire | 221 | 94 s | 97 s |
+| Gran Turismo 3 | 128 | 25 s | 26 s |
+| Killzone | 138 | 118 s | 119 s |
+| Primal | 128 | 72 s | 72 s |
+| Resident Evil – Code: Veronica X | 77 | 41 s | 42 s |
+| Secret Agent Clank | 77 | 56 s | 56 s |
+| SSX Tricky | 128 | 61 s | 62 s |
+| **All** | **1,367** | **780 s** | **782 s** |
+
+- **Checked:** the start of a session of each of the six that have one, run again,
+  is the session at 18 of 18 fingerprints; the wizard asked again changed nothing;
+  the memory cards and sessions are as they were. Primal's and SSX Tricky's, the
+  two that have counts, count their play once more after their next session of 3
+  minutes, as both were waiting to before.
+- **The programs are the commit's:** the sources the planted faults were taken out
+  of had been written back from copies set aside before, and those are the
+  committed files, byte for byte; the build had nothing left to do.
+- **Inside WSL** the clone moved to `dd09308` and the PS2Native folder made again.
+  It has no game.
+- **Deleted:** what ADR 0073 lists, 12.1 GB on Windows and 3.0 GB inside WSL.
+  Every session, memory card and count in them was found elsewhere, byte for byte,
+  but Jak and Daxter's counts inside WSL, which the trial had made by running a
+  session that is kept. The WSL copy's four logs are in `build\wsl\measure-73-logs`.
+
+## After a session, only what it met compiled (ADR 0074)
+
+The maintainer's words, on 2026-12-02: "Ok fix the 50s compile after a session".
+
+### Where a session's own compile went (2026-12-02)
+
+On the copies of Jak and Daxter's, Gran Turismo 3's and Killzone's folders kept in
+`build\measure\kit75` (their captures of 2026-11-21, 2026-11-30 and 2026-11-15),
+with the recompiler of `dd09308`, alone on the computer (`build\measure\parts74-1.ps1`
+to `parts74-3.ps1`):
+
+| | The executable | The code outside it | Translated in |
+|---|---:|---:|---:|
+| Jak and Daxter | 46,694 instructions | 423,223, in 8,258 pieces of memory | 19.9 s |
+| Gran Turismo 3 | 39,647 | 158,869, in 5,186 pieces | 4.6 s |
+| Killzone | 1,003,452 | 24, in 2 pieces | 9.2 s |
+
+- **The executable alone** took 0.7 s of Jak and Daxter's 19.9 and 0.5 of Gran
+  Turismo 3's 4.6. Of the rest, following the code took 3.7 s and writing its C++
+  14.8 (Jak and Daxter): three times as long an instruction as Killzone's
+  executable, since every word read was looked for among the image's pieces one by
+  one (`ElfFile::segmentFor`), and every address among its ranges.
+- **A file of Jak and Daxter's outside code,** one of its sixteen (26,000
+  instructions, 4.5 MB of C++), took 12.6 s to compile alone on the computer (the
+  front half 2.0 s, the back half 10.6); one of Gran Turismo 3's sixteen (10,000
+  instructions) 4.6 s; a file with no function in it 0.3 s. About 0.45 ms an
+  instruction, and 0.3 s a file.
+- **What one piece of code more changed:** the middle piece of the captures in main
+  memory above 0x00200000 taken out, the code translated, the piece put back and
+  the code translated again in the same folder, as a session's own compile does.
+  Of Jak and Daxter's 18 files of outside code 10 came out otherwise, of Gran
+  Turismo 3's 19 11, of Killzone's 18 4: the files from the piece's place on, since
+  each block's place in what the runtime says of blocks was a number counted over
+  the whole image, and from there the functions were shared out among the sixteen
+  anew.
+
+### What was built
+
+- **An address looked up by halves** in an image made of pieces (`core/src/elf.cpp`,
+  `ElfFile::segmentFor` and `isCode`; `Program::rangeOf`): Jak and Daxter's outside
+  code followed in 0.16 s where 3.74, its C++ written in 3.7 s where 14.8. What the
+  recompiler writes is the same, byte for byte, for all three games' copies (84, 85
+  and 84 files).
+- **The functions written on every core** (`codegen.cpp`, `forEachAtOnce`), each
+  with what it would have been given one after another, put together in the same
+  order.
+- **Each file of a game's code holds what the runtime says of its own functions'
+  blocks** (`FunctionInfo::blocks`; `runtime/include/ps2n/recomp.h`,
+  `runtime/ee_provider.cpp`): `PS2N_BLOCK_START(blocks_part017[3], 0x00123456u)`,
+  and the runtime asked by the leader's address. Each file declares the functions
+  its code names; no header is shared. The module version is 8.
+- **The code outside an executable in a file for each 64 KB of addresses** in which
+  one of its functions begins (`ps2n-recomp compile --outside-apart`, which the
+  wizard and `make-game.ps1` pass), in `work\generated\game_outside\`, beside the
+  file of its tables; in one file below 10,000 instructions. The recompiler takes
+  away what an earlier one wrote and it does not.
+
+On the copies, with this step's recompiler, the same piece taken out and put back
+again (`parts74-3.ps1`): Jak and Daxter's code translated in 1.6 s and 1.7 s, two
+files of 139 written otherwise (the tables and the file of the piece's 64 KB, of 74
+files of outside code); Gran Turismo 3's in 0.5 and 0.6 s, two of 94 (of 29);
+Killzone's in 1.4 and 1.9 s, one of 66 (its outside code is one file now, where it
+was 18).
+
+### What a session's own compile takes (2026-12-02)
+
+On copies of the same three folders (`parts74-5.ps1`), each twice: one brought up to
+date by `dd09308`'s wizard (a copy of the PS2Native folder `build\kit`, its games
+left out: `build\measure\kit74-old`), one by this step's (`build\measure\kit74`, made
+from the module tree), each compiled whole first. (That copy took `build\kit`'s
+`patches\patches.zip` along, PCSX2's archive of patches, which is never copied; it
+was deleted at once.) For each kind of new code, three
+times: a piece taken out of the folder's captures and the folder compiled without it,
+then a session holding the piece and the compile after it timed, as
+`ps2n-remake --before-play` runs it; every time the captures were whole again after
+it. Alone on the computer, the copies with their counts.
+
+| Copy | The session met | `dd09308` | This step |
+|---|---|---:|---:|
+| Jak and Daxter | code outside the executable | 51.6 to 52.0 s, 17 files | 9.2 s, 2 files |
+| Jak and Daxter | an entry inside the executable, one its analysis finds itself | 22.4 to 22.6 s, none | 4.0 to 4.1 s, none |
+| Gran Turismo 3 | code outside the executable | 22.9 s, 17 files | 7.5 to 7.6 s, 2 files |
+| Killzone | code outside the executable | 11.1 s, 4 of 17 files | 3.1 to 3.3 s, 1 file |
+| Killzone | an entry inside its executable | 88.6 to 89.2 s, 65 files | 11.5 to 11.7 s, 2 files |
+| all three | a block of micro code | 1.3 to 3.3 s | the same |
+| all three | a block of IOP code | 3.4 to 4.4 s | the same |
+| all three | functions no session ran before | 0.7 to 1.1 s | the same |
+
+- **The files** are those whose code came to something else (the back half); the
+  front half looked at the same number. Killzone's new entry, the middle one of the
+  466 inside its executable, had all 64 parts and the tables compiled again: every
+  part read the header that gave the size of the image's one table.
+- **Where the 9.2 s go** (Jak and Daxter): a second gathering the session, one
+  taking the executable from the disc image, two translating, five compiling the
+  file of the piece's 64 KB (1.5 MB of C++, 143 functions, with the folder's counts)
+  beside the tables, and under a second linking. Killzone's new entry: two
+  translating, nine compiling the part of its executable that holds it, a
+  sixty-fourth of it.
+- **A whole compile,** each copy brought up to date from 0.6's programs: Jak and
+  Daxter 58.0 s with `dd09308`'s programs, 41.5 with these (its translating 21 s and
+  3); Gran Turismo 3 29.2 and 27.6; Killzone 101.0 and 92.3. Jak and Daxter's copy
+  has 185 files now where 128, Gran Turismo 3's 140 where 129, Killzone's 122 where
+  138.
+
+### Every object as a whole compile makes it
+
+- **After the fifteen sessions,** each of the three copies of this step compiled
+  whole again in the same folder: every object the same, byte for byte but the four
+  bytes of its header that say when it was written (Jak and Daxter 185 of 185, Gran
+  Turismo 3 140 of 140, Killzone 122 of 122). (The batch's own comparison counted
+  those four bytes, and every object came out other; `parts74-5-objects.ps1` leaves
+  them out, as ADR 0073's trials did.)
+- **Given back to `dd09308`'s programs,** which compiled each of the three folders
+  (66, 28 and 100 s; the folder of the outside code untouched), **and brought up to
+  date again:** every object the one the whole compile made, the 16 objects the
+  committed programs had made of their own outside files left beside them, which no
+  link of this step's takes.
+
+### Play
+
+The copies above, each compiled whole by one PS2Native from the same captures and
+counts, ran the session a release is timed on (`build\measure\timed.txt`), PCSX2's
+VU thread on as `time-games.ps1` has it, ten rounds, each round both, the order
+turned round every other round (`parts74-6.ps1`, as ADR 0070's `fpu-70b.ps1`). Every
+run was the session at every fingerprint (Jak and Daxter 167 of 167, Gran Turismo 3
+173 of 173, Killzone 186 of 186).
+
+| Session | `dd09308` | This step | This step / `dd09308` | The difference |
+|---|---:|---:|---:|---:|
+| Jak and Daxter | 32.322 s | 32.307 s | 0.9995 | −0.016 s, standard error 0.125 |
+| Gran Turismo 3 | 18.699 s | 18.790 s | 1.0049 | +0.092 s, standard error 0.058 |
+| Killzone | 30.955 s | 30.977 s | 1.0007 | +0.023 s, standard error 0.056 |
+
+Gran Turismo 3's 1.6 standard errors, on the game whose code is laid out most
+otherwise, were timed again the next morning, twenty rounds more: 18.967 s and
+18.936 s, the difference −0.031 s, standard error 0.102. The thirty rounds together:
+18.878 s and 18.887 s, the difference +0.009 s, standard error 0.071 (0.05%). No
+difference shows in any of the three.
+
+The counts of play, made with 0.6's code, fit this step's as they fit `dd09308`'s:
+one of Killzone's parts compiled with them, their warning of counts that do not fit
+turned on, gave none on either side (283 functions), and the object came out as the
+folder's own and 8 KB smaller than without them (`parts74-9.ps1`). Of the calls that
+now look a leader up by its address, Gran Turismo 3's replay made 30,496, one for each
+block formed; the 44 million other times a block began asked nothing new.
+
+### The eight folders, on copies (2026-12-03)
+
+Copies of the maintainer's eight game folders (`build\measure\kit74\games`, their own
+only read), brought up to date from `dd09308`'s programs to these by
+`update-games.ps1` with the parts `saves,update,remake,check,again` and the PS2Native
+folder `build\measure\kit74` (`parts74-7.ps1`), from 05:19:03 to 05:32:33: each
+compiled its whole game once, as the update that brings this step does.
+
+| | Compiled | The maintainer's folders on 2026-12-02 (`dd09308`) |
+|---|---:|---:|
+| 007 - Agent Under Fire | 304 s | 313 s |
+| Agent Under Fire | 92 s | 94 s |
+| Gran Turismo 3 | 20 s | 25 s |
+| Killzone | 113 s | 118 s |
+| Primal | 66 s | 72 s |
+| Resident Evil – Code: Veronica X | 38 s | 41 s |
+| Secret Agent Clank | 55 s | 56 s |
+| SSX Tricky | 57 s | 61 s |
+| **All** | **745 s** | **780 s** |
+
+- **Checked:** the start of a session of each of the six that have one, run again, is
+  the session at 18 of 18 fingerprints; the wizard asked again changed nothing; the
+  memory cards and sessions are as they were. Primal's and SSX Tricky's, the two that
+  have counts, count their play once more after their next session of 3 minutes.
+- **`make-game.ps1`** of that PS2Native folder made Gran Turismo 3 from the copy's
+  captures in 17 s (`parts74-10.ps1`), the 27 files of its outside code compiled from
+  their folder, and the first 900 frames of its timed session run with its programs
+  are the session at 18 of 18 fingerprints.
+
+### The tests (2026-12-02 and 2026-12-03)
+
+On the final code, at below-normal priority on Windows and on half the processors
+inside WSL (`parts74-4.ps1`, `parts74-8.ps1`; the development tree on Windows built
+and tested again after a comment of `recomp.h` was wrapped):
+
+| | The tools' unit tests | The module tree | The development tree |
+|---|---|---|---|
+| Windows | 4 passed | 1,275 passed, 11 disabled | 1,285 passed |
+| Linux (WSL 2, Ubuntu 22.04) | 4 passed | 1,274 passed, 11 disabled | 1,285 passed |
+
+None failed and none was skipped. The eleven disabled are the ones a module tree has
+had disabled before. The trees' tests do not split the code outside an executable
+(the development build has it in one file): Linux's recompiler, given Gran Turismo
+3's copy with `--outside-apart`, wrote the same 94 files as Windows', byte for byte,
+in 0.54 s. A session's own compile was not timed inside WSL.

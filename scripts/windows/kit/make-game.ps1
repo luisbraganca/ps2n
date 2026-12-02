@@ -206,9 +206,9 @@ if (-not $PlayOnly) {
     $recompMore = @($RecompFlags -split ' ' | Where-Object { $_ })
     $arguments = @('compile', $bootElf, '--id', 'game', '--out', (Join-Path $gen 'game.cpp'), '--parts', '64') + $recompMore
     if ($capture['capture']) {
-        # The code runs met outside the executable, in 16 files as the micro code and IOP code are: all of
-        # a game's own code when its executable is a loader (Gran Turismo 3's).
-        $arguments += @('--capture', $capture['capture'], '--outside', (Join-Path $gen 'game_outside.cpp'), '--outside-parts', '16')
+        # The code runs met outside the executable, in a file for each 64 KB of addresses that holds some, as
+        # the wizard has it (ADR 0074): all of a game's own code when its executable is a loader (Gran Turismo 3's).
+        $arguments += @('--capture', $capture['capture'], '--outside', (Join-Path $gen 'game_outside.cpp'), '--outside-apart')
         $programIds += 'game_outside'
     }
     Run $recomp $arguments | Out-Null
@@ -249,7 +249,8 @@ if (-not $PlayOnly) {
     # ---- compiled ----------------------------------------------------------------------------------
     # What each module is made of: the files the recompiler wrote for it, its list and its entry.
     $sources = @{
-        game = @(Get-ChildItem -LiteralPath $gen -File -Filter 'game*.cpp' | ForEach-Object { $_.FullName })
+        game = @(Get-ChildItem -LiteralPath $gen -File -Filter 'game*.cpp' | ForEach-Object { $_.FullName }) +
+            @(Get-ChildItem -LiteralPath (Join-Path $gen 'game_outside') -File -Filter '*.cpp' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
         bios = @(Get-ChildItem -LiteralPath (Join-Path $gen 'bios') -File -Filter '*.cpp' | ForEach-Object { $_.FullName })
         vu = @(Get-ChildItem -LiteralPath (Join-Path $gen 'vu') -File -Filter '*.cpp' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
         iop = @(Get-ChildItem -LiteralPath (Join-Path $gen 'iop') -File -Filter '*.cpp' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })

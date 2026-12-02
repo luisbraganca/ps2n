@@ -66,6 +66,11 @@ namespace ps2n::ee
 		uint32_t leader_count;
 		uint32_t first_variant; // its slice of ImageInfo::variants
 		uint32_t variant_count;
+		// For each of its leaders: zero, or what compiled code needs to know of
+		// the block that begins there (PS2N_BLOCK_START). In the file its code
+		// is in, which names nothing of another file's but its functions, so
+		// that what a session adds to one function changes one file (ADR 0074).
+		uint32_t* blocks;
 	};
 
 	// Other code that an earlier run found in a function's place in memory (a
@@ -134,7 +139,6 @@ namespace ps2n::ee
 		uint32_t leader_count;
 		const VariantInfo* variants;
 		uint32_t variant_count;
-		uint32_t* blocks; // for each leader: zero, or what compiled code needs to know of the block that begins there
 		const char* generator; // the recompiler that wrote it
 		uint32_t kind = kImageExecutable;
 		uint32_t program_crc = 0; // kImageLoaded: the CRC of its own executable, which names it in a capture
@@ -216,8 +220,8 @@ namespace ps2n::ee
 		return eighths & (eighths > 40 ? remainderMask : 7u);
 	}
 
-	// What compiled code knows of a block (ImageInfo::blocks, `ps2n_end`): the
-	// address at which it ends, and in the two low bits how. Zero in the
+	// What compiled code knows of a block (FunctionInfo::blocks, `ps2n_end`):
+	// the address at which it ends, and in the two low bits how. Zero in the
 	// table: nothing is known, or the block is not one compiled code may run
 	// without asking; blockStart() says.
 	inline constexpr uint32_t kBlockTestsAtSplit = 1; // cut short at its end address, it tests for events there
@@ -243,20 +247,22 @@ namespace ps2n::ee
 	}
 
 	// ---- runtime entry points for compiled code ------------------------------
-	// A block begins at leader `index` of `image`, in the function's own code
-	// (`body` 0) or in its variant n (`body` 1 + n), and the image's table
-	// says nothing of it. Forms the block if there is none yet, and checks
-	// that the code it was formed from is the code this body was compiled
-	// from. If compiled code is to run it, *block is what PS2N_BLOCK_START
-	// needs. If not, *block is zero and the runtime has dealt with it some
-	// other way (interpreted it, run the body that does match, let its time
-	// pass): the caller returns the value returned, a PC or kUnwind.
-	PS2N_API uint32_t blockStart(const ImageInfo& image, uint32_t index, uint32_t body, uint32_t* block);
+	// A block begins at the leader of `image` at `pc`, in the function's own
+	// code (`body` 0) or in its variant n (`body` 1 + n), and the function's
+	// table says nothing of it. Forms the block if there is none yet, and
+	// checks that the code it was formed from is the code this body was
+	// compiled from. If compiled code is to run it, *block is what
+	// PS2N_BLOCK_START needs. If not, *block is zero and the runtime has dealt
+	// with it some other way (interpreted it, run the body that does match,
+	// let its time pass): the caller returns the value returned, a PC or
+	// kUnwind. (Compiled code names a leader by its address, and nothing by
+	// where it is among the image's: ADR 0074.)
+	PS2N_API uint32_t blockStart(const ImageInfo& image, uint32_t pc, uint32_t body, uint32_t* block);
 
 	// The same for the function's own code, with the answer returned: what
 	// PS2N_BLOCK_START needs, or zero, and then blockExit holds the value to
 	// return.
-	PS2N_API uint32_t blockAsk(const ImageInfo& image, uint32_t index);
+	PS2N_API uint32_t blockAsk(const ImageInfo& image, uint32_t pc);
 	extern PS2N_API uint32_t blockExit;
 
 	// A block of a page that is not write-protected, which the image's table
@@ -280,9 +286,9 @@ namespace ps2n::ee
 		uint32_t size; // what an execution adds to its page's count
 		uint16_t* page; // that count, when the block counts towards protecting its page again; else null
 		uint32_t answer; // what PS2N_BLOCK_START needs
-		uint32_t index; // the leader of `image` it was asked about at
+		uint32_t pc; // the leader of `image` it was asked about at
 		const ImageInfo* image;
-		uint32_t* place; // the place in the table that holds its number
+		uint32_t* place; // the place in the function's table that holds its number
 		void* block; // the runtime's record of the block itself
 	};
 	extern PS2N_API Checked checkedRecords[kCheckedLimit];
@@ -295,13 +301,13 @@ namespace ps2n::ee
 	PS2N_API uint32_t checkedChanged(uint32_t id);
 	PS2N_API uint32_t checkedPageProtected(uint32_t id);
 
-	// What PS2N_BLOCK_START calls when the image's table holds no answer:
-	// `entry` is what it holds, zero or the number of a record. One function
-	// for one image, called in two arguments from one place at each label, so
-	// that each of the many places compiled code asks from, a way it seldom
-	// takes, is small (game log, "G10" and "G18").
+	// What PS2N_BLOCK_START calls when the function's table holds no answer
+	// for the leader at `pc`: `entry` is what it holds, zero or the number of
+	// a record. One function for one image, called in two arguments from one
+	// place at each label, so that each of the many places compiled code asks
+	// from, a way it seldom takes, is small (game log, "G10" and "G18").
 	template <const ImageInfo& Image>
-	[[gnu::noinline, gnu::cold]] uint32_t askAbout(uint32_t index, uint32_t entry)
+	[[gnu::noinline, gnu::cold]] uint32_t askAbout(uint32_t pc, uint32_t entry)
 	{
 		if (entry != 0)
 		{
@@ -325,7 +331,7 @@ namespace ps2n::ee
 			checkedRuns++;
 			return c.answer;
 		}
-		return blockAsk(Image, index);
+		return blockAsk(Image, pc);
 	}
 
 	// Lets the core handle its events: interrupts, timers, DMA, the IOP, the
@@ -484,9 +490,10 @@ namespace ps2n::ee
 	// Returns the PC to continue at, or kUnwind.
 	PS2N_API uint32_t leave(uint32_t pc, uint32_t eighths, uint32_t start);
 
-	// A function was entered at an address it has no label for. This cannot
-	// happen unless the recompiler and the runtime disagree; it stops the run.
-	[[noreturn]] PS2N_API void badEntry(const ImageInfo& image, uint32_t function, uint32_t pc);
+	// The function of `image` that begins at `start` was entered at an address
+	// it has no label for. This cannot happen unless the recompiler and the
+	// runtime disagree; it stops the run.
+	[[noreturn]] PS2N_API void badEntry(const ImageInfo& image, uint32_t start, uint32_t pc);
 
 	// The conditions of BC0x, BC1x and BC2x.
 	PS2N_API bool cop0Condition();
@@ -523,20 +530,21 @@ namespace ps2n::ee
 #define PS2N_MUSTTAIL
 #endif
 
-// At a label, where a block begins: leader `index_` of the image, address
-// `addr_`. `blocks` is the image's table: the answer, or a number below
-// kCheckedLimit, zero when nothing is known, else that of a block whose words
-// are compared with memory first. (What the runtime answers goes through a
-// variable of its own: were `ps2n_end` handed over, it would have to live in
-// memory, and every block would begin by writing it there.)
-#define PS2N_BLOCK_START(index_, addr_) \
+// At a label, where a block begins: the leader at `addr_`, whose place in the
+// function's table (FunctionInfo::blocks) is `slot_`, in the file the
+// function is in: the answer, or a number below kCheckedLimit, zero when
+// nothing is known, else that of a block whose words are compared with memory
+// first. (What the runtime answers goes through a variable of its own: were
+// `ps2n_end` handed over, it would have to live in memory, and every block
+// would begin by writing it there.)
+#define PS2N_BLOCK_START(slot_, addr_) \
 	do \
 	{ \
 		ps2n_start = (addr_); \
-		ps2n_end = blocks[index_]; \
+		ps2n_end = (slot_); \
 		if (ps2n_end < ::ps2n::ee::kCheckedLimit) [[unlikely]] \
 		{ \
-			ps2n_end = ::ps2n::ee::askAbout<image>(index_, ps2n_end); \
+			ps2n_end = ::ps2n::ee::askAbout<image>(addr_, ps2n_end); \
 			if (ps2n_end == 0) \
 				return ::ps2n::ee::blockExit; \
 			PS2N_TIME(); \
@@ -544,12 +552,12 @@ namespace ps2n::ee
 	} while (0)
 
 // The same in variant `variant_` of a function, which always asks.
-#define PS2N_BLOCK_START_VARIANT(index_, addr_, variant_) \
+#define PS2N_BLOCK_START_VARIANT(addr_, variant_) \
 	do \
 	{ \
 		ps2n_start = (addr_); \
 		uint32_t ps2n_block = 0; \
-		const uint32_t ps2n_pc = ::ps2n::ee::blockStart(image, index_, 1 + (variant_), &ps2n_block); \
+		const uint32_t ps2n_pc = ::ps2n::ee::blockStart(image, addr_, 1 + (variant_), &ps2n_block); \
 		if (ps2n_block == 0) \
 			return ps2n_pc; \
 		ps2n_end = ps2n_block; \
@@ -620,11 +628,12 @@ namespace ps2n::ee
 
 // The same at the branch that closes a loop of one block which may reach a
 // fixed point (the generator's FunctionEmitter::fixedLoopBranch says which):
-// from its start `head_`, leader `index_`, straight to the branch, computing
-// general registers and loading and storing them in plain memory, without
-// writing a register it reads before writing it. `ps2n_same` says whether
-// this time round loaded and stored plain memory only and stored only what
-// memory held (PS2N_LOAD's `put_`, PS2N_STORE_SAME). If so, and the block
+// from its start `head_`, the leader whose place is `slot_`, straight to the
+// branch, computing general registers and loading and storing them in plain
+// memory, without writing a register it reads before writing it.
+// `ps2n_same` says whether this time round loaded and stored plain memory
+// only and stored only what memory held (PS2N_LOAD's `put_`,
+// PS2N_STORE_SAME). If so, and the block
 // began at the loop's start and is still the one the runtime knows, and the
 // branch goes back, then this time round left the machine as it found it:
 // the next one, which depends on nothing else, does exactly the same, and
@@ -633,7 +642,7 @@ namespace ps2n::ee
 // times round are not run: their cycles pass at once, and the event test is
 // made at the cycle count it would have been made at, on the same registers
 // and memory.
-#define PS2N_BLOCK_END_FIXED(acc_, eighths_, next_, head_, index_) \
+#define PS2N_BLOCK_END_FIXED(acc_, eighths_, next_, head_, slot_) \
 	do \
 	{ \
 		const uint32_t ps2n_expected = (next_); \
@@ -642,7 +651,7 @@ namespace ps2n::ee
 		cpuRegs.cycle = ps2n_cycle; \
 		(acc_) = 0; \
 		bool ps2n_test = ::ps2n::ee::eventDueAt(ps2n_cycle); \
-		if (!ps2n_test && ps2n_same && ps2n_expected == (head_) && ps2n_start == (head_) && blocks[index_] == ps2n_end) \
+		if (!ps2n_test && ps2n_same && ps2n_expected == (head_) && ps2n_start == (head_) && (slot_) == ps2n_end) \
 		{ \
 			ps2n_cycle = ::ps2n::ee::skipFixedLoop(ps2n_cycle, ps2n_cycles); \
 			ps2n_test = true; \

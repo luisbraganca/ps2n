@@ -264,8 +264,12 @@ namespace ps2n::wizard
 			// As the development build does (tests/tests.cmake): the boot executable
 			// in 64 files, one the game loads itself in one file for each 64 KB of
 			// it, at most 64, the micro code and the IOP code in 16. And the code
-			// sessions met outside the executable in 16 as well, which is all of a
-			// game's own code when its executable is a loader (Gran Turismo 3's).
+			// sessions met outside the executable, which is all of a game's own code
+			// when its executable is a loader (Gran Turismo 3's), in a file for each
+			// 64 KB of addresses that holds some, so that what a session adds to it
+			// changes the files of its addresses and no other (ADR 0074): those in
+			// game_outside\, where an earlier PS2Native given the folder back looks
+			// for nothing.
 			QStringList ids = {QStringLiteral("game")};
 			Piece piece;
 			piece.name = QStringLiteral("game");
@@ -275,12 +279,12 @@ namespace ps2n::wizard
 			if (!capture.isEmpty())
 			{
 				piece.arguments += {QStringLiteral("--capture"), capture, QStringLiteral("--outside"), gen.filePath(QStringLiteral("game_outside.cpp")),
-					QStringLiteral("--outside-parts"), QStringLiteral("16")};
+					QStringLiteral("--outside-apart")};
 				ids.push_back(QStringLiteral("game_outside"));
 			}
 			piece.describe = QObject::tr("translate %1").arg(Leaf(boot));
 			piece.from = Hash(QStringList{recompiler, settings, from_disc, input.executables.front(), captured_code}.join(QLatin1Char('\n')));
-			piece.files = {QStringLiteral("game.*"), QStringLiteral("game_part*"), QStringLiteral("game_outside*")};
+			piece.files = {QStringLiteral("game.*"), QStringLiteral("game_part*"), QStringLiteral("game_outside*"), QStringLiteral("game_outside/*")};
 			piece.disc = true;
 			pieces.push_back(piece);
 			for (qsizetype i = 1; i < input.executables.size(); i++)
@@ -705,7 +709,7 @@ namespace ps2n::wizard
 		const QString entry = QDir(m_in.toolchain).filePath(QStringLiteral("src/module_entry.cpp"));
 		const QString counts = QDir(m_in.toolchain).filePath(platform::kCountsSource);
 		const std::pair<const char*, QStringList> kinds[] = {
-			{"game", Files(gen, QStringLiteral("game*.cpp"))},
+			{"game", Files(gen, QStringLiteral("game*.cpp")) + Files(QDir(gen).filePath(QStringLiteral("game_outside")), QStringLiteral("*.cpp"))},
 			{"bios", Files(QDir(gen).filePath(QStringLiteral("bios")), QStringLiteral("*.cpp"))},
 			{"vu", Files(QDir(gen).filePath(QStringLiteral("vu")), QStringLiteral("*.cpp"))},
 			{"iop", Files(QDir(gen).filePath(QStringLiteral("iop")), QStringLiteral("*.cpp"))},

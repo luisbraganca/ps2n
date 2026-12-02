@@ -43,8 +43,10 @@ namespace ps2n
 	// other versions of code run outside an executable (ee::ImageInfo::layers,
 	// ADR 0057); 7, PCSX2 v2.9.198 (ADR 0061), whose FPU keeps one control
 	// register where it kept 32: fpuRegisters::ACC and ACCflag are 124 bytes
-	// nearer.
-	inline constexpr uint32_t kGameModuleVersion = 7;
+	// nearer; 8, what the runtime says of each function's blocks kept in the
+	// file of its code (ee::FunctionInfo::blocks), and a leader named to the
+	// runtime by its address (ADR 0074).
+	inline constexpr uint32_t kGameModuleVersion = 8;
 
 	// The lists of the compiled code a module holds, each ending with a null
 	// entry, as the recompiler writes them.

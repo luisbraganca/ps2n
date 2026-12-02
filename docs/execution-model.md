@@ -256,12 +256,17 @@ function keeps four locals:
 
 What the generated code does with them:
 
-- **At a label where a block begins** (`PS2N_BLOCK_START(index, address)`),
-  it reads the image's table `blocks[index]`. Zero means nothing is known:
+- **At a label where a block begins** (`PS2N_BLOCK_START(place, address)`),
+  it reads the leader's place in its function's table
+  (`FunctionInfo::blocks`), which is in the file the function's code is in:
+  a file of generated code names nothing of another file's but its functions,
+  so that what a session adds to one function changes one file
+  ([ADR 0074](adr/0074-after-a-session-only-what-it-met-is-compiled.md)).
+  Zero means nothing is known:
   the runtime (`blockStart()`) finds or forms the block, compares its code
   with what was compiled (below), and answers. From then on the table has
   the answer, until the block is thrown away. That way is taken seldom and
-  written at every label, so it is one call with the leader's index and
+  written at every label, so it is one call with the leader's address and
   what the table holds (`askAbout<image>()`, `blockAsk()`), whose answer
   comes back in a register (game log, "G10"). A block of a page that is not
   write-protected compares its words with memory at every execution (rule
@@ -707,9 +712,16 @@ with the executable's CRC, which the runtime uses with the executable's
   with the first: other versions of code at the same addresses.
   - Each block goes into the first of them it agrees with. The first image
     lists them (`ImageInfo::layers`).
-  - With `--outside-parts`, each is a file of its own beside the first
-    (`<stem>_2.cpp`, in parts of its own where it is large). Without, all
-    are in the one file.
+  - With `--outside-apart`, as a game's folder has it, each image of 10,000
+    instructions or more is in a file for each 64 KB of addresses in which
+    one of its functions begins, in a folder of their own
+    (`<stem>/<stem>_at00140000.cpp`, `<stem>/<stem>_2_at00140000.cpp`), its
+    tables beside the folder (`<stem>.cpp`, `<stem>_2.cpp`), and each smaller
+    one in a file of its own (`<stem>_2.cpp`): a block a session adds changes
+    the files of its addresses and the tables, and no other
+    ([ADR 0074](adr/0074-after-a-session-only-what-it-met-is-compiled.md)).
+    An earlier PS2Native given the game's folder back takes nothing from that
+    folder. Without, all are in the one file.
 
 The runtime puts all of them in use. A block in such code is identified as
 any other, against the image compiled code asked from:

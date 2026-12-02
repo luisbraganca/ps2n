@@ -114,11 +114,12 @@ TEST_CASE(generated_code_counts_time_in_blocks) {
     CHECK_CONTAINS(code, "PS2N_SYSCALL(acc, 9u, 0x00100014u, 0x0000000Cu);");
     // (An empty block would still count one cycle.)
     CHECK(code.find("PS2N_SPLIT_END(acc, 0u, 0x00100018u);") == std::string::npos);
-    // At every label the function asks what the runtime knows of the block
-    // that begins there, by the leader's place in the image's list.
-    CHECK_CONTAINS(code, "L_00100000:\n\tPS2N_BLOCK_START(0, 0x00100000u);");
-    CHECK_CONTAINS(code, "L_00100018:\n\tPS2N_BLOCK_START(3, 0x00100018u);");
-    CHECK_CONTAINS(code, "L_00100028:\n\tPS2N_BLOCK_START(4, 0x00100028u);");
+    // At every label the function reads what the runtime knows of the block
+    // that begins there, from the leader's place in its file's table, and
+    // asks by the leader's address.
+    CHECK_CONTAINS(code, "L_00100000:\n\tPS2N_BLOCK_START(blocks[0], 0x00100000u);");
+    CHECK_CONTAINS(code, "L_00100018:\n\tPS2N_BLOCK_START(blocks[3], 0x00100018u);");
+    CHECK_CONTAINS(code, "L_00100028:\n\tPS2N_BLOCK_START(blocks[4], 0x00100028u);");
     // The target of a return is read before the delay slot runs.
     CHECK_CONTAINS(code, "const uint32_t target = static_cast<uint32_t>(g31);");
     CHECK_CONTAINS(code, "PS2N_BLOCK_END(acc, 18u, target);");
@@ -137,11 +138,12 @@ TEST_CASE(the_tables_describe_the_code) {
     const ElfFile elf = assemble(kCallsAndBranches);
     const std::string code = generateFor(elf);
 
-    // start, end, function; leaders 0 to 3 of the image's five; no variants.
-    CHECK_CONTAINS(code, "{0x00100000u, 0x00100020u, &fn_00100000, 0, 4, 0, 0},");
-    CHECK_CONTAINS(code, "{0x00100028u, 0x00100030u, &fn_00100028, 4, 1, 0, 0},");
+    // start, end, function; leaders 0 to 3 of the image's five; no variants;
+    // the places of its leaders in the table of what the runtime says.
+    CHECK_CONTAINS(code, "{0x00100000u, 0x00100020u, &fn_00100000, 0, 4, 0, 0, &blocks[0]},");
+    CHECK_CONTAINS(code, "{0x00100028u, 0x00100030u, &fn_00100028, 4, 1, 0, 0, &blocks[4]},");
     CHECK_CONTAINS(code, "0x00100000u, 0x0010000Cu, 0x00100014u, 0x00100018u, 0x00100028u,");
-    CHECK_CONTAINS(code, "uint32_t blocks[5];");
+    CHECK_CONTAINS(code, "\nstatic uint32_t blocks[5];");
 
     // For each leader, a fingerprint of the words from it to the next leader
     // or its function's end: here the first three instructions, and the
@@ -776,7 +778,7 @@ TEST_CASE(a_block_is_never_carried_across_a_page_boundary_unasked) {
     CHECK_CONTAINS(code, "acc += 9216u;");                      // 1024 instructions of 9
     CHECK_CONTAINS(code, "goto M_00101000;");
     CHECK_CONTAINS(code, "PS2N_SPLIT_END(acc, 9216u, 0x00101000u);");
-    CHECK_CONTAINS(code, "L_00101000:\n\tPS2N_BLOCK_START(1, 0x00101000u);\nM_00101000:\n");
+    CHECK_CONTAINS(code, "L_00101000:\n\tPS2N_BLOCK_START(blocks[1], 0x00101000u);\nM_00101000:\n");
 }
 
 TEST_CASE(fpu_instructions_call_the_fpu_semantics) {
@@ -932,7 +934,7 @@ _start: lw    $v0, 0($a0)          # 00100000
     CHECK_CONTAINS(code, "bool ps2n_same = false;");
     CHECK_CONTAINS(code, "ps2n_same = true;");
     // lw 14 + sw 14 + beq 11 + sw 14 in the delay slot; the loop's start, and its leader.
-    CHECK_CONTAINS(code, "PS2N_BLOCK_END_FIXED(acc, 53u, taken ? 0x00100000u : 0x00100010u, 0x00100000u, 0);");
+    CHECK_CONTAINS(code, "PS2N_BLOCK_END_FIXED(acc, 53u, taken ? 0x00100000u : 0x00100010u, 0x00100000u, blocks[0]);");
     // Its stores compare, the delay slot's too; its load is kept from being
     // one that changed nothing when it is not of plain memory.
     CHECK_CONTAINS(code, "PS2N_STORE_SAME(mem32_t, static_cast<uint32_t>(g4) + static_cast<uint32_t>(4), g2,");
@@ -950,39 +952,104 @@ TEST_CASE(a_large_program_is_spread_over_several_files) {
     GenerateOptions go;
     go.id = "test";
     go.parts = 2;
-    go.headerName = "test.h";
     const std::vector<GeneratedFile> files = generateFiles(prog, go);
-    CHECK_EQ(files.size(), size_t{4});
-    CHECK(files[0].suffix == ".cpp" && files[1].suffix == ".h" && files[2].suffix == "_part001.cpp" && files[3].suffix == "_part002.cpp");
+    CHECK_EQ(files.size(), size_t{3});
+    CHECK(files[0].suffix == ".cpp" && files[1].suffix == "_part001.cpp" && files[2].suffix == "_part002.cpp");
 
-    // The header declares what the parts share. Nothing is local to a file.
-    CHECK_CONTAINS(files[1].text, "#pragma once");
-    CHECK_CONTAINS(files[1].text, "extern const ps2n::ee::ImageInfo image;");
-    CHECK_CONTAINS(files[1].text, "extern uint32_t blocks[5];");
-    CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_00100000(uint32_t pc);");
-    CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_00100028(uint32_t pc);");
-
-    // The main file holds the tables and no function.
-    CHECK_CONTAINS(files[0].text, "#include \"test.h\"");
-    CHECK_CONTAINS(files[0].text, "\nuint32_t blocks[5];");
+    // The main file holds the tables and no function: it declares every
+    // function, and the table of each part. Nothing is local to a file.
+    CHECK(!contains(files[0].text, "#include \"test"));
+    CHECK_CONTAINS(files[0].text, "\nextern const ImageInfo image;");
+    CHECK_CONTAINS(files[0].text, "\nextern uint32_t blocks_part001[];");
+    CHECK_CONTAINS(files[0].text, "\nextern uint32_t blocks_part002[];");
+    CHECK_CONTAINS(files[0].text, "\nuint32_t PS2N_CC fn_00100000(uint32_t pc);");
+    CHECK_CONTAINS(files[0].text, "\nuint32_t PS2N_CC fn_00100028(uint32_t pc);");
     CHECK_CONTAINS(files[0].text, "static const FunctionInfo functions[] = {");
+    CHECK_CONTAINS(files[0].text, "{0x00100000u, 0x00100020u, &fn_00100000, 0, 4, 0, 0, &blocks_part001[0]},");
+    CHECK_CONTAINS(files[0].text, "{0x00100028u, 0x00100030u, &fn_00100028, 4, 1, 0, 0, &blocks_part002[0]},");
     CHECK_CONTAINS(files[0].text, "const ImageInfo image = {");
     CHECK(!contains(files[0].text, "PS2N_BLOCK_START"));
 
     // The functions follow each other in address order: eight instructions in
-    // the first part, two in the second. A call across parts is the same call.
-    CHECK_CONTAINS(files[2].text, "#include \"test.h\"");
-    CHECK_CONTAINS(files[2].text, "\nuint32_t PS2N_CC fn_00100000(uint32_t pc)\n{");
-    CHECK_CONTAINS(files[2].text, "PS2N_CALL(fn_00100028, 0x00100028u, 0x00100014u);");
-    CHECK(!contains(files[2].text, "fn_00100028(uint32_t pc)\n{"));
-    CHECK_CONTAINS(files[3].text, "\nuint32_t PS2N_CC fn_00100028(uint32_t pc)\n{");
+    // the first part, two in the second. Each part holds its own functions'
+    // table, and declares what its code names: a call across parts is the
+    // same call.
+    CHECK_CONTAINS(files[1].text, "\nuint32_t blocks_part001[4];");
+    CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_00100000(uint32_t pc);");
+    CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_00100028(uint32_t pc);");
+    CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_00100000(uint32_t pc)\n{");
+    CHECK_CONTAINS(files[1].text, "PS2N_BLOCK_START(blocks_part001[3], 0x00100018u);");
+    CHECK_CONTAINS(files[1].text, "PS2N_CALL(fn_00100028, 0x00100028u, 0x00100014u);");
+    CHECK(!contains(files[1].text, "fn_00100028(uint32_t pc)\n{"));
+    CHECK_CONTAINS(files[2].text, "\nuint32_t blocks_part002[1];");
+    CHECK_CONTAINS(files[2].text, "\nuint32_t PS2N_CC fn_00100028(uint32_t pc)\n{");
+    CHECK_CONTAINS(files[2].text, "PS2N_BLOCK_START(blocks_part002[0], 0x00100028u);");
+    CHECK(!contains(files[2].text, "fn_00100000"));
 
-    // One part is one file, with everything local to it, as before.
+    // One part is one file, with everything local to it, as before. (Micro
+    // code and IOP code in parts have a header as well.)
     CHECK(generatedSuffixes(1) == std::vector<std::string>{".cpp"});
     CHECK(generatedSuffixes(2) == (std::vector<std::string>{".cpp", ".h", "_part001.cpp", "_part002.cpp"}));
     const std::string single = generateFor(elf);
     CHECK_CONTAINS(single, "static uint32_t PS2N_CC fn_00100000(uint32_t pc)\n{");
     CHECK_THROWS(generate(prog, go));   // generate() is for one part
+}
+
+TEST_CASE(a_file_is_what_it_is_whatever_the_others_hold) {
+    // By spans of addresses, as the code a game ran outside its executable is
+    // put: a function added goes into the file of its span, and the other
+    // files come out as they were, byte for byte (ADR 0074).
+    const auto piece = [](uint32_t at, std::vector<uint32_t> words) {
+        ElfFile::Piece p{hex32(at), at, {}};
+        for (uint32_t w : words)
+            for (int i = 0; i < 4; ++i) p.bytes.push_back(static_cast<uint8_t>(w >> (8 * i)));
+        return p;
+    };
+    std::vector<ElfFile::Piece> pieces = {
+        piece(0x00100000u, {0x0C040040u, 0, 0x03E00008u, 0}),            // jal 0x00100100; nop; jr $ra; nop
+        piece(0x00100100u, {0x24020001u, 0x03E00008u, 0}),               // li $v0, 1; jr $ra; nop
+        piece(0x00110000u, {0x24020002u, 0x0C044040u, 0, 0x03E00008u, 0}),   // li $v0, 2; jal 0x00110100; nop; jr $ra; nop
+        piece(0x00110100u, {0x03E00008u, 0}),                            // jr $ra; nop
+    };
+    const ElfFile before = ElfFile::fromPieces("before", 0x00100000u, pieces);
+    // The same, and a function more in the first span, between the others.
+    pieces.push_back(piece(0x00100200u, {0x24020003u, 0x03E00008u, 0}));   // li $v0, 3; jr $ra; nop
+    const ElfFile after = ElfFile::fromPieces("after", 0x00100000u, pieces);
+    const auto filesOf = [&](const ElfFile& elf, std::vector<uint32_t> starts) {
+        Options o;
+        o.useSymbols = false;
+        o.followCode = true;
+        o.capture.entries = std::move(starts);
+        GenerateOptions go;
+        go.id = "test_outside";
+        go.kind = 2;
+        go.name = "test.elf, the code it ran outside its executable";
+        go.crc = 0x12345678u;
+        go.addressSpan = 0x10000;
+        return generateFiles(analyze(elf, o), go);
+    };
+    const std::vector<GeneratedFile> one = filesOf(before, {0x00110000u});
+    const std::vector<GeneratedFile> two = filesOf(after, {0x00110000u, 0x00100200u});
+    CHECK_EQ(one.size(), size_t{3});
+    CHECK_EQ(two.size(), size_t{3});
+    if (one.size() == 3 && two.size() == 3) {
+        CHECK(one[1].suffix == "_at00100000.cpp" && one[2].suffix == "_at00110000.cpp");
+        CHECK(two[1].suffix == one[1].suffix && two[2].suffix == one[2].suffix);
+        CHECK_CONTAINS(one[1].text, "\nuint32_t blocks_at00100000[");
+        CHECK_CONTAINS(one[2].text, "PS2N_CALL(fn_00110100, 0x00110100u,");
+        // The first span's file has the function more; the second's is the same.
+        CHECK(two[1].text != one[1].text);
+        CHECK_CONTAINS(two[1].text, "fn_00100200(uint32_t pc)\n{");
+        CHECK(two[2].text == one[2].text);
+        // The tables are another.
+        CHECK(two[0].text != one[0].text);
+    }
+    Options o;
+    o.followCode = true;
+    GenerateOptions go;
+    go.id = "test";
+    go.addressSpan = 0x18000;   // not a power of two
+    CHECK_THROWS(generateFiles(analyze(before, o), go));
 }
 
 TEST_CASE(timeout_loops_are_not_run) {
@@ -1026,7 +1093,7 @@ _start: lui   $v0, 0x10            # 00100000
     // it forms it and lets its time pass itself. The loop is compiled all the
     // same, for when PCSX2's setting switches the skip off.
     const std::string code = generateFor(elf);
-    CHECK_CONTAINS(code, "L_00100004:\n\tPS2N_BLOCK_START(1, 0x00100004u);");
+    CHECK_CONTAINS(code, "L_00100004:\n\tPS2N_BLOCK_START(blocks[1], 0x00100004u);");
     CHECK_CONTAINS(code, "g2 = val::ADDIU(g2, -1);");
 }
 
@@ -1201,9 +1268,9 @@ answer: jr    $ra                  # 00100010
 
     // The function and its variant. The variant always asks the runtime
     // whether the block that begins is its code.
-    CHECK_CONTAINS(code, "PS2N_BLOCK_START(2, 0x00100010u);");
+    CHECK_CONTAINS(code, "PS2N_BLOCK_START(blocks[2], 0x00100010u);");
     CHECK_CONTAINS(code, "static uint32_t PS2N_CC fn_00100010_v0(uint32_t pc)");
-    CHECK_CONTAINS(code, "PS2N_BLOCK_START_VARIANT(2, 0x00100010u, 0);");
+    CHECK_CONTAINS(code, "PS2N_BLOCK_START_VARIANT(0x00100010u, 0);");
     CHECK_CONTAINS(code, "g2 = val::ADDIU(uint64_t{0}, 1);");
     CHECK_CONTAINS(code, "g2 = val::ADDIU(uint64_t{0}, 2);");
     // Callers are compiled against the function; the runtime passes them on.
@@ -1216,7 +1283,7 @@ answer: jr    $ra                  # 00100010
     hash.add(0x24020002u);
     CHECK_CONTAINS(code, strprintf("static const uint64_t variant_hashes_0[] = {\n\t0x%016llXull,", static_cast<unsigned long long>(hash.value)));
     CHECK_CONTAINS(code, "{&fn_00100010_v0, variant_hashes_0},");
-    CHECK_CONTAINS(code, "&fn_00100010, 2, 1, 0, 1},");   // its one leader is the image's third; one variant, the first
+    CHECK_CONTAINS(code, "&fn_00100010, 2, 1, 0, 1, &blocks[2]},");   // its one leader is the image's third; one variant, the first
 }
 
 TEST_CASE(registers_are_kept_in_locals_within_straight_line_code) {
@@ -1673,7 +1740,7 @@ TEST_CASE(a_bios_image_with_nothing_found_in_it_is_still_generated) {
     const std::string code = generate(prog, go);
     CHECK_CONTAINS(code, "kImageBios,");
     CHECK_CONTAINS(code, "0x12345678u,");
-    CHECK_CONTAINS(code, "{0, 0, nullptr, 0, 0, 0, 0},   // (none)");
+    CHECK_CONTAINS(code, "{0, 0, nullptr, 0, 0, 0, 0, nullptr},   // (none)");
     CHECK_CONTAINS(code, "derived from the BIOS image");
 
     // An executable without code is still a mistake.
@@ -1717,31 +1784,28 @@ TEST_CASE(code_run_outside_the_executable_makes_an_image_of_its_own) {
     CHECK_CONTAINS(code, "kImageOutside,");
     CHECK_CONTAINS(code, strprintf("0x%08Xu,", pcsx2Crc(elf)));
 
-    // Spread over parts as an executable's code is (compile --outside-parts):
-    // the main file holds the tables, the parts hold the functions, and a part
-    // may be left with none.
-    go.parts = 3;
-    go.headerName = "test_outside.h";
+    // Apart (compile --outside-apart): the main file holds the tables, and a
+    // file for each 64 KB of addresses in which a function begins holds the
+    // functions that begin there.
+    go.addressSpan = 0x10000;
     const std::vector<GeneratedFile> files = generateFiles(prog, go);
-    CHECK_EQ(files.size(), size_t{5});
-    if (files.size() == 5) {
+    CHECK_EQ(files.size(), size_t{2});
+    if (files.size() == 2) {
         CHECK_CONTAINS(files[0].text, "kImageOutside,");
-        CHECK_CONTAINS(files[0].text, "#include \"test_outside.h\"");
         CHECK(!contains(files[0].text, "PS2N_BLOCK_START"));
+        CHECK(files[1].suffix == "_at80070000.cpp");
         CHECK_CONTAINS(files[1].text, "namespace ps2n_image_test_outside");
-        std::string bodies;
-        for (size_t i = 2; i < files.size(); ++i) bodies += files[i].text;
-        CHECK_CONTAINS(bodies, "\nuint32_t PS2N_CC fn_80075000(uint32_t pc)\n{");
-        CHECK_CONTAINS(bodies, "\nuint32_t PS2N_CC fn_80076000(uint32_t pc)\n{");
+        CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_80075000(uint32_t pc)\n{");
+        CHECK_CONTAINS(files[1].text, "\nuint32_t PS2N_CC fn_80076000(uint32_t pc)\n{");
     }
 
     // An executable that ran nothing outside its own makes the image all the
-    // same, in as many files, its tables holding nothing.
+    // same, its tables holding nothing, and no other file.
     Program none;
     none.elf = &pieces;
     const std::vector<GeneratedFile> empty = generateFiles(none, go);
-    CHECK_EQ(empty.size(), size_t{5});
-    if (!empty.empty()) CHECK_CONTAINS(empty[0].text, "{0, 0, nullptr, 0, 0, 0, 0},   // (none)");
+    CHECK_EQ(empty.size(), size_t{1});
+    if (!empty.empty()) CHECK_CONTAINS(empty[0].text, "{0, 0, nullptr, 0, 0, 0, 0, nullptr},   // (none)");
 
     // Two different words captured at one address: the first is kept, and said
     // (once, for every piece that disagrees).

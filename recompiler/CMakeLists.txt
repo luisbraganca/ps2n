@@ -16,7 +16,9 @@ add_library(ps2n_recomp STATIC
     src/vu_codegen.h
 )
 target_include_directories(ps2n_recomp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(ps2n_recomp PUBLIC ps2n_core)
+# The generator writes the functions on every core (ADR 0074).
+find_package(Threads REQUIRED)
+target_link_libraries(ps2n_recomp PUBLIC ps2n_core Threads::Threads)
 ps2n_set_warnings(ps2n_recomp)
 
 add_executable(ps2n-recomp src/main.cpp)

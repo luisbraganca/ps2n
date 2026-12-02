@@ -1,9 +1,9 @@
 # ADR 0073: A file is compiled again only where its code changes
 
 - Date: 2026-12-01
-- Status: accepted (the maintainer's words, below). Built and checked; committed
-  and pushed at their word. Their game folders get it after the commit, at their
-  word. In no release.
+- Status: accepted (the maintainer's words, below). Built, checked, committed and
+  pushed (`dd09308`), and given to the maintainer's game folders, at their word;
+  in no release.
 
 ## Context
 
@@ -166,12 +166,20 @@ Their answers, on 2026-12-02:
 
 How they were read:
 
-- **Committed and pushed.**
-- **Their game folders** are given these programs after the commit, as
-  docs/development.md says ("The maintainer's game folders brought up to date"):
-  every game compiled once in full.
-- **The trial copies go after the commit:** `kit78`, `kit79`, `kit79-toolchain`,
-  `kit80`, the four `halves-toolchain-*`, `halves`, `halves-src`, `shots73c` and
-  `kit79-counts.profdata` of `build\measure`, and inside WSL `build/measure-73`.
+- **Committed and pushed** (`dd09308`).
+- **Their game folders** were given these programs the same morning from that
+  commit, as docs/development.md says ("The maintainer's game folders brought up
+  to date"): the eight on Windows in 14 minutes, the PS2Native folder made again
+  and the checks included. Each compiled its whole game once, 1,367 files in 780 s
+  of compiling, where the rehearsal on copies took 782; the start of a session of
+  each of the six that have one, run again, is the session at 18 of 18
+  fingerprints; the wizard, asked again, changed nothing; the memory cards are as
+  they were. Inside WSL the PS2Native folder alone, which has no game.
+- **The trial copies were deleted** after the commit: `kit78`, `kit79`,
+  `kit79-toolchain`, `kit80`, the four `halves-toolchain-*`, `halves`,
+  `halves-src`, `shots73c` and `kit79-counts.profdata` of `build\measure` (12.1 GB;
+  431.3 GB free before, 443.5 after), and inside WSL `build/measure-73` (3.0 GB),
+  whose four logs are kept in `build\wsl\measure-73-logs`. Everything in them was
+  a copy, or made by the trial from sessions kept elsewhere, and no list named one.
   The scripts and the logs stay.
 - **The fourth they did not answer:** what comes next is still theirs to say.

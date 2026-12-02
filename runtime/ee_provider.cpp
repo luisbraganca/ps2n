@@ -326,7 +326,7 @@ namespace
 		const ImageInfo* image;
 		u64 epoch;
 		Block* block;
-		u32 index;
+		u32 pc; // the leader's
 		u32 body;
 		u32 answer;
 		// Where another image holds the version of code run outside the
@@ -337,9 +337,9 @@ namespace
 	constexpr u32 kKnownSize = 1u << 10;
 	Known s_known[kKnownSize];
 
-	__fi Known& KnownPlace(u32 index, u32 body)
+	__fi Known& KnownPlace(u32 pc, u32 body)
 	{
-		return s_known[(index + body * 0x9E37u) & (kKnownSize - 1)];
+		return s_known[((pc >> 2) + body * 0x9E37u) & (kKnownSize - 1)];
 	}
 
 	// A block of a page that is not write-protected, in a function's own code:
@@ -428,7 +428,8 @@ namespace
 	// Puts `image` in use. Nothing is known of any of its blocks yet.
 	void Use(const ImageInfo& image)
 	{
-		std::memset(image.blocks, 0, image.leader_count * sizeof(u32));
+		for (u32 i = 0; i < image.function_count; i++)
+			std::memset(image.functions[i].blocks, 0, image.functions[i].leader_count * sizeof(u32));
 		s_in_use.push_back({&image});
 		s_missing[&image].resize(((image.text_end - image.text_start) / 4 + 63) / 64, 0);
 		s_dispatching = s_static_enabled;
@@ -562,6 +563,16 @@ namespace
 		const u32* end = begin + image.leader_count;
 		const u32* it = std::lower_bound(begin, end, pc);
 		return (it != end && *it == pc) ? static_cast<s32>(it - begin) : -1;
+	}
+
+	// Compiled code asked about a block at an address that is no leader of its
+	// image. This cannot happen unless the recompiler and the runtime disagree;
+	// it stops the run.
+	[[noreturn, gnu::noinline]] void NotALeader(const ImageInfo& image, u32 pc)
+	{
+		Console.Error("ps2n: compiled code of %s asked about a block at %08X, where it has no leader", image.name, pc);
+		pxFailRel("ps2n: compiled code asked about a block where its image has no leader");
+		std::abort();
 	}
 
 	// The function of the image that can be entered at `pc`, or -1.
@@ -2179,12 +2190,12 @@ bool ps2n::ee::ExecuteOwn(uint32_t code, uint32_t pc)
 
 uint32_t ps2n::ee::blockExit = 0;
 
-uint32_t ps2n::ee::blockAsk(const ImageInfo& image, uint32_t index)
+uint32_t ps2n::ee::blockAsk(const ImageInfo& image, uint32_t pc)
 {
 	uint32_t block = 0;
-	const uint32_t pc = blockStart(image, index, 0, &block);
+	const uint32_t next = blockStart(image, pc, 0, &block);
 	if (block == 0)
-		blockExit = pc;
+		blockExit = next;
 	return block;
 }
 
@@ -2200,12 +2211,12 @@ namespace
 	[[gnu::noinline]] u32 CheckedChanged(Checked& c)
 	{
 		blocks::DiscardManual(*static_cast<Block*>(c.block));
-		return ps2n::ee::blockAsk(*c.image, c.index);
+		return ps2n::ee::blockAsk(*c.image, c.pc);
 	}
 	[[gnu::noinline]] u32 CheckedPageProtected(Checked& c)
 	{
 		blocks::ResetManualPage(*static_cast<Block*>(c.block));
-		return ps2n::ee::blockAsk(*c.image, c.index);
+		return ps2n::ee::blockAsk(*c.image, c.pc);
 	}
 } // namespace
 
@@ -2247,10 +2258,9 @@ uint32_t ps2n::ee::checkedAnswer(uint32_t id)
 	return c.answer;
 }
 
-uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t body, uint32_t* out)
+uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t body, uint32_t* out)
 {
 	*out = 0;
-	const u32 addr = image.leaders[index];
 	if (body != kBodyFunction)
 		s_stats.variant_asks++;
 
@@ -2258,8 +2268,8 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 	// body, compiled code still able to run it. What is left to do is what the
 	// recompiler's code for it does at every execution, for a block of a page
 	// that is not write-protected (Known).
-	Known& known = KnownPlace(index, body);
-	if (known.epoch == blocks::epoch && known.image == &image && known.index == index && known.body == body && s_dispatching) [[likely]]
+	Known& known = KnownPlace(addr, body);
+	if (known.epoch == blocks::epoch && known.image == &image && known.pc == addr && known.body == body && s_dispatching) [[likely]]
 	{
 		cpuRegs.pc = addr;
 		if (known.other)
@@ -2278,6 +2288,14 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 		// Thrown away: its words changed, or its page is protected again. As
 		// below, what is formed there now is what runs.
 	}
+
+	// The leader's place among the image's, which compiled code does not
+	// name (ADR 0074), and its function's, whose table holds what compiled
+	// code is told of the block.
+	const s32 leader = LeaderIndex(image, addr);
+	if (leader < 0) [[unlikely]]
+		NotALeader(image, addr);
+	const u32 index = static_cast<u32>(leader);
 
 	for (;;)
 	{
@@ -2369,7 +2387,7 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 					// while nothing changes; and the dispatcher enters the other
 					// image here from now on.
 					s_stats.redirected_versions++;
-					known = {&image, blocks::epoch, block, index, body, 0, other};
+					known = {&image, blocks::epoch, block, addr, body, 0, other};
 					const s32 entry = FindEntry(holder, addr);
 					CacheEntry& e = s_cache[(addr >> 2) & (kCacheSize - 1)];
 					if (entry >= 0 && e.pc == addr)
@@ -2404,7 +2422,8 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 			const bool manual = (block->flags & blocks::kManual) != 0;
 			const bool in_table = body == kBodyFunction && !hooked && *out >= ps2n::ee::kCheckedLimit;
 			u32 checked = 0;
-			u32* const place = &image.blocks[index];
+			const FunctionInfo& own = *FunctionOf(image, addr);
+			u32* const place = &own.blocks[index - own.first_leader];
 			// One place at a time knows a block: the one zeroed when it is
 			// thrown away. Another that knew it (of an image over the same
 			// addresses, used before) asks again.
@@ -2422,7 +2441,7 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 				// From now on the function's label compares the block's words
 				// itself, until the block is thrown away.
 				s_checked[checked] = {block->host, block->words.data(), static_cast<u32>(block->words.size()),
-					static_cast<u32>(block->words.size()) & 0xFFFFu, blocks::ManualCount(*block), *out, index, &image, place, block};
+					static_cast<u32>(block->words.size()) & 0xFFFFu, blocks::ManualCount(*block), *out, addr, &image, place, block};
 				*place = checked;
 				block->cache = place;
 			}
@@ -2430,7 +2449,7 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t index, uint32_t b
 			{
 				// Its label asks every time: the answer is kept, for as long as
 				// it holds.
-				known = {&image, blocks::epoch, block, index, body, *out};
+				known = {&image, blocks::epoch, block, addr, body, *out};
 			}
 			MarkRan(image, addr);
 			s_stats.blocks_compiled++;
@@ -2869,10 +2888,11 @@ uint32_t ps2n::ee::leave(uint32_t pc, uint32_t eighths, uint32_t start)
 	return MustUnwind() ? kUnwind : cpuRegs.pc;
 }
 
-void ps2n::ee::badEntry(const ImageInfo& image, uint32_t function, uint32_t pc)
+void ps2n::ee::badEntry(const ImageInfo& image, uint32_t start, uint32_t pc)
 {
-	Console.Error("ps2n: compiled function %08X-%08X of %s was entered at %08X, where it has no label", image.functions[function].start,
-		image.functions[function].end, image.name, pc);
+	const FunctionInfo* f = FunctionOf(image, start);
+	Console.Error("ps2n: compiled function %08X-%08X of %s was entered at %08X, where it has no label", start, f ? f->end : start,
+		image.name, pc);
 	pxFailRel("ps2n: a compiled function was entered at an address it has no label for");
 	std::abort();
 }

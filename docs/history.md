@@ -999,3 +999,25 @@ Updates of the copies took 10 to 203 s of compiling where 723 compile everything
 a whole compile takes 7% longer for it, and the update that brings it compiles every
 game once. docs/app-log.md, "A file compiled again only where its code changes (ADR
 0073)".
+
+At their word it was committed, and their folders were given it the next morning:
+each of the eight compiled its game once in full, thirteen minutes in all, as the
+rehearsal had it.
+
+Asked what next, the maintainer chose the last slow case: a game's own compile after
+a session that met new code outside its executable, 52 s on Jak and Daxter's copy
+(ADR 0074). Two things made it slow. The recompiler looked every word of that code
+up among the thousands of pieces of memory it is made of, one by one: 19 of the 20
+s of translating. And every block's place in what the runtime tells compiled code
+was a number counted over the whole image, written into the code, so that one
+function more changed every file after it; the same held for a new place to enter an
+executable at, which had all of Killzone's executable compiled again, 89 s. Now an
+address is looked up by halves and the C++ written on every core, the same text;
+each file holds what the runtime says of its own functions' blocks and declares what
+it names; and the code outside an executable is in a file for each 64 KB of
+addresses. On the copies such a session compiles two files: 9 s for Jak and Daxter,
+7.5 for Gran Turismo 3, 12 for Killzone's new entry. Every object a session's compile
+left is the one a whole compile makes; a whole compile is quicker than before, play
+takes what it took, and the update that brings it compiled copies of their eight
+folders once in full, 745 s where the update before took 780. docs/app-log.md, "After
+a session, only what it met compiled (ADR 0074)".

@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-01. This section is replaced when it changes, never added to.
+As of 2026-12-02. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -56,7 +56,10 @@ As of 2026-12-01. This section is replaced when it changes, never added to.
 - **In `main`, in no release:** an update of a game's folder compiles again only
   what its newer programs change of its game (ADR 0072), and a file of it only
   where its code changes (ADR 0073: inline assembly goes into `ps2n/asm.h` and no
-  other header).
+  other header); after a session, only the files of the code it met (ADR 0074:
+  each file of a game's code holds what the runtime says of its own functions'
+  blocks, and declares what it names; the code outside an executable is in a
+  file for each 64 KB of addresses).
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -67,13 +70,13 @@ As of 2026-12-01. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have the programs of `8404727` since 2026-12-01
-  (0.6's, with ADR 0072).
+  their eight game folders have the programs of `dd09308` since 2026-12-02
+  (0.6's, with ADR 0072 and ADR 0073).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too and which PCSX2 itself
   has since v2.9.201. The newest on 2026-11-30, v2.9.206, is not looked into, at
-  the maintainer's word. The module version is 7.
+  the maintainer's word. The module version is 7 in 0.6, 8 in `main` (ADR 0074).
 - **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
   Veronica X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's
@@ -259,7 +262,7 @@ They hold whatever the task. The decision each comes from is in
 | Giving the maintainer's game folders new programs | `docs/development.md`, "The maintainer's game folders brought up to date" |
 | Running anything long, or opening a window | `docs/development.md`, "Batches on a computer someone is playing on" |
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
-| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073 |
+| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074 |
 | The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060 |
 | A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |

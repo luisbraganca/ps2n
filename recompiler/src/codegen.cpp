@@ -8,16 +8,22 @@
 #include "ps2n/waitloop.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
+#include <exception>
 #include <initializer_list>
+#include <map>
+#include <mutex>
+#include <set>
 #include <sstream>
+#include <thread>
 #include <unordered_map>
 
 namespace ps2n::recomp {
 
 using namespace r5900;
 
-const char* const kGeneratorName = "ps2n-recomp 0.11.0";
+const char* const kGeneratorName = "ps2n-recomp 0.12.0";
 
 namespace {
 
@@ -359,25 +365,23 @@ std::unordered_map<uint32_t, uint32_t> decideCop2(const Program& prog, bool flag
     return decided;
 }
 
-// Where each function's leaders begin in the image's list of all of them; and
-// what the recompiler decided of the program's COP2 instructions (decideCop2),
-// which every function's code is written with.
+// Where what the runtime says of each block of a function is kept: in the
+// array of the file the function is in, from the place of its first leader
+// on (FunctionInfo::blocks), so that a file's code names nothing of the
+// others' but their functions; and what the recompiler decided of the
+// program's COP2 instructions (decideCop2), which every function's code is
+// written with.
 struct LeaderIndex {
-    std::vector<uint32_t> first;   // by function
+    std::vector<std::string> arrays;   // by file
+    std::vector<uint32_t> file;        // by function
+    std::vector<uint32_t> first;       // by function: the place of its first leader in its file's array
     std::unordered_map<uint32_t, uint32_t> cop2;
 
-    explicit LeaderIndex(const Program& p) {
-        uint32_t n = 0;
-        for (const Function& f : p.functions) {
-            first.push_back(n);
-            n += static_cast<uint32_t>(f.leaders.size());
-        }
-    }
-
-    // The index of leader `addr` of `f`.
-    uint32_t of(const Program& p, const Function& f, uint32_t addr) const {
+    // The place of leader `addr` of `f`, as C++.
+    std::string slot(const Program& p, const Function& f, uint32_t addr) const {
         const auto it = std::lower_bound(f.leaders.begin(), f.leaders.end(), addr);
-        return first[p.indexOf(f)] + static_cast<uint32_t>(it - f.leaders.begin());
+        const uint32_t i = p.indexOf(f);
+        return strprintf("%s[%u]", arrays[file[i]].c_str(), first[i] + static_cast<uint32_t>(it - f.leaders.begin()));
     }
 };
 
@@ -452,13 +456,14 @@ public:
     // of its labels.
     FunctionEmitter(const Program& p, const LeaderIndex& leaders, const Function& f, int variant, const GenerateOptions& o,
                     GenerateStats& s, const LabelInfo& info)
-        : p_(p), leaders_(leaders), f_(f), variant_(variant), opt_(o), stats_(s), index_(p.indexOf(f)), atLabel_(info.states),
-          needIn_(info.needs) {}
+        : p_(p), leaders_(leaders), f_(f), variant_(variant), opt_(o), stats_(s), atLabel_(info.states), needIn_(info.needs) {}
 
     // What this pass found: the ways into each label, and what the code from
     // each label on reads first.
     const Arrivals& arrivals() const { return arrivals_; }
     const LabelStates& needs() const { return needs_; }
+    // The functions its code calls or jumps to by name, each as often as it does.
+    const std::vector<uint32_t>& calls() const { return calls_; }
 
     std::string emit() {
         emitBody();
@@ -472,7 +477,8 @@ public:
             out = strprintf("// %s  %08X-%08X  variant %d: other code a run found there\n", f_.displayName().c_str(), f_.start, f_.end,
                             variant_);
         // Local to the translation unit when there is only one.
-        out += std::string(opt_.parts > 1 ? "" : "static ") + "uint32_t PS2N_CC " + fnName(f_, variant_) + "(uint32_t pc)\n{\n";
+        const bool split = opt_.parts > 1 || opt_.addressSpan != 0;
+        out += std::string(split ? "" : "static ") + "uint32_t PS2N_CC " + fnName(f_, variant_) + "(uint32_t pc)\n{\n";
         // The eighths of a cycle counted in the block so far; where the block
         // began; what the runtime said of it; the cycle count (recomp.h).
         out += "\tuint32_t acc = 0;\n";
@@ -510,7 +516,7 @@ public:
         out += "\tswitch (pc)\n\t{\n";
         for (uint32_t a : f_.leaders) out += "\t\tcase " + hex(a) + ": goto " + entry(a) + ";\n";
         if (needsDispatch_) out += "\t\tdefault: PS2N_JUMP(ps2n::ee::jump, pc);\n";
-        else out += strprintf("\t\tdefault: ps2n::ee::badEntry(image, %u, pc);\n", index_);
+        else out += strprintf("\t\tdefault: ps2n::ee::badEntry(image, %s, pc);\n", hex(f_.start).c_str());
         out += "\t}\n";
         out += body_;
         out += entries_;
@@ -525,7 +531,7 @@ private:
     int variant_;
     const GenerateOptions& opt_;
     GenerateStats& stats_;
-    uint32_t index_;
+    std::vector<uint32_t> calls_;
 
     // The instruction at `a` as this function, or this variant of it, has it.
     Insn insn(uint32_t a) const { return p_.insn(f_, variant_, a); }
@@ -1356,8 +1362,8 @@ private:
     // branch that closes it (fixedLoopBranch).
     void fixedBlockEnd(uint32_t eighths, const std::string& next) {
         put();
-        line(strprintf("PS2N_BLOCK_END_FIXED(acc, %uu, %s, %s, %u);", eighths, next.c_str(), hex(fixedHead_).c_str(),
-                       leaders_.of(p_, f_, fixedHead_)));
+        line(strprintf("PS2N_BLOCK_END_FIXED(acc, %uu, %s, %s, %s);", eighths, next.c_str(), hex(fixedHead_).c_str(),
+                       leaders_.slot(p_, f_, fixedHead_).c_str()));
     }
 
     // Whether the code from the target of `branch` up to it, with its delay
@@ -1454,6 +1460,7 @@ private:
         putOnTheWayOut();
         if (const Function* g = p_.entryAt(target)) {
             line("PS2N_JUMP(" + fnName(g->start) + ", " + hex(target) + ");");
+            calls_.push_back(g->start);
             return;
         }
         // Not an entry of anything compiled: the dispatcher interprets it.
@@ -1464,16 +1471,21 @@ private:
     // callee may change any register: afterwards the locals hold nothing.
     void call(uint32_t target, uint32_t ret) {
         put();
-        if (const Function* g = p_.entryAt(target)) line("PS2N_CALL(" + fnName(g->start) + ", " + hex(target) + ", " + hex(ret) + ");");
-        else line("PS2N_CALL_DYNAMIC(" + hex(target) + ", " + hex(ret) + ");");
+        if (const Function* g = p_.entryAt(target)) {
+            line("PS2N_CALL(" + fnName(g->start) + ", " + hex(target) + ", " + hex(ret) + ");");
+            calls_.push_back(g->start);
+        } else {
+            line("PS2N_CALL_DYNAMIC(" + hex(target) + ", " + hex(ret) + ");");
+        }
         forget();
     }
 
-    // What a block does when it begins at leader `a` of this function.
+    // What a block does when it begins at leader `a` of this function: the
+    // function's own code reads the runtime's word about it from its place,
+    // and a variant asks the runtime every time, by the leader's address.
     void blockStart(uint32_t a) {
-        const uint32_t index = leaders_.of(p_, f_, a);
-        if (variant_ < 0) line(strprintf("PS2N_BLOCK_START(%u, %s);", index, hex(a).c_str()));
-        else line(strprintf("PS2N_BLOCK_START_VARIANT(%u, %s, %d);", index, hex(a).c_str(), variant_));
+        if (variant_ < 0) line(strprintf("PS2N_BLOCK_START(%s, %s);", leaders_.slot(p_, f_, a).c_str(), hex(a).c_str()));
+        else line(strprintf("PS2N_BLOCK_START_VARIANT(%s, %d);", hex(a).c_str(), variant_));
     }
 
     // ---- instructions ---------------------------------------------------------
@@ -1831,9 +1843,10 @@ private:
 
 // Function `f`, or its variant `variant`, as C++. It is generated a few times
 // first, each time with the labels' states the time before found, to settle
-// what the locals hold at each label; then once more, counted in `stats`.
+// what the locals hold at each label; then once more, counted in `stats`, the
+// functions its code calls or jumps to by name added to `calls`.
 std::string emitFunction(const Program& prog, const LeaderIndex& leaders, const Function& f, int variant, const GenerateOptions& options,
-                         GenerateStats& stats) {
+                         GenerateStats& stats, std::vector<uint32_t>& calls) {
     LabelInfo info;
     for (int pass = 0; pass < kStatePasses; ++pass) {
         GenerateStats scratch;
@@ -1844,7 +1857,60 @@ std::string emitFunction(const Program& prog, const LeaderIndex& leaders, const 
         info = std::move(next);
     }
     FunctionEmitter emitter(prog, leaders, f, variant, options, stats, info);
-    return emitter.emit();
+    std::string text = emitter.emit();
+    calls.insert(calls.end(), emitter.calls().begin(), emitter.calls().end());
+    return text;
+}
+
+// Adds what generating a function counted to `to`.
+void addStats(GenerateStats& to, const GenerateStats& from) {
+    to.delegated += from.delegated;
+    for (const auto& [op, n] : from.delegatedByOp) to.delegatedByOp[op] += n;
+    to.tails += from.tails;
+    to.tailInstructions += from.tailInstructions;
+    to.leaves += from.leaves;
+    to.guards += from.guards;
+    to.cop2 += from.cop2;
+    to.vu0 += from.vu0;
+    to.cop2Moves += from.cop2Moves;
+    to.cop2Decided.insert(to.cop2Decided.end(), from.cop2Decided.begin(), from.cop2Decided.end());
+    to.delayedDisables += from.delayedDisables;
+    to.onLocals += from.onLocals;
+    to.labelsHolding += from.labelsHolding;
+    to.registersAtLabels += from.registersAtLabels;
+    to.idleLoops += from.idleLoops;
+    to.fixedLoops += from.fixedLoops;
+}
+
+// Runs work(i) for every i below `count`, on as many threads as the computer
+// runs at once, and throws again what the first of them that threw threw.
+template <typename Work>
+void forEachAtOnce(size_t count, const Work& work) {
+    const size_t threads = std::min<size_t>(std::clamp(std::thread::hardware_concurrency(), 1u, 64u), count);
+    if (threads <= 1) {
+        for (size_t i = 0; i < count; ++i) work(i);
+        return;
+    }
+    std::atomic<size_t> next{0};
+    std::mutex failing;
+    std::exception_ptr failed;
+    std::vector<std::thread> pool;
+    pool.reserve(threads);
+    for (size_t t = 0; t < threads; ++t) {
+        pool.emplace_back([&] {
+            for (size_t i; (i = next.fetch_add(1)) < count;) {
+                try {
+                    work(i);
+                } catch (...) {
+                    const std::lock_guard<std::mutex> lock(failing);
+                    if (!failed) failed = std::current_exception();
+                    next = count;
+                }
+            }
+        });
+    }
+    for (std::thread& t : pool) t.join();
+    if (failed) std::rethrow_exception(failed);
 }
 
 } // namespace
@@ -1889,8 +1955,8 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     // executable without code is a mistake.
     if (prog.functions.empty() && options.kind == 0) throw Error(prog.elf->name() + ": no functions to compile");
     if (options.parts < 1 || options.parts > 999) throw Error("the number of parts must be between 1 and 999");
-    const bool split = options.parts > 1;
-    if (split && options.headerName.empty()) throw Error("code split into parts needs a name for its header");
+    if (options.addressSpan & (options.addressSpan - 1)) throw Error("the span of addresses a file holds must be a power of two");
+    const bool split = options.parts > 1 || options.addressSpan != 0;
 
     GenerateStats stats;
     stats.functions = prog.functions.size();
@@ -1911,21 +1977,66 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     const std::string open = "namespace ps2n_image_" + options.id + "\n{\n\n";
     const std::string close = "} // namespace ps2n_image_" + options.id + "\n";
 
-    // In one translation unit the functions are local to it. Spread over
-    // several, they are declared in a header all of them include.
-    std::string declarations;
-    for (const Function& f : prog.functions) {
-        const char* linkage = split ? "" : "static ";
-        declarations += linkage + ("uint32_t PS2N_CC " + fnName(f, -1)) + "(uint32_t pc);\n";
-        for (size_t v = 0; v < f.variants.size(); ++v)
-            declarations += linkage + ("uint32_t PS2N_CC " + fnName(f, static_cast<int>(v))) + "(uint32_t pc);\n";
+    // The file each function goes into, and the place of its first leader in
+    // that file's array of what the runtime says of its blocks. In one file,
+    // all of them. In parts, in address order and of about the same number
+    // of instructions each: a program's functions, which runs do not add to.
+    // By spans of addresses, the file of the span its start is in.
+    LeaderIndex leaderIndex;
+    leaderIndex.file.resize(count);
+    leaderIndex.first.resize(count);
+    std::vector<std::string> suffixes; // of the files the functions are in, in order
+    if (!split) {
+        suffixes.push_back(".cpp");
+        leaderIndex.arrays.push_back("blocks");
+    } else if (options.addressSpan) {
+        std::map<uint32_t, uint32_t> spans; // its first address, its file
+        for (const Function& f : prog.functions) spans.emplace(f.start & ~(options.addressSpan - 1), 0);
+        for (auto& [at, file] : spans) {
+            file = static_cast<uint32_t>(suffixes.size());
+            suffixes.push_back(strprintf("_at%08X.cpp", at));
+            leaderIndex.arrays.push_back(strprintf("blocks_at%08X", at));
+        }
+        for (size_t i = 0; i < count; ++i) leaderIndex.file[i] = spans[prog.functions[i].start & ~(options.addressSpan - 1)];
+    } else {
+        for (unsigned i = 1; i <= options.parts; ++i) {
+            suffixes.push_back(strprintf("_part%03u.cpp", i));
+            leaderIndex.arrays.push_back(strprintf("blocks_part%03u", i));
+        }
+        uint64_t instructionsBefore = 0, instructionsInAll = 0;
+        for (const Function& f : prog.functions) instructionsInAll += (f.end - f.start) / 4;
+        for (size_t i = 0; i < count; ++i) {
+            const Function& f = prog.functions[i];
+            leaderIndex.file[i] = static_cast<uint32_t>(std::min<uint64_t>(options.parts - 1, instructionsBefore * options.parts / instructionsInAll));
+            instructionsBefore += (f.end - f.start) / 4;
+        }
     }
+    std::vector<uint32_t> leadersIn(suffixes.size(), 0);
+    for (size_t i = 0; i < count; ++i) {
+        leaderIndex.first[i] = leadersIn[leaderIndex.file[i]];
+        leadersIn[leaderIndex.file[i]] += static_cast<uint32_t>(prog.functions[i].leaders.size());
+    }
+    if (options.cop2Decide) leaderIndex.cop2 = decideCop2(prog, options.cop2FlagHack, options.cop2FullSync);
 
-    // The functions of each part: in address order, and of about the same
-    // number of instructions each.
-    std::vector<std::string> bodies(options.parts);
-    uint64_t instructionsBefore = 0, instructionsInAll = 0;
-    for (const Function& f : prog.functions) instructionsInAll += (f.end - f.start) / 4;
+    // Each function and its variants as C++, on as many threads as the
+    // computer runs at once: the same text as one after another would make.
+    struct Emitted {
+        std::string text;
+        std::vector<uint32_t> calls;
+        GenerateStats stats;
+    };
+    std::vector<Emitted> emitted(count);
+    forEachAtOnce(count, [&](size_t i) {
+        const Function& f = prog.functions[i];
+        Emitted& e = emitted[i];
+        e.text = emitFunction(prog, leaderIndex, f, -1, options, e.stats, e.calls) + "\n";
+        for (size_t v = 0; v < f.variants.size(); ++v) {
+            // Counted apart: a variant is not more of the program, it is the
+            // same place in it again.
+            GenerateStats variantStats;
+            e.text += emitFunction(prog, leaderIndex, f, static_cast<int>(v), options, variantStats, e.calls) + "\n";
+        }
+    });
 
     // The fingerprint of the words from leader `i` of `f`, or of a variant of
     // it, to the next leader or the function's end: what the runtime compares
@@ -1937,8 +2048,16 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
         return static_cast<unsigned long long>(hash.value);
     };
 
-    LeaderIndex leaderIndex(prog);
-    if (options.cop2Decide) leaderIndex.cop2 = decideCop2(prog, options.cop2FlagHack, options.cop2FullSync);
+    // In one file the functions are local to it. Spread over several, each
+    // file declares the functions its code names, its own among them, and
+    // the main file all of them, for its tables.
+    const auto declare = [&](uint32_t start, int variant) {
+        const std::string name = variant < 0 ? fnName(start) : fnName(start) + strprintf("_v%d", variant);
+        return std::string(split ? "" : "static ") + "uint32_t PS2N_CC " + name + "(uint32_t pc);\n";
+    };
+    std::string declarations;
+    std::vector<std::string> bodies(suffixes.size());
+    std::vector<std::set<uint32_t>> named(suffixes.size());
 
     std::string table = "static const FunctionInfo functions[] = {\n";
     std::string leaders = "static const uint32_t leaders[] = {\n";
@@ -1948,12 +2067,15 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     uint32_t leaderCount = 0;
     uint32_t variantCount = 0;
     uint32_t textEnd = 0;
-    for (const Function& f : prog.functions) {
-        std::string& out = bodies[std::min<uint64_t>(options.parts - 1, instructionsBefore * options.parts / instructionsInAll)];
-        instructionsBefore += (f.end - f.start) / 4;
-
-        out += emitFunction(prog, leaderIndex, f, -1, options, stats);
-        out += "\n";
+    for (size_t k = 0; k < count; ++k) {
+        const Function& f = prog.functions[k];
+        const uint32_t file = leaderIndex.file[k];
+        bodies[file] += emitted[k].text;
+        std::string().swap(emitted[k].text);
+        addStats(stats, emitted[k].stats);
+        named[file].insert(f.start);
+        named[file].insert(emitted[k].calls.begin(), emitted[k].calls.end());
+        declarations += declare(f.start, -1);
 
         const uint32_t firstLeader = leaderCount;
         for (size_t i = 0; i < f.leaders.size(); ++i) {
@@ -1964,12 +2086,7 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
 
         const uint32_t firstVariant = variantCount;
         for (size_t v = 0; v < f.variants.size(); ++v) {
-            // Counted apart: a variant is not more of the program, it is the
-            // same place in it again.
-            GenerateStats variantStats;
-            out += emitFunction(prog, leaderIndex, f, static_cast<int>(v), options, variantStats);
-            out += "\n";
-
+            declarations += declare(f.start, static_cast<int>(v));
             const std::string name = strprintf("variant_hashes_%u", variantCount);
             variantHashes += "static const uint64_t " + name + "[] = {\n";
             for (size_t i = 0; i < f.leaders.size(); ++i)
@@ -1979,14 +2096,15 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
             ++variantCount;
         }
 
-        table += strprintf("\t{%s, %s, &%s, %u, %u, %u, %u},\n", hex(f.start).c_str(), hex(f.end).c_str(), fnName(f, -1).c_str(), firstLeader,
-                           leaderCount - firstLeader, firstVariant, variantCount - firstVariant);
+        table += strprintf("\t{%s, %s, &%s, %u, %u, %u, %u, &%s[%u]},\n", hex(f.start).c_str(), hex(f.end).c_str(), fnName(f, -1).c_str(),
+                           firstLeader, leaderCount - firstLeader, firstVariant, variantCount - firstVariant,
+                           leaderIndex.arrays[file].c_str(), leaderIndex.first[k]);
         textEnd = std::max(textEnd, f.end);
     }
     // C++ has no arrays of nothing: an image without code has one element
     // in each table, and counts none.
     if (count == 0) {
-        table += "\t{0, 0, nullptr, 0, 0, 0, 0},   // (none)\n";
+        table += "\t{0, 0, nullptr, 0, 0, 0, 0, nullptr},   // (none)\n";
         leaders += "\t0,   // (none)";
         hashes += "\t0,   // (none)";
     }
@@ -2037,7 +2155,6 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     tables += strprintf("\tfunctions, %zu,\n", count);
     tables += strprintf("\tleaders, segment_hashes, %u,\n", leaderCount);
     tables += strprintf("\tvariants, %u,\n", variantCount);
-    tables += "\tblocks,\n";
     tables += "\t" + cstring(kGeneratorName) + ",\n";
     static const char* const kKinds[] = {"kImageExecutable", "kImageBios", "kImageOutside", "kImageLoaded"};
     if (options.kind > 3) throw Error(strprintf("an image of kind %u", options.kind));
@@ -2047,37 +2164,40 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     tables += "};\n\n";
 
     // What the runtime knows of the block that begins at each leader
-    // (recomp.h); zero until it has said.
-    const std::string blocks = strprintf("uint32_t blocks[%u];\n\n", std::max(leaderCount, 1u));
-
+    // (recomp.h, FunctionInfo::blocks), zero until it has said: in the file
+    // whose functions' code reads it.
+    const std::string include = "#include \"ps2n/recomp.h\"\n\n";
     std::vector<GeneratedFile> files;
     if (!split) {
-        std::string out = banner;
-        out += "#include \"ps2n/recomp.h\"\n\n";
-        out += layerDeclarations + usings + open;
+        std::string out = banner + include + layerDeclarations + usings + open;
         out += "extern const ImageInfo image;\n";
-        out += blocks;
+        out += strprintf("static uint32_t blocks[%u];\n\n", std::max(leaderCount, 1u));
         out += declarations + "\n";
         out += bodies[0];
         out += tables + close;
         files.push_back({".cpp", std::move(out)});
     } else {
-        const std::string include = "#include " + cstring(options.headerName) + "\n\n";
-
         std::string main = banner + include + layerDeclarations + usings + open;
-        main += blocks;
+        main += "extern const ImageInfo image;\n";
+        for (size_t k = 0; k < suffixes.size(); ++k) {
+            if (leadersIn[k]) main += "extern uint32_t " + leaderIndex.arrays[k] + "[];\n";
+        }
+        main += "\n" + declarations + "\n";
         main += tables + close;
         files.push_back({".cpp", std::move(main)});
 
-        std::string header = banner + "#pragma once\n\n#include \"ps2n/recomp.h\"\n\n" + open;
-        header += "extern const ps2n::ee::ImageInfo image;\n";
-        header += strprintf("extern uint32_t blocks[%u];\n\n", std::max(leaderCount, 1u));
-        header += declarations + "\n" + close;
-        files.push_back({".h", std::move(header)});
-
-        const std::vector<std::string> suffixes = generatedSuffixes(options.parts);
-        for (unsigned i = 0; i < options.parts; ++i)
-            files.push_back({suffixes[i + 2], banner + include + usings + open + bodies[i] + close});
+        for (size_t k = 0; k < suffixes.size(); ++k) {
+            std::string text = banner + include + usings + open;
+            text += "extern const ImageInfo image;\n";
+            if (leadersIn[k]) text += strprintf("uint32_t %s[%u];\n", leaderIndex.arrays[k].c_str(), leadersIn[k]);
+            text += "\n";
+            for (uint32_t start : named[k]) text += declare(start, -1);
+            text += "\n";
+            text += bodies[k];
+            std::string().swap(bodies[k]);
+            text += close;
+            files.push_back({suffixes[k], std::move(text)});
+        }
     }
 
     if (statsOut) *statsOut = stats;

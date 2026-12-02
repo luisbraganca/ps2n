@@ -156,6 +156,11 @@ private:
     std::vector<uint8_t> bytes_;
     std::vector<AddrRange> codeRanges_;
     std::vector<AddrRange> dataRanges_;
+    // An image made of pieces has them sorted by address here, none
+    // overlapping another, so that an address is looked up by halves: the
+    // code a game ran outside its executable is thousands of them. Used while
+    // `segments` has as many as this has.
+    std::vector<uint32_t> piecesByAddress_;
     void parseAll();
     uint32_t codeEnd(const ElfSection& s) const;
     const ElfSegment* segmentFor(uint32_t vaddr) const;

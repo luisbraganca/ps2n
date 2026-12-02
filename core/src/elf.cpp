@@ -54,13 +54,33 @@ ElfFile ElfFile::fromPieces(std::string displayName, uint32_t entry, const std::
         s.vaddr = s.paddr = p.address;
         s.filesz = s.memsz = static_cast<uint32_t>(p.bytes.size());
         s.flags = elf::PF_R | elf::PF_X;
-        for (const ElfSegment& other : f.segments) {
-            if (s.vaddr < other.vaddr + other.memsz && other.vaddr < s.vaddr + s.memsz)
-                throw Error(f.name_ + ": " + p.name + " overlaps another piece");
-        }
         f.segments.push_back(s);
         f.codeRanges_.push_back({p.address, p.address + (s.memsz & ~3u), p.name});
         f.bytes_.insert(f.bytes_.end(), p.bytes.begin(), p.bytes.end());
+    }
+
+    // No two pieces may overlap: [a, a + n) and [b, b + m) do where
+    // a < b + m and b < a + n, so a piece of no bytes only strictly inside
+    // another. Looked at by address, a group of pieces at a time that begin
+    // at the same one, against the furthest end of those before.
+    f.piecesByAddress_.resize(f.segments.size());
+    for (size_t i = 0; i < f.segments.size(); ++i) f.piecesByAddress_[i] = static_cast<uint32_t>(i);
+    std::stable_sort(f.piecesByAddress_.begin(), f.piecesByAddress_.end(),
+                     [&](uint32_t a, uint32_t b) { return f.segments[a].vaddr < f.segments[b].vaddr; });
+    uint64_t furthest = 0; // of the pieces at lower addresses
+    for (size_t i = 0; i < f.piecesByAddress_.size();) {
+        const uint32_t at = f.segments[f.piecesByAddress_[i]].vaddr;
+        size_t j = i;
+        size_t withBytes = 0;
+        uint64_t groupEnd = at;
+        for (; j < f.piecesByAddress_.size() && f.segments[f.piecesByAddress_[j]].vaddr == at; ++j) {
+            const ElfSegment& s = f.segments[f.piecesByAddress_[j]];
+            if (at < furthest || (s.memsz && ++withBytes > 1))
+                throw Error(f.name_ + ": " + pieces[f.piecesByAddress_[j]].name + " overlaps another piece");
+            groupEnd = std::max<uint64_t>(groupEnd, uint64_t{at} + s.memsz);
+        }
+        furthest = std::max(furthest, groupEnd);
+        i = j;
     }
     std::sort(f.codeRanges_.begin(), f.codeRanges_.end(), [](const AddrRange& a, const AddrRange& b) { return a.start < b.start; });
     return f;
@@ -201,6 +221,19 @@ uint32_t ElfFile::codeEnd(const ElfSection& s) const {
 }
 
 const ElfSegment* ElfFile::segmentFor(uint32_t vaddr) const {
+    if (!piecesByAddress_.empty() && piecesByAddress_.size() == segments.size()) {
+        // The pieces at the highest address not above it: one of them holds
+        // it, if any piece does (none overlaps another).
+        auto it = std::upper_bound(piecesByAddress_.begin(), piecesByAddress_.end(), vaddr,
+                                   [&](uint32_t a, uint32_t i) { return a < segments[i].vaddr; });
+        if (it == piecesByAddress_.begin()) return nullptr;
+        const uint32_t at = segments[*(it - 1)].vaddr;
+        while (it != piecesByAddress_.begin() && segments[*(it - 1)].vaddr == at) {
+            const ElfSegment& s = segments[*--it];
+            if (vaddr - s.vaddr < s.memsz) return &s;
+        }
+        return nullptr;
+    }
     for (const auto& s : segments)
         if (s.type == elf::PT_LOAD && vaddr >= s.vaddr && vaddr - s.vaddr < s.memsz) return &s;
     return nullptr;
@@ -246,6 +279,17 @@ std::vector<AddrRange> ElfFile::codeRanges() const { return codeRanges_; }
 std::vector<AddrRange> ElfFile::dataRanges() const { return dataRanges_; }
 
 bool ElfFile::isCode(uint32_t vaddr) const {
+    if (!piecesByAddress_.empty() && piecesByAddress_.size() == segments.size()) {
+        // An image made of pieces has a range of code for each, sorted, none
+        // overlapping another.
+        auto it = std::upper_bound(codeRanges_.begin(), codeRanges_.end(), vaddr, [](uint32_t a, const AddrRange& r) { return a < r.start; });
+        if (it == codeRanges_.begin()) return false;
+        const uint32_t at = (it - 1)->start;
+        while (it != codeRanges_.begin() && (it - 1)->start == at) {
+            if ((--it)->contains(vaddr)) return true;
+        }
+        return false;
+    }
     for (const auto& r : codeRanges_)
         if (r.contains(vaddr)) return true;
     return false;

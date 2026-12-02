@@ -23,11 +23,19 @@ struct GenerateOptions {
     // How many files the functions are spread over. With one, everything is
     // in a single translation unit and the functions are local to it. With
     // more, for a program too large to compile as one: the functions go into
-    // that many part files, in address order and of about equal size, a
-    // header declares them, and the main file holds the tables.
+    // that many part files, in address order and of about equal size, and the
+    // main file holds the tables. Each file declares the functions its code
+    // names, and holds what the runtime keeps of its own functions' blocks
+    // (FunctionInfo::blocks): a file's code is what it is whatever the others
+    // hold, so that what a session adds to one function changes one file.
     unsigned parts = 1;
-    // With more than one part: the name the part files include the header by.
-    std::string headerName;
+    // In place of `parts`, for code whose functions come and go as runs
+    // capture more of it (the code a game ran outside its executable): a file
+    // for each span of this many bytes of addresses (a power of two) in which
+    // a function begins, named after the span's first address
+    // (_at00140000.cpp). A function added goes into the file of its span,
+    // and no other function moves.
+    uint32_t addressSpan = 0;
     // What the image holds (ImageInfo::kind in recomp.h): an executable's
     // code (0), a piece of the BIOS (1), the code an executable ran outside
     // its own (2), or an executable another loads itself (3). An image of
@@ -67,7 +75,8 @@ struct GenerateOptions {
 
 // One generated file. `suffix` tells which, and names it once put after the
 // output's stem: ".cpp" is the main file (the only one when there is one
-// part), ".h" the header, "_part001.cpp" and so on the parts.
+// part), "_part001.cpp" and so on the parts, "_at00140000.cpp" and so on
+// the files of spans of addresses.
 struct GeneratedFile {
     std::string suffix;
     std::string text;
@@ -104,8 +113,11 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
 // The generated translation unit, for one part.
 std::string generate(const Program& prog, const GenerateOptions& options, GenerateStats* stats = nullptr);
 
-// The suffixes of the files generateFiles() makes for `parts` parts, in its
-// order: what a build system has to know before the recompiler has run.
+// The suffixes of the files the generators of micro code and IOP code make
+// for `parts` parts (vu_codegen.h, iop_codegen.h), in their order: the main
+// file, a header the others include, the parts. (Those of an EE image are
+// the main file and its parts, "_part001.cpp" and so on, or its files by spans
+// of addresses, which only the recompiler knows.)
 std::vector<std::string> generatedSuffixes(unsigned parts);
 
 // A translation unit that lists images for a host: the array

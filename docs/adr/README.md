@@ -28,7 +28,7 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071 |
@@ -1253,3 +1253,27 @@ The numbers are the records' own; each is in the list below.
   - **The maintainer's answers** ("1. Yes 2. Now 3. Yes"): committed and pushed;
     their game folders given these programs after it, every game compiled once in
     full; the step's trial copies deleted. What comes next they left open.
+- [ADR 0074](0074-after-a-session-only-what-it-met-is-compiled.md): the
+  maintainer's "Ok fix the 50s compile after a session" of 2026-12-02: a game's own
+  compile after a session compiles the files of the code the session met, and
+  translates in seconds.
+  - **Found first:** the recompiler looked every word of the code a game ran
+    outside its executable up among the thousands of pieces of memory it is made of,
+    one by one (19 of Jak and Daxter's 20 s); and every block's place was a number
+    counted over the whole image, written into the code, so that one function more
+    changed every file after it. A new entry inside Killzone's executable had all 65
+    of its files compiled again, 89 s.
+  - **Now** an address is looked up by halves and the C++ written on every core, the
+    same text; each file of a game's code holds what the runtime says of its own
+    functions' blocks and declares what it names; the code outside an executable is
+    in a file for each 64 KB of addresses, in a folder an earlier PS2Native given the
+    game's folder back leaves alone. The module version is 8.
+  - **What it gives,** on copies: new code outside the executable 9.2 s where 52 (Jak
+    and Daxter), 7.5 where 23 (Gran Turismo 3); a new entry in Killzone's executable
+    11.6 s where 89. A whole compile is quicker too. Play takes what it took.
+  - **Checked:** every object a session's compile left is the one a whole compile
+    makes; a folder given back to the committed programs and brought up to date again
+    too; every test passes, on Windows and inside WSL.
+  - **The maintainer's answers** ("1. Commit and push 2. Yes 3. Yes"): committed and
+    pushed; their game folders given these programs after it, every game compiled
+    once in full; the step's trial copies deleted. What comes next they left open.
