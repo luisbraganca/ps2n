@@ -46,6 +46,7 @@
 // needs these operations reproduced there, bit for bit.
 #pragma once
 
+#include "ps2n/asm.h"
 #include "ps2n/ee_memory.h"
 #include "ps2n/ee_state.h"
 #include "ps2n/ops_int.h"
@@ -95,42 +96,12 @@ namespace ps2n::ee::ops
 		inline bool clampResults() { return EmuConfig.Cpu.Recompiler.fpuOverflow; }
 		inline bool clampOperands() { return EmuConfig.Cpu.Recompiler.fpuExtraOverflow; }
 
-		// A register's value from its bits and back: MOVD. (Written as an
-		// intrinsic, the second becomes EXTRACTPS, twice the micro-operations.)
+		// A register's value from its bits: MOVD. (And back: toBits, ps2n/asm.h,
+		// where opaque is too, which every operand of an FP operation below goes
+		// through.)
 		PS2N_FPU_INLINE val::Fpr fromBits(uint32_t bits) { return _mm_castsi128_ps(_mm_cvtsi32_si128(static_cast<int>(bits))); }
-		PS2N_FPU_INLINE uint32_t toBits(val::Fpr v)
-		{
-#if defined(__clang__) || defined(__GNUC__)
-			uint32_t bits;
-			__asm__("movd %1, %0" : "=r"(bits) : "x"(v));
-			return bits;
-#else
-			return static_cast<uint32_t>(_mm_cvtsi128_si32(_mm_castps_si128(v)));
-#endif
-		}
 		// A register's value stored as its 32 bits, from its SSE register.
 		PS2N_FPU_INLINE void store(uint32_t* to, val::Fpr v) { _mm_store_ss(reinterpret_cast<float*>(to), v); }
-
-		// Hides a value from the C++ compiler, and fixes the point at which it
-		// is computed.
-		//
-		// The host's FP control register (rounding toward zero, denormals as
-		// zero) is something the compiler knows nothing about. Given a
-		// constant operand it would fold an operation at compile time, rounding
-		// to nearest; and it is free to move an operation across a change of
-		// the control register. Every operand of an FP operation below goes
-		// through here, and so does a result computed under a temporary
-		// control register, before it is restored.
-		PS2N_FPU_INLINE __m128 opaque(__m128 v)
-		{
-#if defined(__clang__) || defined(__GNUC__)
-			__asm__ volatile("" : "+x"(v));
-			return v;
-#else
-			volatile uint32_t hidden = toBits(v);
-			return fromBits(hidden);
-#endif
-		}
 
 		// The host's FP control register set to `wanted` for the scope, if it
 		// is not that already (LDMXCSR in the recompiler's code).

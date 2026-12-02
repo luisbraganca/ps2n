@@ -17,3 +17,7 @@ tests/sdk/*.frame text eol=lf
 
 # PS2Native's changes to PCSX2 are applied as the same bytes on every platform.
 patches/pcsx2/*.patch text eol=lf
+
+# Where each piece of inline assembly stands is part of what a file of a game's
+# code comes to (docs/adr/0073): the same in every checkout.
+runtime/include/ps2n/asm.h text eol=lf

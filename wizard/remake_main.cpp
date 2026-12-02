@@ -685,8 +685,8 @@ int main(int argc, char* argv[])
 		say(QStringLiteral("new code met: compiling it into %1").arg(QDir::toNativeSeparators(modules)));
 		window.Bring();
 	});
-	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&](int files) {
-		if (files == 0 || !QFileInfo::exists(brought_up_to_date) || !QFileInfo::exists(own_profile))
+	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&]() {
+		if (!QFileInfo::exists(brought_up_to_date) || !QFileInfo::exists(own_profile))
 			return;
 		QSaveFile again(count_again);
 		if (again.open(QIODevice::WriteOnly))

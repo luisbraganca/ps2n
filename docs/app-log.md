@@ -8396,3 +8396,271 @@ alone; the unit tests and the cases it touches ran after it on both systems.
 
 None failed and none was skipped. `unit/wizard` is new among the tools' unit
 tests. The eleven disabled are the ones a module tree has had disabled before.
+
+### The maintainer's answers (2026-12-01)
+
+"1. Yes 2. Now. 3. Yes. 4. ^Yes" (ADR 0072): committed and pushed as `8404727`;
+their game folders given these programs; a step further next (ADR 0073); the
+trial copies deleted.
+
+- **Their eight game folders on Windows,** by `update-games.ps1` with every part,
+  from 10:23:58 to 10:25:30: the PS2Native folder made from `8404727` with nothing
+  differing; each folder taken over (the wizard 4.6 to 8.5 s), nothing compiled in
+  any (about a second of looking), the start of a session of each of the six that
+  have one run again and the session at 18 of 18 fingerprints, the wizard asked
+  again and changing nothing, the memory cards and sessions as they were. Primal's
+  and SSX Tricky's count their play once more after their next session of 3
+  minutes, as both were waiting to before.
+- **Inside WSL** the clone moved to `8404727` and the PS2Native folder made again.
+  It has no game.
+- **Deleted:** what ADR 0072 lists.
+
+## A file compiled again only where its code changes (ADR 0073)
+
+The maintainer's words, on 2026-12-01: "3. Yes."
+
+### Whether two halves make the object one step makes (2026-12-01)
+
+On copies of the maintainer's eight game folders (`build\measure\kit78`; their
+generated C++, 0.6's toolchain, their counts), by `halves-1.ps1`: every file
+compiled in one step, and in two (the front half without the counts).
+
+- **1,343 objects, none other than the one step's,** the two folders with counts
+  among them.
+- **It takes longer.** The folders that ran with nothing beside them: Gran
+  Turismo 3 1.10 times the one step, Primal 1.06, Resident Evil 1.05, SSX Tricky
+  1.05, Secret Agent Clank 1.02. The front half alone is 6% to 22% of it.
+
+### Where a piece of inline assembly stands
+
+The first trial of an update: a comment at the end of `ops_fpu.h`, and 7 of Gran
+Turismo 3's 91 files came to something else, their objects the same.
+
+- **Why.** LLVM's code has, at each piece of inline assembly, a number that says
+  where it stands (`!srcloc`): clang's own count of every character it had read
+  by then, over all files. A comment moves every piece after it. The headers had
+  sixteen pieces: what every division and square root of the FPU goes through
+  (`ops_fpu.h`, two), VU0's host instructions (`ops_vu0.h`, thirteen), one of the
+  EFU's (`vu_ops.h`). Half of most games' files use one.
+- **LLVM's code as text** could be read over for those numbers. It is ten times as
+  large as bitcode (45.8 MB for one of Killzone's files, against 4.6).
+- **Moved into a header of their own** (`ps2n/asm.h`), which the front half is told
+  to read before any other (by its name, since the length of its path counts as
+  well), no other header's change moves them. By `halves-3.ps1` on the eight
+  folders: with a comment of a length of its own at the top of every other header,
+  and a function no file uses, none of 1,335 files comes to anything else. Their
+  1,335 objects, made in two halves with the headers moved, are 0.6's one-step
+  objects, byte for byte.
+
+### What was built
+
+- **`wizard/platform.h`:** `FrontArguments`, `BackArguments`.
+- **`wizard/toolchain.{h,cpp}`:** the note beside each object (`ObjectNote`), what
+  an object is by what its source came to (`CodeOf`); where an earlier PS2Native
+  compiled last, the notes taken away (`CompiledByEarlier`, `ForgetEarlier`); the
+  taking over of a folder of 0.2 to 0.6 taken out (`KeepEarlier` and what it was
+  made of, some 150 lines).
+- **`wizard/pipeline.{h,cpp}`:** the two halves, the note taken away before an
+  object is written and written after; the pieces of the translating
+  (`PiecesOf`), each with a line of its own in `work\translated-from.txt`; a
+  program of a run that was stopped has nothing to say in the next.
+- **`runtime/include/ps2n/asm.h`,** and `ops_fpu.h`, `ops_vu0.h` and `vu_ops.h`
+  without what it has. The runtime takes it too; the module version stays 7, since
+  nothing a module and the runtime share changes.
+- **`tests/unit/wizard_tests.cpp`:** inline assembly in `asm.h` alone. Eleven cases.
+- **`make-game.ps1`** takes the notes away as well; `.gitattributes` gives `asm.h`
+  the same line endings in every checkout, since its length counts in every file.
+- **Built and taken out again:** a step that only read what the files come to after
+  an update that changes nothing, for folders that do not know. The headers' move
+  has everything compiled once, which writes it down.
+
+### The changes, each held to a whole compile (2026-12-01)
+
+As ADR 0072's: something of the trial folder's toolchain is changed, its wizard
+brings a copy up to date, the copy compiles what is left, and then it is compiled
+whole with the same programs (`build\measure\halves-2a.ps1`, `kit79`). An object
+written anew is told by the file's own number on the disk, since one that stands is
+given a new time. "Otherwise" are the objects a whole compile makes otherwise than
+before the change.
+
+| What an update changes | Gran Turismo 3 (129 objects): otherwise | Written | Seconds | Jak and Daxter (128): otherwise | Written | Seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| nothing: every file written anew | 0 | 0 | 1.2 | 0 | 0 | 1.4 |
+| a comment at the end of `ops_fpu.h` | 0 | 0 | 5.2 | 0 | 0 | 7.8 |
+| a comment at the top of `ops_int.h` | 0 | 0 | 5.2 | 0 | 0 | 7.9 |
+| a function no file uses, in `ops_mmi.h` | 0 | 0 | 5.2 | 0 | 0 | 7.7 |
+| an instruction (`PEXCW`) no file uses, made otherwise | 0 | 0 | 5.2 | 0 | 0 | 7.8 |
+| an instruction few files use (`RSQRT.S`), made otherwise | 4 | 4 | 9.6 | 1 | 1 | 20.2 |
+| what every FPU register is stored with, made otherwise | 30 | 30 | 20.9 | 26 | 26 | 33.3 |
+| a function in every file of `ops_fpu_full.h` | 91 | 91 | 22.1 | 90 | 90 | 34.4 |
+| a function in every file of `pcsx2_layout.h` | 125 | 125 | 24.0 | 124 | 124 | 37.6 |
+| the same length, one digit other | 91 | 91 | 22.2 | 90 | 90 | 34.5 |
+| a function in every file of `vu_ops.h` | 21 | 21 | 2.7 | 21 | 21 | 4.3 |
+| a function in every file of `iop_ops.h` | 21 | 21 | 5.5 | 21 | 21 | 6.3 |
+| a comment in `game_module.h` | 0 | 0 | 2.0 | 0 | 0 | 2.4 |
+| `module_entry.cpp` | 4 | 4 | 2.0 | 4 | 4 | 2.4 |
+| the import library | 0 | 0 | 1.9 | 0 | 0 | 2.3 |
+| the linker, another byte | 0 | 0 | 1.9 | 0 | 0 | 2.4 |
+| the recompiler, another byte | 0 | 0 | 7.1 | 0 | 0 | 23.7 |
+| the recompiler, its version another | 2 | 2 | 10.8 | 2 | 2 | 29.8 |
+| the compiler, another byte | 0 | 129 | 24.2 | 0 | 128 | 37.9 |
+| what 9 objects say they are made with | 0 | 0 | 2.1 | 0 | 0 | 2.5 |
+| and what they came to; or cut short | 0 | 9 | 2.8 | 0 | 9 | 3.5 |
+| compiled whole | | 129 | 28 | | 128 | 58 |
+
+- **Every object of an incremental compile is a whole compile's,** in each of
+  them. None that comes out otherwise was missed; none was written needlessly but
+  where the compiler or what is said of an object is another, where it has to be.
+- **0.6's own programs' objects,** made in one step, are these programs' objects
+  made in two halves, at the same place: 129 and 128, none other.
+- **The seconds** are of runs with nothing else on the computer, before the taking
+  over was taken out. The objects are of the final code as well, every change
+  again on Gran Turismo 3's copy; and a function in every file of `asm.h`, which
+  comes out otherwise in all 129 and is written in all.
+- **On four more games' copies,** on the final code, with nothing missed and nothing
+  written needlessly:
+
+| | Jak and Daxter (128 objects) | Primal (77) | Agent Under Fire (221) | Killzone (138) |
+|---|---:|---:|---:|---:|
+| one step against two halves: other objects | 0 | 0 | 0 | 0 |
+| a comment | 0: 7.9 s | 0: 9.4 s | 0: 14.2 s | 0: 12.7 s |
+| `RSQRT.S` | 1: 20.2 s | 3: 16.7 s | 8: 24.4 s | 39: 62.8 s |
+| what every FPU register is stored with | 26: 33.6 s | 66: 56.2 s | 97: 97.8 s | 75: 89.7 s |
+| `asm.h` | all: 37.9 s | all: 55.2 s | all: 102.5 s | all: 93.0 s |
+| the recompiler's version | 2: 29.4 s | 0: 17.7 s | 2: 21.3 s | 2: 23.5 s |
+| compiled whole | 58 s | 63 s | 108 s | 101 s |
+
+- **Inside WSL** on Gran Turismo 3's copy (128 objects, half the processors): the
+  same, for sixteen of the changes, four of them on the final code (a comment,
+  `RSQRT.S`, `asm.h`, the recompiler's version): 0 objects for a comment, 4 for `RSQRT.S`, 90
+  and 124 where every file is another, 2 of 124 for the recompiler's version; and
+  one step against two halves on that copy and on Jak and Daxter's with counts:
+  128 and 128 objects, none other.
+
+### The situations, held to a whole compile the same way
+
+On Gran Turismo 3's copy on Windows and inside WSL (`halves-2c.ps1`, `halves.sh`),
+all as they should be: every one of them with the taking over taken out, and after
+the last thing that was closed (a folder given back to an earlier PS2Native) those
+that it touches again. Those of ADR 0072, and:
+
+- **A compile stopped in the middle of its back halves,** finished; or the update
+  taken back and another made, where the objects written for it have to go: none
+  is said to be what the folder said of it before. No note is ever left without
+  its object.
+- **Stopped while it only looks** (front halves): finished, no object written, none
+  of what the front half wrote left.
+- **An update that has every file looked at and none compiled:** the play is not
+  counted again, and the next update looks at none of them again.
+- **The recompiler's version another:** 2 objects written of 125 looked at; the
+  next update looks at none of the others again, though their sources are newer.
+- **A session's new code,** of each kind: only that kind is translated, and the
+  objects whose code is another are written: on Gran Turismo 3's copy 11 of the
+  IOP's 17 (4.0 s), 6 of the micro code's (2.0 s), 1 of the BIOS's (2.3 s), 1 of
+  the game's (6.2 s; the disc is read for it).
+- **Objects deleted, what is said of them left:** compiled.
+- **A header that does not compile:** it says so, and put right it compiles.
+- **Folders of 0.6,** each way they can stand, and one as `8404727` left it: every
+  object written, once, and nothing after.
+- **A folder given back to 0.6's programs, and one to `8404727`'s,** translated and
+  compiled by them and brought up to date again: every object written, none of what
+  was said before believed. (The second was found rereading the code: `8404727`
+  takes no note away, and a note would have been of an object that is no more. Its
+  own file beside the objects says now that it compiled last, as 0.6's does.)
+- **A game made from nothing** by the wizard (16 s) and by `make-game.ps1`.
+
+### The faults planted
+
+31 in the sources, one at a time, each built and the cases named for it run; all
+caught (`halves-2d.ps1`). New to this step:
+
+| Fault | Caught by |
+|---|---|
+| an object's code told without what its source came to | one instruction made otherwise |
+| without the flags and the counts | other counts |
+| any object with a note taken for the same | one instruction made otherwise |
+| what is said of an object left while it is written anew | a compile stopped: notes without their objects |
+| what is said of an object that is gone believed | objects deleted |
+| an object that stands not given a new time | the recompiler's version: 124 looked at again |
+| a source's time not looked at | the recompiler's version |
+| the inline assembly's header not read first | a comment in `ee_state.h`: 30 objects written |
+| the back half without the counts | one step against two halves |
+| the front half optimized | the same |
+| linked before every file is compiled | a compile stopped |
+| the play counted again wherever a file is looked at; or never | the counts |
+| a piece translated without its capture counted: the micro code's, the IOP's, the BIOS's, the game's | a session's new code of each kind |
+| what a piece wrote not looked at | a file deleted |
+| what is said of a piece kept while it is translated | a translation stopped, its update taken back |
+| the recompiler no part of a piece | the recompiler's version |
+| a piece's failure passed over | a translation that fails |
+| the notes left where an earlier PS2Native compiled last | its file beside the objects |
+| 0.6 not told as one, `8404727` not told as one | the folder given back to each |
+| `asm.h` no part of what every object is made with | a function in it |
+| what a PS2Native up to 0.6 translated taken for what is said | the folder given back to 0.6 |
+
+And five of ADR 0072's again, on this code (those of the taking over went with it),
+the thirty-one all on the final code. Two were not caught at first: the header that
+changed was read after the assembly's anyway, and the stopped compile was looked at
+only once it had been finished. Both cases were made able to. One fault was planted
+wrongly at first (the front half then did not compile at all), and again rightly.
+
+### The eight folders, on copies
+
+Updates of copies of the maintainer's eight game folders, one after another
+(`halves-2g.ps1`, `build\measure\kit78`), on the final code, nothing else running,
+in seconds of compiling. Their first is from `8404727`'s programs to these. The
+wizard's own time is 22 s for each.
+
+| Folder | Objects | The first | Nothing | A comment, EE | `RSQRT.S` | Micro code | Recompiler's version | Whole |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 007 - Agent Under Fire | 470 | 308 | 1.3 | 42.7 | 50.8 (8) | 3.2 | 50.0 (2) | 305 |
+| Agent Under Fire | 221 | 97 | 1.3 | 14.5 | 21.9 (8) | 4.9 | 21.3 (2) | 93 |
+| Gran Turismo 3 | 128 | 26 | 1.3 | 5.4 | 8.8 (4) | 2.9 | 11.0 (2) | 24 |
+| Killzone | 138 | 119 | 1.2 | 13.0 | 82.8 (39) | 3.3 | 23.5 (2) | 123 |
+| Primal | 128 | 72 | 1.2 | 10.3 | 19.0 (3) | 2.8 | 19.0 (2) | 72 |
+| Resident Evil – Code: Veronica X | 77 | 42 | 1.2 | 7.0 | 7.0 (0) | 2.1 | 12.2 (0) | 40 |
+| Secret Agent Clank | 77 | 56 | 1.2 | 4.9 | 4.9 (0) | 2.1 | 7.3 (0) | 55 |
+| SSX Tricky | 128 | 62 | 1.2 | 8.1 | 8.0 (0) | 3.0 | 14.1 (2) | 60 |
+| **All** | 1,367 | **782** | **10** | **106** | **203** (62) | **24** | **158** (12) | **772** |
+| With ADR 0072 alone | | 723 | 10 | 675 | 675 | 22 | 723 | 723 |
+
+- **In brackets** the objects written. The other columns: all 1,367, none, none,
+  134 (the micro code's files, and in each module the entry and its list).
+- **After the five updates** each was compiled whole: every object the same, the two
+  folders with counts too; the memory cards as they were all along.
+- **A whole compile takes 7% longer,** 772 s against 723, the translating in both.
+  (Before the last of the code was settled the same rehearsal gave 765 and 770 s
+  where this one gives 772 and 782, and 1,233 objects written by the first update,
+  `asm.h` being no part of what the IOP's objects were made with then.)
+
+### What a session's own compile takes
+
+On copies of Jak and Daxter's folder, three times each, alone on the computer,
+before the taking over was taken out (which none of these goes through):
+
+| A session that | 0.6 | ADR 0072 | Now |
+|---|---:|---:|---:|
+| ran functions no session ran before, and met no new code | 21.8 to 21.9 s | 0.9 s | 1.1 s |
+| met a new block of micro code | 23.8 to 23.9 s | 23.4 to 25.2 s | 3.2 to 3.3 s |
+| met a new block of IOP code | 25.5 to 25.6 s | 25.5 to 25.8 s | 3.8 to 3.9 s |
+| met new code of the game's outside its executable | 50.3 to 50.5 s | not timed | 52.4 to 53.0 s |
+
+The last has the executable translated (21 s) and all 17 files of the code outside
+it compiled: a block more there moves the others from file to file.
+
+### The tests
+
+On the final code, at below-normal priority on Windows and on half the processors
+inside WSL.
+
+| | The tools' unit tests | The module tree | The development tree |
+|---|---|---|---|
+| Windows | 4 passed | 1,275 passed, 11 disabled | 1,285 passed |
+| Linux (WSL 2, Ubuntu 22.04) | 4 passed | 1,274 passed, 11 disabled | 1,285 passed |
+
+None failed and none was skipped. The eleven disabled are the ones a module tree
+has had disabled before.
+
+The runtime takes `asm.h` too, and is what it was: of the 14,024,704 bytes of its
+code 69,255 differ from those of `8404727`'s, as 69,175 do between two builds of one
+source. It was not timed.

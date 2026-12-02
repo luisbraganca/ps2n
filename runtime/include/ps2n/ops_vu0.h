@@ -67,6 +67,7 @@
 // function for them, and so does PS2Native (ADR 0016).
 #pragma once
 
+#include "ps2n/asm.h"
 #include "ps2n/module.h"
 #include "ps2n/pcsx2.h"
 
@@ -92,82 +93,8 @@ namespace ps2n::ee::vu0
 
 	namespace detail
 	{
-		// ---- the host's floating-point instructions --------------------------------
-		// As microVU emits them: the first operand is the destination and the
-		// first source, which decides which NaN comes out of two. They are written
-		// as assembly so that the C++ compiler neither swaps the operands of an
-		// addition or a multiplication nor computes anything itself: it would
-		// round to nearest and keep denormals, where the host's control register
-		// (the EE's, under which PCSX2's EE recompiler runs these too) says
-		// otherwise.
-
-		PS2N_VU0_INLINE __m128 ADDPS(__m128 a, __m128 b)
-		{
-			__asm__("addps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 ADDSS(__m128 a, __m128 b)
-		{
-			__asm__("addss %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 SUBPS(__m128 a, __m128 b)
-		{
-			__asm__("subps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 MULPS(__m128 a, __m128 b)
-		{
-			__asm__("mulps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 DIVSS(__m128 a, __m128 b)
-		{
-			__asm__("divss %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 MINPS(__m128 a, __m128 b)
-		{
-			__asm__("minps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 MAXPS(__m128 a, __m128 b)
-		{
-			__asm__("maxps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 MINSS(__m128 a, __m128 b)
-		{
-			__asm__("minss %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 SQRTSS(__m128 a)
-		{
-			__asm__("sqrtss %0, %0" : "+x"(a));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 CMPEQPS(__m128 a, __m128 b)
-		{
-			__asm__("cmpeqps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128 CMPNLTPS(__m128 a, __m128 b)
-		{
-			__asm__("cmpnltps %1, %0" : "+x"(a) : "x"(b));
-			return a;
-		}
-		PS2N_VU0_INLINE __m128i CVTTPS2DQ(__m128 a)
-		{
-			__m128i r;
-			__asm__("cvttps2dq %1, %0" : "=x"(r) : "x"(a));
-			return r;
-		}
-		PS2N_VU0_INLINE __m128 CVTDQ2PS(__m128i a)
-		{
-			__m128 r;
-			__asm__("cvtdq2ps %1, %0" : "=x"(r) : "x"(a));
-			return r;
-		}
+		// (The host's floating-point instructions, as microVU emits them, are in
+		// ps2n/asm.h: ADDPS, CVTTPS2DQ and the others.)
 
 		// ---- registers ------------------------------------------------------------
 

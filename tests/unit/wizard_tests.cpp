@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The wizard's rules that need neither Qt nor PCSX2: what a file of C++
 // includes (wizard/include_closure.h, docs/adr/0072), by which a game's folder
-// knows what a changed header is part of.
+// knows what a changed header is part of; and where the headers of a game's code
+// have their inline assembly (docs/adr/0073).
 #include "testing.h"
 
 #include "include_closure.h"
 
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <string>
@@ -136,6 +139,30 @@ TEST_CASE(a_closure_of_several_names_is_of_them_all) {
     CHECK(Names(Of(files, {"ps2n/vu_recomp.h"}), true) == List({"ps2n/b.h", "ps2n/vu_recomp.h"}));
     CHECK(Names(Of(files, {"ps2n/recomp.h", "ps2n/vu_recomp.h", "ps2n/iop_recomp.h"}), true) ==
         List({"ps2n/a.h", "ps2n/b.h", "ps2n/iop_recomp.h", "ps2n/recomp.h", "ps2n/vu_recomp.h"}));
+}
+
+// What a source comes to before it is optimized has in it where each piece of
+// inline assembly stands: all of it is in ps2n/asm.h, which a folder's compile
+// reads before any other header. (A declaration's __asm__("name") is none.)
+TEST_CASE(inline_assembly_is_in_asm_h_alone) {
+    size_t headers = 0, pieces = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(PS2N_HEADERS)) {
+        std::ifstream file(entry.path());
+        CHECK(file.good());
+        headers++;
+        bool found = false;
+        for (std::string line; std::getline(file, line);) {
+            const size_t at = line.find("__asm");
+            if (at == std::string::npos)
+                continue;
+            // A piece of it has operands after a colon, or is volatile.
+            if (line.find(':', at) != std::string::npos || line.find("volatile", at) != std::string::npos)
+                found = true, pieces++;
+        }
+        CHECK(!found || entry.path().filename() == "asm.h");
+    }
+    CHECK(headers > 10);
+    CHECK(pieces == 16);
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }

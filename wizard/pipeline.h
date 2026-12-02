@@ -18,10 +18,12 @@
 // captures are those the modules were compiled from (work/compiled-from.txt,
 // which every compile to play with that ends well writes), and what they are
 // compiled with is what it was, by contents (docs/adr/0072; toolchain.h). Where
-// it is not, it does again only the steps that take what changed: the
-// translating, where the recompiler or the captures did
+// it is not, it does again only the steps that take what changed: the pieces of
+// the translating whose recompiler, captures or disc did
 // (work/translated-from.txt); and the files whose headers, compiler or counts
-// did (made-with.txt beside the objects).
+// did (the note beside each object). Of those it compiles the front half, and
+// the back half only where the source comes to something else than it did
+// (docs/adr/0073).
 //
 // And it is how a game's folder takes a profile of its user's play
 // (docs/adr/0045): the modules compiled to count what of their code runs,
@@ -80,21 +82,10 @@ namespace ps2n::wizard
 	/// What the captures are, with the executables they are for and what they are
 	/// compiled with: what work/compiled-from.txt holds once they are compiled.
 	QString FingerprintOf(const PipelineInput& input, Toolchain& tools);
-	/// What the C++ is translated from and with: the first line of
-	/// work/translated-from.txt, whose second is what is in work/generated since.
-	QString TranslationOf(const PipelineInput& input, Toolchain& tools);
 
 	/// Whether a game's modules are compiled from what its folder holds, with
 	/// `tools`: a compile has nothing to do.
 	bool ModulesStand(const PipelineInput& input, Toolchain& tools);
-
-	/// Before a game's folder is brought up to date, with what its own recompile
-	/// compiles with (recipe.h): where one of 0.2 to 0.6 compiled it last, with
-	/// the toolchain it has still, which that told by its files' sizes and times,
-	/// what it compiled is written down by contents, as it is now
-	/// (docs/adr/0072). Nothing otherwise: it is then compiled again, as it would
-	/// have been.
-	void KeepEarlier(const PipelineInput& input);
 
 	class Pipeline : public QObject
 	{
@@ -114,10 +105,10 @@ namespace ps2n::wizard
 		// The captures hold what the modules were not compiled from, or what they
 		// are compiled with is another: it goes on to compile.
 		void newCode();
-		// So many files of the game's own code are to be compiled, before the first
-		// of them is: what ps2n-recomp wrote, not the module's entry or its list
-		// of images.
-		void compiling(int files);
+		// A file of the game's own code is compiled again, before the first of them
+		// is: one that ps2n-recomp wrote, not the module's entry or its list of
+		// images.
+		void compiling();
 		// What it is doing now, in a few words.
 		void stage(const QString& what);
 		// How many of the files are compiled.
@@ -149,13 +140,17 @@ namespace ps2n::wizard
 		// computer has processors, then `next`.
 		void runAtOnce(std::deque<Job> jobs, std::function<void()> next);
 		void startAtOnce();
-		// Runs the compiles, so many at once.
+		// Runs the compiles, so many at once: the front half of each, and then its
+		// back half where what the source comes to is not what it came to.
 		void startCompiles();
+		void startFront(size_t index);
+		void startBack(size_t index, const QString& code);
+		void compiled(size_t index);
 
 		void fail(const QString& error);
 		QString tool(const QString& name) const;
-		// Whether what is in work/generated is what translating would write.
-		bool translated();
+		// The pieces of the translating whose files are not what they would be.
+		QStringList toTranslate();
 
 		PipelineInput m_in;
 		Toolchain m_tools;
@@ -166,6 +161,7 @@ namespace ps2n::wizard
 		QString m_objects; // the objects' folder
 		QString m_profile; // the counts compiled with, if any
 		QStringList m_profile_arguments; // what the compiler is given for them, or to count
+		QStringList m_pieces; // what to translate, by its pieces' names
 
 		std::deque<Job> m_turn;
 		std::function<void()> m_after_turn;
@@ -178,17 +174,22 @@ namespace ps2n::wizard
 			QString object;
 			bool plain = false; // compiled without counting or counts: module_counts.cpp
 			bool tools = false; // a source of the toolchain's own, told by its contents and not by its time
+			QString made; // what an object of it is made with now (Toolchain::made)
 		};
+		// Runs the compiler on one, then `next` where it ended well.
+		void runCompiler(const Compile& c, const QStringList& arguments, std::function<void()> next);
+
 		std::vector<Compile> m_compiles; // every object a module is linked from
 		std::vector<size_t> m_todo; // of them, those to compile now
 		size_t m_next_compile = 0; // in m_todo
 		int m_compiles_done = 0;
 		int m_compiles_running = 0;
+		int m_back_halves = 0; // the objects written anew
+		bool m_said_compiling = false;
+		QStringList m_flags; // what an object is made with, of the flags and the counts
+		QStringList m_plain_flags; // the same without counts
 		int m_jobs = 1;
 		std::vector<QProcess*> m_compile_processes;
-
-		QStringList m_program_ids; // the game module's list
-		bool m_have_vu = false;
-		bool m_have_iop = false;
+		int m_run = 0; // which start this is: a program of the one before has nothing to say in it
 	};
 } // namespace ps2n::wizard

@@ -1,9 +1,9 @@
 # ADR 0072: An update compiles again only what it changes of a game
 
 - Date: 2026-12-01
-- Status: accepted (the maintainer's words, below). Built and checked; committed
-  and pushed at their word. Their game folders get it after the commit, at their
-  word. In no release.
+- Status: accepted (the maintainer's words, below). Built, checked, committed and
+  pushed (`8404727`), and given to the maintainer's game folders, at their word;
+  in no release.
 
 ## Context
 
@@ -78,7 +78,9 @@ they change nothing.
   translated from. Where it is not, the game is compiled again whole, once, as
   it would have been; and so is one of 0.1, whose compiler was given other flags
   on Linux, and one `make-game.ps1` made, which do not say whose their programs
-  are.
+  are. (Taken out again by
+  [ADR 0073](0073-a-file-is-compiled-again-only-where-its-code-changes.md), with
+  whose headers nothing of such a folder would stand.)
 - **The wizard says which:** that the newer programs change nothing of a game's
   code, or that what they change of it is compiled again before it next starts.
 - **Nothing a game runs changes.** Both the code it is made from and the code it
@@ -203,10 +205,16 @@ Their answers, on 2026-12-01:
 
 How they were read:
 
-- **Committed and pushed.**
-- **Their game folders** are given these programs after the commit, as
-  docs/development.md says ("The maintainer's game folders brought up to date").
+- **Committed and pushed** (`8404727`).
+- **Their game folders** were given these programs the same day from that commit,
+  as docs/development.md says ("The maintainer's game folders brought up to
+  date"): the eight on Windows in 92 s, the PS2Native folder made again and the
+  checks included. Nothing was compiled in any of them; the start of a session of
+  each of the six that have one, run again, is the session at 18 of 18
+  fingerprints; the wizard, asked again, changed nothing; the memory cards are as
+  they were. Inside WSL the PS2Native folder alone, which has no game.
 - **The step further is next,** with a record of its own (ADR 0073).
-- **The trial copies go after the commit:** `kit76`, `kit76-toolchain`, `kit77`
-  and `kit01-72` of `build\measure`, and inside WSL `build/measure-72`. The
-  scripts and the logs stay.
+- **The trial copies were deleted** after the commit: `kit76`, `kit76-toolchain`,
+  `kit77`, `kit01-72` and `update-games-72` of `build\measure` (13.5 GB; 431 GB
+  free before, 444 after), and inside WSL `build/measure-72` (2.3 GB). Everything
+  in them was a copy, and no list named one. The scripts and the logs stay.

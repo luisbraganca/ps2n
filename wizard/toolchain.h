@@ -14,7 +14,10 @@
 //   a file compiled             the compiler and its flags, the counts it is
 //                               compiled with, and the headers that file
 //                               includes, itself or through others
-//                               (wizard/include_closure.h), each by contents
+//                               (wizard/include_closure.h), each by contents;
+//                               where one of those is another, what its source
+//                               comes to in the front half of its compile
+//                               (docs/adr/0073)
 //   linking                     nothing: it takes a second, and is done again
 //                               whenever anything else is
 //
@@ -89,23 +92,32 @@ namespace ps2n::wizard
 	/// that digest (nothing for none).
 	QStringList CompileFlags(bool count, const QString& counts);
 
-	/// Whether a PS2Native up to 0.6 compiled a folder of objects last: it says
-	/// there what its toolchain was, by files' sizes and times (toolchain.txt), and
-	/// nothing of the rest, so that whatever else is said of them is older.
-	bool CompiledUpTo06(const QString& objects);
+	/// What is said of an object, in a file of its own beside it (its name, with
+	/// .made): what it was made with (Toolchain::made), and what its source came to
+	/// when it was made (CodeOf). Taken away before the object is written anew and
+	/// written again after: one that is there is of the object that is there.
+	struct ObjectNote
+	{
+		QString made;
+		QString code;
+	};
+	ObjectNote ReadNote(const QString& object);
+	bool WriteNote(const QString& object, const ObjectNote& note);
+	/// False where it is there still.
+	bool RemoveNote(const QString& object);
 
-	/// `work/objects` (or another folder of objects) says of each of its objects
-	/// what it was made with: made-with.txt, a line to each, "<kind>/<file> <what>".
-	/// Nothing where a PS2Native up to 0.6 compiled them since.
-	QMap<QString, QString> ReadMadeWith(const QString& objects);
-	bool WriteMadeWith(const QString& objects, const QMap<QString, QString>& made);
+	/// What an object is, by what its source came to in the front half of its
+	/// compile (`bitcode`) and what the back half made it an object with: where
+	/// these are what they were, so is the object. Empty where it cannot be read.
+	QString CodeOf(Toolchain& tools, const QStringList& flags, const QString& bitcode);
 
-	/// A game's folder whose objects one of 0.2 to 0.6 compiled. Where that is the
-	/// toolchain the folder has still, by sizes and times, and each of them has its
-	/// source there, what it holds is what they were made with, and is written down
-	/// as it is now. Nothing otherwise, nor where the folder does not say whose its
-	/// programs are (0.1's did not): they are then compiled again, as they would
-	/// have been. True when it was written, with what they told that toolchain by
-	/// in *stamp.
-	bool KeepEarlierObjects(const QString& folder, QString* stamp);
+	/// Whether a PS2Native that knows nothing of these notes compiled a folder of
+	/// objects last: it left a file of its own there (toolchain.txt up to 0.6,
+	/// made-with.txt since until ADR 0073). Whatever else is said of those objects,
+	/// and of the C++, is of what was there before it.
+	bool CompiledByEarlier(const QString& objects);
+
+	/// Where one did, the notes beside the objects are taken away, and then that
+	/// file. False where they cannot be.
+	bool ForgetEarlier(const QString& objects);
 } // namespace ps2n::wizard

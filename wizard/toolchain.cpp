@@ -262,6 +262,7 @@ namespace ps2n::wizard
 		}
 		if (roots.isEmpty())
 			roots.push_back(QString()); // nothing that can be followed: every header
+		roots.push_back(platform::kFirstHeader);
 		text += QStringLiteral("headers\n") + headers(roots);
 		return Sha256OfText(text);
 	}
@@ -277,145 +278,81 @@ namespace ps2n::wizard
 
 	namespace
 	{
-		// What 0.2 to 0.6 compiled a module's source with: written down here, so
-		// that what they compiled is told from what a later PS2Native compiles,
-		// whatever platform.h comes to say. A change there makes these differ,
-		// and those objects are compiled again. (0.1 gave no function a section of
-		// its own on Linux.)
-		QStringList FlagsUpTo06(const QString& counts)
+		// The files a PS2Native that knows nothing of the notes left with its objects.
+		const QStringList kEarlier = {QStringLiteral("toolchain.txt"), QStringLiteral("made-with.txt")};
+		const QString kNote = QStringLiteral(".made");
+
+		// "game_part037.obj" has its note in "game_part037.made".
+		QString NoteOf(const QString& object)
 		{
-#if defined(_WIN32)
-			QStringList flags = {QStringLiteral("/nologo"), QStringLiteral("/c"), QStringLiteral("/X"), QStringLiteral("/clang:-ffreestanding"),
-				QStringLiteral("/Zl"), QStringLiteral("/GS-"), QStringLiteral("/O2"), QStringLiteral("/Ob2"), QStringLiteral("-std:c++20"),
-				QStringLiteral("-msse4.1"), QStringLiteral("/DNDEBUG"), QStringLiteral("/DPS2N_MODULE"),
-				QStringLiteral("-I") + QDir::toNativeSeparators(QDir(QString()).filePath(QStringLiteral("include"))),
-				QStringLiteral("-Werror=global-constructors"), QStringLiteral("-Werror=exit-time-destructors")};
-			const QString prefix = QStringLiteral("/clang:");
-#else
-			QStringList flags = {QStringLiteral("-c"), QStringLiteral("-O3"), QStringLiteral("-DNDEBUG"), QStringLiteral("-std=gnu++20"),
-				QStringLiteral("-fPIC"), QStringLiteral("-msse"), QStringLiteral("-msse2"), QStringLiteral("-msse4.1"),
-				QStringLiteral("-mfxsr"), QStringLiteral("-fvisibility=hidden"), QStringLiteral("-fno-exceptions"),
-				QStringLiteral("-nostdlibinc"), QStringLiteral("-ffreestanding"), QStringLiteral("-fno-stack-protector"),
-				QStringLiteral("-ffunction-sections"), QStringLiteral("-DPS2N_MODULE"),
-				QStringLiteral("-I") + QDir::toNativeSeparators(QDir(QString()).filePath(QStringLiteral("include"))),
-				QStringLiteral("-Werror=global-constructors"), QStringLiteral("-Werror=exit-time-destructors")};
-			const QString prefix;
-#endif
-			if (!counts.isEmpty())
-			{
-				flags += {prefix + QStringLiteral("-fprofile-use=counts"), prefix + QStringLiteral("-Wno-profile-instr-out-of-date"),
-					prefix + QStringLiteral("-Wno-profile-instr-unprofiled"), prefix + QStringLiteral("-Wno-backend-plugin")};
-			}
-#if defined(_WIN32)
-			flags += {QStringLiteral("/Fo"), QString()};
-#else
-			flags += {QStringLiteral("-o"), QString(), QString()};
-#endif
-			if (!counts.isEmpty())
-				flags.push_back(QStringLiteral("counts ") + counts);
-			return flags;
+			const QFileInfo file(object);
+			return file.dir().filePath(file.completeBaseName() + kNote);
 		}
 
-		// What 0.6 told its toolchain by: the size and the time of each file.
-		QString StampUpTo06(const QString& toolchain)
+		// Written as they are, not to a file beside and then renamed: there is one
+		// to every object, and one that is cut short says nothing (ReadNote).
+		bool WritePlain(const QString& path, const QByteArray& bytes)
 		{
-			QStringList files = {Recompiler(), Compiler(), Linker()};
-			files += platform::kToolchainFiles;
-			files += HeaderFiles(toolchain);
-			std::sort(files.begin(), files.end());
-			QString stamp;
-			for (const QString& file : files)
-			{
-				const QFileInfo info(QDir(toolchain).filePath(file));
-				stamp += QStringLiteral("%1 %2 %3\n").arg(file).arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
-			}
-			return stamp;
+			QFile file(path);
+			return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size() && file.flush();
 		}
-
-		// Where the source of an object is: `generated` (what ps2n-recomp wrote)
-		// for the kind's, the toolchain for module_entry and module_counts.
-		QString SourceOf(const QString& kind, const QString& object, const QString& generated, const QString& toolchain)
-		{
-			const QString base = QFileInfo(object).completeBaseName();
-			if (base == QStringLiteral("module_entry") || base == QStringLiteral("module_counts"))
-				return QDir(toolchain).filePath(QStringLiteral("src/%1.cpp").arg(base));
-			if (base == QStringLiteral("registry_") + kind || kind == QStringLiteral("game"))
-				return QDir(generated).filePath(base + QStringLiteral(".cpp"));
-			return QDir(generated).filePath(kind + QLatin1Char('/') + base + QStringLiteral(".cpp"));
-		}
-
-		const QString kMadeWith = QStringLiteral("made-with.txt");
-		const QString kStampUpTo06 = QStringLiteral("toolchain.txt");
 	} // namespace
 
-	bool CompiledUpTo06(const QString& objects)
+	ObjectNote ReadNote(const QString& object)
 	{
-		return QFileInfo::exists(QDir(objects).filePath(kStampUpTo06));
+		// "<made> <code>\n"
+		const QString text = QString::fromUtf8(ReadBytes(NoteOf(object)));
+		ObjectNote note;
+		if (!text.endsWith(QLatin1Char('\n')))
+			return note;
+		const QStringList parts = text.trimmed().split(QLatin1Char(' '));
+		if (parts.size() == 2)
+			note = {parts[0], parts[1]};
+		return note;
 	}
 
-	QMap<QString, QString> ReadMadeWith(const QString& objects)
+	bool WriteNote(const QString& object, const ObjectNote& note)
 	{
-		QMap<QString, QString> made;
-		if (CompiledUpTo06(objects))
-			return made;
-		for (const QString& line : QString::fromUtf8(ReadBytes(QDir(objects).filePath(kMadeWith))).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+		return WritePlain(NoteOf(object), (note.made + QLatin1Char(' ') + note.code + QLatin1Char('\n')).toUtf8());
+	}
+
+	bool RemoveNote(const QString& object)
+	{
+		const QString note = NoteOf(object);
+		return QFile::remove(note) || !QFileInfo::exists(note);
+	}
+
+	QString CodeOf(Toolchain& tools, const QStringList& flags, const QString& bitcode)
+	{
+		const QString code = FileDigest(bitcode);
+		if (code.isEmpty())
+			return QString();
+		return Sha256OfText(
+			QStringLiteral("compiler %1\nflags %2\ncode %3\n").arg(tools.digest(Compiler()), flags.join(QLatin1Char(' ')), code));
+	}
+
+	bool CompiledByEarlier(const QString& objects)
+	{
+		return std::any_of(
+			kEarlier.begin(), kEarlier.end(), [&](const QString& file) { return QFileInfo::exists(QDir(objects).filePath(file)); });
+	}
+
+	bool ForgetEarlier(const QString& objects)
+	{
+		if (!CompiledByEarlier(objects))
+			return true;
+		QDirIterator it(objects, {QStringLiteral("*") + kNote}, QDir::Files, QDirIterator::Subdirectories);
+		while (it.hasNext())
 		{
-			const qsizetype space = line.indexOf(QLatin1Char(' '));
-			if (space > 0)
-				made.insert(line.left(space), line.mid(space + 1).trimmed());
-		}
-		return made;
-	}
-
-	bool WriteMadeWith(const QString& objects, const QMap<QString, QString>& made)
-	{
-		QString text;
-		for (auto it = made.constBegin(); it != made.constEnd(); ++it)
-			text += it.key() + QLatin1Char(' ') + it.value() + QLatin1Char('\n');
-		return WriteBytes(QDir(objects).filePath(kMadeWith), text.toUtf8());
-	}
-
-	bool KeepEarlierObjects(const QString& folder, QString* stamp)
-	{
-		const QDir dir(folder);
-		const QString objects = dir.filePath(QStringLiteral("work/objects"));
-		const QString stamp_file = QDir(objects).filePath(kStampUpTo06);
-		const QString written = QString::fromUtf8(ReadBytes(stamp_file));
-		if (written.isEmpty())
-			return false;
-		// Not one 0.1 compiled, whose flags were others: it wrote no programs.txt.
-		if (!QFileInfo::exists(dir.filePath(QStringLiteral("programs.txt"))))
-			return false;
-		const QString toolchain = dir.filePath(QStringLiteral("toolchain"));
-		*stamp = StampUpTo06(toolchain);
-		QString counts;
-		if (written != *stamp)
-		{
-			counts = FileDigest(dir.filePath(QStringLiteral("captures/profile.profdata")));
-			if (counts.isEmpty() || written != *stamp + QStringLiteral("compiled with the counts %1\n").arg(counts))
+			if (!QFile::remove(it.next()))
 				return false;
 		}
-		Toolchain tools(toolchain);
-		const QString generated = dir.filePath(QStringLiteral("work/generated"));
-		const QStringList flags = FlagsUpTo06(counts);
-		QMap<QString, QString> made;
-		for (const char* kind_name : {"game", "bios", "vu", "iop"})
+		for (const QString& file : kEarlier)
 		{
-			const QString kind = QString::fromLatin1(kind_name);
-			const QDir of_kind(QDir(objects).filePath(kind));
-			for (const QString& object : of_kind.entryList({QStringLiteral("*") + platform::kObject}, QDir::Files))
-			{
-				// An object without its source, and what is in the folder is not
-				// what its compile left there.
-				const QString source = SourceOf(kind, object, generated, toolchain);
-				if (!QFileInfo::exists(source))
-					return false;
-				made.insert(kind + QLatin1Char('/') + object, tools.made(source, flags));
-			}
+			const QString path = QDir(objects).filePath(file);
+			if (QFileInfo::exists(path) && !QFile::remove(path))
+				return false;
 		}
-		if (made.isEmpty() || !WriteMadeWith(objects, made))
-			return false;
-		QFile::remove(stamp_file);
 		return true;
 	}
 } // namespace ps2n::wizard

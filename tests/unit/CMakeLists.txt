@@ -21,8 +21,10 @@ ps2n_set_warnings(ps2n_host_tests)
 add_test(NAME unit/host COMMAND ps2n_host_tests)
 
 # What a file of C++ includes (wizard/include_closure.h, a header of its own
-# that needs neither Qt nor PCSX2).
+# that needs neither Qt nor PCSX2), and where the headers of a game's code have
+# their inline assembly.
 add_executable(ps2n_wizard_tests wizard_tests.cpp)
 target_include_directories(ps2n_wizard_tests PRIVATE "${PROJECT_SOURCE_DIR}/wizard")
+target_compile_definitions(ps2n_wizard_tests PRIVATE PS2N_HEADERS="${PROJECT_SOURCE_DIR}/runtime/include/ps2n")
 ps2n_set_warnings(ps2n_wizard_tests)
 add_test(NAME unit/wizard COMMAND ps2n_wizard_tests)

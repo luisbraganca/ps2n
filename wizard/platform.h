@@ -27,6 +27,8 @@ namespace ps2n::wizard::platform
 		return QStringLiteral("ps2n-%1.dll").arg(kind);
 	}
 	inline const QString kObject = QStringLiteral(".obj");
+	// What the front half of a compile writes (FrontArguments), told by its name.
+	inline const QString kBitcode = QStringLiteral(".bc");
 	inline const QString kCompiler = QStringLiteral("clang-cl.exe");
 	inline const QString kLinker = QStringLiteral("lld-link.exe");
 	// The toolchain's files a module needs beyond its headers and the compiler
@@ -45,6 +47,7 @@ namespace ps2n::wizard::platform
 		return QStringLiteral("ps2n-%1.so").arg(kind);
 	}
 	inline const QString kObject = QStringLiteral(".o");
+	inline const QString kBitcode = QStringLiteral(".bc");
 	// clang links too, through ld.lld beside it, as the development build does.
 	inline const QString kCompiler = QStringLiteral("clang");
 	inline const QString kLinker = QStringLiteral("ld.lld");
@@ -113,6 +116,32 @@ namespace ps2n::wizard::platform
 		arguments += {QStringLiteral("-o"), object, source};
 		return arguments;
 #endif
+	}
+
+	// A source is compiled in two halves (docs/adr/0073), each with everything
+	// CompileArguments gives. The front half makes LLVM's own code of it
+	// (bitcode), before any of it is optimized: what the source comes to, with
+	// nothing in it of the counts, of line numbers, or of what it includes and
+	// does not use. The back half makes that an object. Together they make the
+	// object that the one step of CompileArguments makes, byte for byte.
+	//
+	// LLVM's own code has in it where each piece of inline assembly stands in the
+	// source, counted over everything read by then: the header that has them all
+	// is read before any other, so that no other's change moves them. (By its
+	// name, not its path, whose length would count.)
+	inline const QString kFirstHeader = QStringLiteral("ps2n/asm.h");
+	inline QStringList FrontArguments(const QString& toolchain, const QString& bitcode, const QString& source)
+	{
+#if defined(_WIN32)
+		const QStringList only = {QStringLiteral("/FI") + kFirstHeader, QStringLiteral("-Xclang"), QStringLiteral("-emit-llvm-bc")};
+#else
+		const QStringList only = {QStringLiteral("-include"), kFirstHeader, QStringLiteral("-emit-llvm")};
+#endif
+		return CompileArguments(toolchain, bitcode, source, only + QStringList{QStringLiteral("-Xclang"), QStringLiteral("-disable-llvm-passes")});
+	}
+	inline QStringList BackArguments(const QString& toolchain, const QString& object, const QString& bitcode, const QStringList& extra = QStringList())
+	{
+		return CompileArguments(toolchain, object, bitcode, QStringList{QStringLiteral("-Qunused-arguments")} + extra);
 	}
 
 	// What a module is linked with: its objects listed in a response file;

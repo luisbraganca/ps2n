@@ -982,3 +982,20 @@ inside WSL, for each kind of change and in every situation that was thought of,
 and twenty-five faults planted in the code were each caught, two of them only
 once the checks had been made able to. docs/app-log.md, "Faster updates (ADR
 0072)".
+
+At their word it was committed, their folders were given it (nothing compiled in
+any of the eight), and the step was taken further (ADR 0073). A file is compiled
+in two halves now: the first makes LLVM's own code of it, and where that is what it
+was when the object was made, the second is left out. A first trial had seven of
+91 files come to something else after a mere comment: LLVM's code says where each
+piece of inline assembly stands, counted over everything the compiler had read, and
+half of a game's files have some. The sixteen pieces went from three headers into
+one, which the first half reads before any other, and since then nothing but a
+change of the code changes what a file comes to. Every one of the 1,335 files of
+copies of their eight folders gives the object one step gives, byte for byte; an
+update that changes one of the EE's instructions compiles the files that use it and
+looks at the rest, and a session's new code has only its own kind translated.
+Updates of the copies took 10 to 203 s of compiling where 723 compile everything;
+a whole compile takes 7% longer for it, and the update that brings it compiles every
+game once. docs/app-log.md, "A file compiled again only where its code changes (ADR
+0073)".

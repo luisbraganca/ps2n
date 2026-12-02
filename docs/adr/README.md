@@ -28,7 +28,7 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071 |
@@ -1229,3 +1229,27 @@ The numbers are the records' own; each is in the list below.
     and pushed; their game folders given these programs after it; a step further
     next, which has only the files compiled again whose code a change reaches
     (ADR 0073); the step's trial copies deleted.
+- [ADR 0073](0073-a-file-is-compiled-again-only-where-its-code-changes.md): the
+  maintainer's "3. Yes." of 2026-12-01, to a step further than ADR 0072: a change
+  of the EE's headers, or a new version of the recompiler, has only the files
+  compiled again whose code it changes; and a session's new code only its own
+  kind translated.
+  - **Two halves:** the front half of a file's compile makes LLVM's own code of
+    it, before any optimizing; where that is what it was when the object was made,
+    the object stands and the back half is left out. The two together make the
+    object one step makes, byte for byte.
+  - **Found on the way:** LLVM's code has in it where each piece of inline assembly
+    stands, so a comment in one header had half of a game's files come to something
+    else. All of it is in `ps2n/asm.h` now, which the front half reads first.
+  - **What it costs:** a whole compile takes 7% longer, and the update that brings
+    it compiles every game once in full.
+  - **Checked** as ADR 0072 was, on both systems, 31 faults planted and each caught.
+    What ADR 0072 took over of older folders is taken out again: with the headers
+    moved nothing of it would stand.
+  - **What it gives,** on copies of their eight folders: a comment in a header of
+    the EE's code 106 s of looking where 675 were compiled; one instruction 203; the
+    recompiler's version 158, where 723. A session's new micro code on Jak and
+    Daxter's copy 3.2 s where 0.6 takes 24.
+  - **The maintainer's answers** ("1. Yes 2. Now 3. Yes"): committed and pushed;
+    their game folders given these programs after it, every game compiled once in
+    full; the step's trial copies deleted. What comes next they left open.

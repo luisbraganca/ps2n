@@ -13,6 +13,7 @@ add_library(ps2n-runtime STATIC
 	"${CMAKE_CURRENT_LIST_DIR}/ee_provider.h"
 	"${CMAKE_CURRENT_LIST_DIR}/iop_provider.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/iop_provider.h"
+	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/asm.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ee_memory.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/ee_state.h"
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/iop_ops.h"

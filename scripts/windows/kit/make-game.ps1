@@ -189,6 +189,7 @@ if (-not $PlayOnly) {
     foreach ($said in 'objects\made-with.txt', 'objects\toolchain.txt', 'translated-from.txt', 'compiled-from.txt') {
         Remove-Item -LiteralPath (Join-Path $work $said) -ErrorAction SilentlyContinue
     }
+    Get-ChildItem -LiteralPath $obj -Recurse -File -Filter '*.made' -ErrorAction SilentlyContinue | Remove-Item
     if ($Captures) { Add-Captures (Resolve-Path -LiteralPath $Captures).Path }
     if (Test-Path -LiteralPath $sessions) {
         foreach ($session in (Get-ChildItem -LiteralPath $sessions -Directory)) { Add-Captures $session.FullName }

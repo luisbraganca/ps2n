@@ -502,18 +502,13 @@ namespace ps2n::wizard
 			return false;
 		}
 
-		// What 0.6 and those before it wrote of what they compiled is of their
-		// toolchain's sizes and times, which go with it: first written down by
-		// contents. Then whether these programs change anything of what the game
-		// is compiled from.
+		// Whether these programs change anything of what the game is compiled from.
 		*same = false;
 		QString why;
 		if (Recipe recipe; ReadRecipe(folder, &recipe, &why))
 		{
-			const PipelineInput own = InputOf(QDir(folder.absolutePath()), recipe);
-			KeepEarlier(own);
 			Toolchain tools(input.toolchain);
-			*same = ModulesStand(own, tools);
+			*same = ModulesStand(InputOf(QDir(folder.absolutePath()), recipe), tools);
 		}
 		if (!CopyPrograms(QDir(input.runtime), QDir(input.toolchain), folder, LauncherIn(folder, game.title), error))
 			return false;

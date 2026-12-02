@@ -41,6 +41,7 @@
 // may keep registers in locals of its function between its steps.
 #pragma once
 
+#include "ps2n/asm.h"
 #include "ps2n/ops_vu0.h"
 #include "ps2n/pcsx2.h"
 #include "ps2n/vu_step.h"
@@ -1139,12 +1140,6 @@ namespace ps2n::vu
 		}
 
 		// ---- the EFU's arithmetic ------------------------------------------------------------
-
-		PS2N_VU_OP __m128 DPPS71(__m128 v)
-		{
-			__asm__("dpps $0x71, %0, %0" : "+x"(v));
-			return v;
-		}
 
 		// 1 / x: one loaded into its own register, then SSE_DIVSS. ERCPR,
 		// ERSQRT, ERSADD and ERLENG load it into the register they took for

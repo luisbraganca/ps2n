@@ -316,7 +316,9 @@ compiler asks of a C runtime it defines itself (`_fltused`, and
 the generated code includes takes PS2Native's own headers, `<stdint.h>`,
 `<stddef.h>` and the SSE intrinsics' headers, and nothing of PCSX2's but
 through `ps2n/pcsx2.h`; a field of PCSX2's that compiled code comes to use
-goes into `pcsx2_layout.h` and its check, `runtime/pcsx2_check.cpp`. `test.ps1` and
+goes into `pcsx2_layout.h` and its check, `runtime/pcsx2_check.cpp`. Inline
+assembly goes into `ps2n/asm.h` and no other header (ADR 0073, "What an update
+compiles again" below; `unit/wizard` looks). `test.ps1` and
 `game.ps1` take the same `-BuildDir`. Without `-Module on` the code is
 built into the host as before. `-Module imports` (in a tree of its own,
 `build\windows-clang-imports`) compiles the code as for a module and
@@ -437,15 +439,17 @@ the build tree it needs `deps\windows-x64\deps\bin` on `PATH` and
 
 A game's folder that the wizard brought up to date compiles again, before the
 game next starts, only what its newer programs change of the game
-([ADR 0072](adr/0072-an-update-compiles-again-only-what-it-changes.md);
+([ADR 0072](adr/0072-an-update-compiles-again-only-what-it-changes.md),
+[ADR 0073](adr/0073-a-file-is-compiled-again-only-where-its-code-changes.md);
 `wizard/toolchain.h`, `wizard/pipeline.cpp`). The same rule holds for a
 session's new code.
 
 | Step | Done again where this is another | Said in the folder |
 |---|---|---|
 | Anything at all | a file of the toolchain (the compiler, the linker, the recompiler, a header, the entry's source, the import library) by its contents, the flags, the captures, the order of the functions, the executables, the settings the code is made for | `work\compiled-from.txt` |
-| Translating | the recompiler, the captures, the executables, those settings, the BIOS image's contents, the disc image's name, size or time; or a file of `work\generated` is not there, or of another size | `work\translated-from.txt` |
-| Compiling a file | the compiler, the flags, the counts, the headers that file includes itself or through others; or the file is newer than its object | `made-with.txt` beside the objects |
+| Translating a piece (each executable, the BIOS, the micro code, the IOP code, each module's list) | the recompiler, the captures of its kind, and as it takes them the settings, the BIOS image's contents, the disc image's name, size or time; or a file it wrote is not there, or of another size | `work\translated-from.txt`, a line to a piece |
+| Compiling a file's front half | the compiler, the flags, the counts, the headers that file includes itself or through others; or the file is newer than its object | the note beside the object (`.made`), its first word |
+| Its back half | what the front half came to, the compiler, the flags, the counts | the same, its second word |
 | Linking | whenever anything at all is: it takes a second | |
 
 - **A file of the toolchain is what it holds** (SHA-256), not when it was
@@ -456,11 +460,21 @@ session's new code.
   `#if` counted as taken (`wizard/include_closure.h`; `unit/wizard`). An
   `#include` whose name is not written there (a macro) counts as every header:
   in the headers a game's code includes, write the name.
-- **So a change costs a user what it touches:** nothing for the runtime alone;
-  the micro code or the IOP's code for a header of theirs; nearly everything
-  for `ps2n/recomp.h`, `ps2n/ops_*.h` of the EE and `ps2n/pcsx2_layout.h`; the
-  translating, and the files that come out otherwise, for the recompiler (its
-  version is in every file it writes, so a new version compiles everything).
+- **A file is compiled in two halves.** The front half makes LLVM's own code of
+  it (bitcode), before any optimizing: an eighth of the work, about. The back
+  half makes that an object, and is left out where the front half comes to what
+  it came to when the object was made, by the same compiler with the same flags
+  and counts. The two together make, byte for byte, what one step makes.
+- **All inline assembly is in `ps2n/asm.h`,** which the front half reads before
+  any other header. LLVM's code has in it where each piece of inline assembly
+  stands, counted over everything read by then: a piece in another header would
+  have every file that uses it compiled again after any change of a header's
+  length. `unit/wizard` fails where there is one.
+- **So a change costs a user what it touches:** nothing for the runtime alone; a
+  look at each file that includes it for a header, and then the files whose code
+  it changes; the translating, and the files whose code comes out otherwise, for
+  the recompiler, its version too (as long as that is of the same length: the
+  version is in every file, and the source's length counts as well).
 - **What has to stay so when this code changes:** an object is never taken for
   one that a whole compile would make otherwise. Try it as ADR 0072 did: an
   incremental compile and a whole one of the same programs in the same folder,
@@ -469,14 +483,17 @@ session's new code.
   `[[gnu::used]]`), or an object that was passed over cannot be told from one
   compiled again. A copy in another place is compiled whole there first: LLVM
   names a static function of a profile by its source's path, and the BIOS's
-  four objects come out otherwise at another one.
-- **A folder of 0.2 to 0.6** wrote its toolchain down by sizes and times
-  (`work\objects\toolchain.txt`). The wizard takes it over before it copies the
-  new programs: where that is the toolchain the folder still has, what it holds
-  is written down by contents. The compiler's flags up to 0.6 are written down
-  for that in `toolchain.cpp` (`FlagsUpTo06`) and stay as they are when
-  `platform.h` changes. A folder of 0.1, whose flags were others, or one
-  `make-game.ps1` made has no `programs.txt`, and is compiled whole once.
+  four objects come out otherwise at another one. Try also a folder given back
+  to an earlier PS2Native's programs, which compile it, and forward again: what
+  they do not know of, they leave behind.
+- **A newer compiler, or other flags:** first that the two halves still make, of
+  every file of a few games' folders, with counts and without, the object that
+  one step makes.
+- **A folder of 0.6 or earlier,** or one `make-game.ps1` made, says nothing of
+  what its objects came to and is compiled whole, once. Where a PS2Native that
+  knows nothing of the notes compiled it last (`work\objects\toolchain.txt` up to
+  0.6, `made-with.txt` with ADR 0072 alone), whatever else is said of its objects
+  and its C++ is of those before, and goes.
 
 ## A game compiled into the host
 

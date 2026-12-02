@@ -188,80 +188,234 @@ namespace ps2n::wizard
 				hash.addData(QByteArrayView("fpu full\n"));
 		}
 
-		// The folder's captures, the order its functions are placed in and its
-		// executables, with what they are compiled with (`tools`).
-		QString FingerprintWith(const PipelineInput& input, const QByteArray& tools)
+		QString Hash(const QString& text)
 		{
-			QCryptographicHash hash(QCryptographicHash::Sha256);
-			const QDir own(QDir(input.folder).filePath(QStringLiteral("captures")));
-			AddCaptures(hash, input);
-			// The order the game's functions are placed in (ADR 0044): a session
-			// that ran functions no session ran before has the modules linked again.
-			// Only where there is one, so that a folder without it is as it was.
-			QFile order(own.filePath(QStringLiteral("functions-ran.txt")));
-			if (order.open(QIODevice::ReadOnly))
-			{
-				hash.addData(QByteArrayView("functions-ran\n"));
-				hash.addData(order.readAll());
-				hash.addData(QByteArrayView("\n--\n"));
-			}
-			hash.addData(input.executables.join(QLatin1Char('\n')).toUtf8());
-			hash.addData(tools);
-			AddSettings(hash, input);
-			return QString::fromLatin1(hash.result().toHex());
+			return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
 		}
 
-		// What is in work/generated, each file by its name and its size: not by
-		// its time, which a folder copied elsewhere may have anew.
-		QString Generated(const QString& folder)
+		// A piece of the translating, which needs nothing of the others: what
+		// ps2n-recomp is run with for it, what it is translated from and with, and
+		// what it writes.
+		struct Piece
+		{
+			QString name;
+			QStringList arguments;
+			QString describe; // what the log says it is
+			QString from;
+			QStringList files; // in work/generated: "game_part*", "bios/*"
+			bool disc = false; // it takes an executable from the disc image
+		};
+
+		// The files a piece wrote, each by its name and its size: not by its time,
+		// which a folder copied elsewhere may have anew.
+		QString Written(const QString& folder, const Piece& piece)
 		{
 			const QDir gen(QDir(folder).filePath(QStringLiteral("work/generated")));
 			QStringList files;
-			QDirIterator it(gen.path(), QDir::Files, QDirIterator::Subdirectories);
-			while (it.hasNext())
+			for (const QString& pattern : piece.files)
 			{
-				it.next();
-				files.push_back(QStringLiteral("%1 %2").arg(gen.relativeFilePath(it.filePath())).arg(it.fileInfo().size()));
+				const qsizetype slash = pattern.indexOf(QLatin1Char('/'));
+				const QString where = pattern.left(slash + 1);
+				for (const QFileInfo& file : QDir(gen.filePath(where)).entryInfoList({pattern.mid(slash + 1)}, QDir::Files))
+					files.push_back(QStringLiteral("%1%2 %3").arg(where, file.fileName()).arg(file.size()));
 			}
 			files.sort();
-			return QString::fromLatin1(QCryptographicHash::hash(files.join(QLatin1Char('\n')).toUtf8(), QCryptographicHash::Sha256).toHex());
+			return Hash(files.join(QLatin1Char('\n')));
 		}
 
-		// What work/translated-from.txt holds once the C++ is translated: what
-		// from and with, and what came of it.
-		QString TranslatedFrom(const QString& folder, const QString& from)
+		// The pieces, in the order they are listed in. One that takes an executable
+		// from the disc image has its arguments whole once that is extracted.
+		std::vector<Piece> PiecesOf(const PipelineInput& input, Toolchain& tools)
 		{
-			return from + QLatin1Char('\n') + Generated(folder) + QLatin1Char('\n');
+			const QDir folder(input.folder);
+			const QString disc = folder.filePath(QStringLiteral("work/disc"));
+			const QDir gen(folder.filePath(QStringLiteral("work/generated")));
+			const QDir own(folder.filePath(QStringLiteral("captures")));
+			const auto captured = [&](const char* kind) {
+				const QString file = own.filePath(QString::fromLatin1(kind) + QStringLiteral(".toml"));
+				return QFileInfo::exists(file) ? file : QString();
+			};
+			const QString capture = captured("capture");
+			const QString bios_capture = captured("bios-capture");
+			const QString vu_capture = captured("vu-capture");
+			const QString iop_capture = captured("iop-capture");
+			const QString boot = QDir(disc).filePath(Leaf(input.executables.front()));
+
+			// The settings the game is played with that its code is made for: what
+			// the recompiler decides COP2 instructions with (ADR 0046), the mVU flag
+			// hack among it, and the EE FPU's clamping mode Full (ADR 0069).
+			QStringList made_for;
+			if (input.cop2_full_sync)
+				made_for += {QStringLiteral("--cop2-full-sync"), QStringLiteral("on")};
+			if (!input.cop2_flag_hack)
+				made_for += {QStringLiteral("--cop2-flag-hack"), QStringLiteral("off")};
+			if (input.fpu_full)
+				made_for += {QStringLiteral("--fpu-full"), QStringLiteral("on")};
+			const QString recompiler = tools.translator();
+			const QString settings = made_for.join(QLatin1Char(' '));
+			// The disc image, of which the whole is not read for this, by its name,
+			// its size and its time: one that is moved is the same.
+			const QFileInfo image(input.image);
+			const QString from_disc =
+				QStringLiteral("disc %1 %2 %3").arg(image.fileName()).arg(image.size()).arg(image.lastModified().toMSecsSinceEpoch());
+			const QString captured_code = FileDigest(capture);
+
+			std::vector<Piece> pieces;
+			// As the development build does (tests/tests.cmake): the boot executable
+			// in 64 files, one the game loads itself in one file for each 64 KB of
+			// it, at most 64, the micro code and the IOP code in 16. And the code
+			// sessions met outside the executable in 16 as well, which is all of a
+			// game's own code when its executable is a loader (Gran Turismo 3's).
+			QStringList ids = {QStringLiteral("game")};
+			Piece piece;
+			piece.name = QStringLiteral("game");
+			piece.arguments = {QStringLiteral("compile"), boot, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
+				gen.filePath(QStringLiteral("game.cpp")), QStringLiteral("--parts"), QStringLiteral("64")};
+			piece.arguments += made_for;
+			if (!capture.isEmpty())
+			{
+				piece.arguments += {QStringLiteral("--capture"), capture, QStringLiteral("--outside"), gen.filePath(QStringLiteral("game_outside.cpp")),
+					QStringLiteral("--outside-parts"), QStringLiteral("16")};
+				ids.push_back(QStringLiteral("game_outside"));
+			}
+			piece.describe = QObject::tr("translate %1").arg(Leaf(boot));
+			piece.from = Hash(QStringList{recompiler, settings, from_disc, input.executables.front(), captured_code}.join(QLatin1Char('\n')));
+			piece.files = {QStringLiteral("game.*"), QStringLiteral("game_part*"), QStringLiteral("game_outside*")};
+			piece.disc = true;
+			pieces.push_back(piece);
+			for (qsizetype i = 1; i < input.executables.size(); i++)
+			{
+				const QString file = QDir(disc).filePath(Leaf(input.executables[i]));
+				const QString id = LoadedId(input.executables[i]);
+				const qint64 parts = std::min<qint64>(64, QFileInfo(file).size() / 65536 + 1);
+				piece.name = id;
+				piece.arguments = {QStringLiteral("compile"), file, QStringLiteral("--id"), id, QStringLiteral("--out"),
+					gen.filePath(id + QStringLiteral(".cpp")), QStringLiteral("--loaded-by"), boot};
+				piece.arguments += made_for;
+				if (parts > 1)
+					piece.arguments += {QStringLiteral("--parts"), QString::number(parts)};
+				if (!capture.isEmpty())
+					piece.arguments += {QStringLiteral("--capture"), capture};
+				piece.describe = QObject::tr("translate %1").arg(Leaf(file));
+				piece.from = Hash(
+					QStringList{recompiler, settings, from_disc, input.executables.front(), input.executables[i], captured_code}.join(QLatin1Char('\n')));
+				piece.files = {id + QStringLiteral(".*"), id + QStringLiteral("_part*")};
+				pieces.push_back(piece);
+				ids.push_back(id);
+			}
+			piece.disc = false;
+			piece.name = QStringLiteral("bios");
+			piece.arguments = {QStringLiteral("bios"), input.bios, QStringLiteral("--out-dir"), gen.filePath(QStringLiteral("bios"))};
+			piece.arguments += made_for;
+			if (!bios_capture.isEmpty())
+				piece.arguments += {QStringLiteral("--capture"), bios_capture};
+			piece.describe = QObject::tr("translate the BIOS");
+			piece.from = Hash(QStringList{recompiler, settings, FileDigest(input.bios), FileDigest(bios_capture)}.join(QLatin1Char('\n')));
+			piece.files = {QStringLiteral("bios/*")};
+			pieces.push_back(piece);
+			if (!vu_capture.isEmpty())
+			{
+				piece.name = QStringLiteral("vu");
+				piece.arguments = {QStringLiteral("vu"), vu_capture, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
+					gen.filePath(QStringLiteral("vu/vu_game.cpp")), QStringLiteral("--parts"), QStringLiteral("16")};
+				piece.describe = QObject::tr("translate the micro code met so far");
+				piece.from = Hash(QStringList{recompiler, FileDigest(vu_capture)}.join(QLatin1Char('\n')));
+				piece.files = {QStringLiteral("vu/*")};
+				pieces.push_back(piece);
+			}
+			if (!iop_capture.isEmpty())
+			{
+				piece.name = QStringLiteral("iop");
+				piece.arguments = {QStringLiteral("iop"), iop_capture, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
+					gen.filePath(QStringLiteral("iop/iop_game.cpp")), QStringLiteral("--parts"), QStringLiteral("16")};
+				piece.describe = QObject::tr("translate the IOP code met so far");
+				piece.from = Hash(QStringList{recompiler, FileDigest(iop_capture)}.join(QLatin1Char('\n')));
+				piece.files = {QStringLiteral("iop/*")};
+				pieces.push_back(piece);
+			}
+			const auto registry = [&](const char* kind_name, const QStringList& list) {
+				const QString kind = QString::fromLatin1(kind_name);
+				const QString file = QStringLiteral("registry_%1.cpp").arg(kind);
+				piece.name = QStringLiteral("registry_") + kind;
+				piece.arguments = QStringList{QStringLiteral("registry"), QStringLiteral("--out"), gen.filePath(file)} + list;
+				piece.describe = QObject::tr("list the %1 module's code").arg(kind);
+				piece.from = Hash(QStringList{recompiler, list.join(QLatin1Char(' '))}.join(QLatin1Char('\n')));
+				piece.files = {file};
+				pieces.push_back(piece);
+			};
+			registry("game", ids);
+			registry("bios", {QStringLiteral("bios_rom0"), QStringLiteral("bios_rom1"), QStringLiteral("bios_kernel"), QStringLiteral("bios_loader")});
+			registry("vu", vu_capture.isEmpty() ? QStringList{} : QStringList{QStringLiteral("--vu"), QStringLiteral("game")});
+			registry("iop", iop_capture.isEmpty() ? QStringList{} : QStringList{QStringLiteral("--iop"), QStringLiteral("game")});
+			return pieces;
+		}
+
+		// work/translated-from.txt: "<piece> <what from and with> <what it wrote>", a
+		// line to each piece whose files are what its translating left.
+		QString TranslatedFile(const QString& folder)
+		{
+			return QDir(folder).filePath(QStringLiteral("work/translated-from.txt"));
+		}
+		QMap<QString, QString> ReadTranslated(const QString& folder)
+		{
+			QMap<QString, QString> said;
+			for (const QString& line : ReadText(TranslatedFile(folder)).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+			{
+				const qsizetype space = line.indexOf(QLatin1Char(' '));
+				if (space > 0)
+					said.insert(line.left(space), line.mid(space + 1).trimmed());
+			}
+			return said;
+		}
+		bool WriteTranslated(const QString& folder, const QMap<QString, QString>& said)
+		{
+			QString text;
+			for (auto it = said.constBegin(); it != said.constEnd(); ++it)
+				text += it.key() + QLatin1Char(' ') + it.value() + QLatin1Char('\n');
+			return WriteText(TranslatedFile(folder), text);
+		}
+
+		// What a file's front half writes: beside its object, while it is compiled.
+		QString BitcodeOf(const QString& object)
+		{
+			const QFileInfo file(object);
+			return file.dir().filePath(file.completeBaseName() + platform::kBitcode);
+		}
+
+		// An object that is found to be what it would be made into is written
+		// again as far as its time goes: newer than its source.
+		void Touch(const QString& object)
+		{
+			QFile file(object);
+			if (file.open(QIODevice::ReadWrite))
+				file.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
 		}
 	} // namespace
 
 	QString FingerprintOf(const PipelineInput& input, Toolchain& tools)
 	{
+		QCryptographicHash hash(QCryptographicHash::Sha256);
+		const QDir own(QDir(input.folder).filePath(QStringLiteral("captures")));
+		AddCaptures(hash, input);
+		// The order the game's functions are placed in (ADR 0044): a session
+		// that ran functions no session ran before has the modules linked again.
+		// Only where there is one, so that a folder without it is as it was.
+		QFile order(own.filePath(QStringLiteral("functions-ran.txt")));
+		if (order.open(QIODevice::ReadOnly))
+		{
+			hash.addData(QByteArrayView("functions-ran\n"));
+			hash.addData(order.readAll());
+			hash.addData(QByteArrayView("\n--\n"));
+		}
+		hash.addData(input.executables.join(QLatin1Char('\n')).toUtf8());
 		// What the C++ is translated and compiled with: a folder whose programs
 		// were brought up to date compiles again what they change of it before its
 		// next start, the modules of an older recompiler and runtime being no
 		// longer the ones its runtime loads (ADR 0046). By contents (ADR 0072):
 		// the same programs built again, or changed only where no game's code is
 		// made from them, change nothing of it.
-		return FingerprintWith(input, QByteArray("\n--made with\n") + tools.everything(input.count).toUtf8());
-	}
-
-	QString TranslationOf(const PipelineInput& input, Toolchain& tools)
-	{
-		QCryptographicHash hash(QCryptographicHash::Sha256);
-		hash.addData(tools.translator().toUtf8());
-		AddCaptures(hash, input);
-		hash.addData(input.executables.join(QLatin1Char('\n')).toUtf8());
-		// The BIOS image by what it holds, and the disc image, of which the whole
-		// is not read for this, by its name, its size and its time: a folder that
-		// is moved, or a disc image that is, is translated from the same.
-		const QFileInfo disc(input.image);
-		hash.addData(QStringLiteral("\n%1\n%2 %3 %4")
-						 .arg(FileDigest(input.bios), disc.fileName())
-						 .arg(disc.size())
-						 .arg(disc.lastModified().toMSecsSinceEpoch())
-						 .toUtf8());
-		hash.addData(QByteArrayView("\n--settings\n"));
+		hash.addData(QByteArrayView("\n--made with\n"));
+		hash.addData(tools.everything(input.count).toUtf8());
 		AddSettings(hash, input);
 		return QString::fromLatin1(hash.result().toHex());
 	}
@@ -271,36 +425,25 @@ namespace ps2n::wizard
 		return ReadText(QDir(input.folder).filePath(QStringLiteral("work/compiled-from.txt"))).trimmed() == FingerprintOf(input, tools);
 	}
 
-	void KeepEarlier(const PipelineInput& input)
+	QStringList Pipeline::toTranslate()
 	{
-		const QDir folder(input.folder);
-		if (!CompiledUpTo06(folder.filePath(QStringLiteral("work/objects"))))
-			return;
-		// (Of a later PS2Native's compile before that one, if there is one.)
-		QFile::remove(folder.filePath(QStringLiteral("work/translated-from.txt")));
-		QString stamp;
-		if (!KeepEarlierObjects(folder.path(), &stamp))
-			return;
-		// What they were compiled from, as 0.6 wrote it: where the captures are
-		// those still, with its toolchain, the C++ is theirs and so are the modules.
-		const QString compiled = folder.filePath(QStringLiteral("work/compiled-from.txt"));
-		if (ReadText(compiled).trimmed() != FingerprintWith(input, QByteArray("\n--toolchain\n") + stamp.toUtf8()))
-			return;
-		Toolchain tools(input.toolchain);
-		WriteText(folder.filePath(QStringLiteral("work/translated-from.txt")), TranslatedFrom(input.folder, TranslationOf(input, tools)));
-		WriteText(compiled, FingerprintOf(input, tools) + QLatin1Char('\n'));
-	}
-
-	bool Pipeline::translated()
-	{
-		// (A PS2Native up to 0.6 that compiled since said nothing of this.)
-		return !CompiledUpTo06(m_objects) && ReadText(QDir(m_in.folder).filePath(QStringLiteral("work/translated-from.txt"))) ==
-												 TranslatedFrom(m_in.folder, TranslationOf(m_in, m_tools));
+		// (An earlier PS2Native that compiled since said nothing of this.)
+		const QMap<QString, QString> said =
+			m_in.incremental && !CompiledByEarlier(m_objects) ? ReadTranslated(m_in.folder) : QMap<QString, QString>();
+		QStringList names;
+		for (const Piece& piece : PiecesOf(m_in, m_tools))
+		{
+			if (said.value(piece.name) != piece.from + QLatin1Char(' ') + Written(m_in.folder, piece))
+				names.push_back(piece.name);
+		}
+		return names;
 	}
 
 	void Pipeline::start(const PipelineInput& input)
 	{
 		m_in = input;
+		m_run++;
+		m_compile_processes.clear();
 		m_running = true;
 		m_cancelled = false;
 		m_nothing_new = false;
@@ -310,8 +453,9 @@ namespace ps2n::wizard
 		m_next_compile = 0;
 		m_compiles_done = 0;
 		m_compiles_running = 0;
-		m_program_ids.clear();
-		m_have_vu = m_have_iop = false;
+		m_pieces.clear();
+		m_back_halves = 0;
+		m_said_compiling = false;
 		m_jobs = std::max(1, QThread::idealThreadCount());
 		const QDir folder(m_in.folder);
 		m_objects = folder.filePath(QStringLiteral("work/") + (m_in.objects.isEmpty() ? QStringLiteral("objects") : m_in.objects));
@@ -469,15 +613,21 @@ namespace ps2n::wizard
 				return;
 			}
 			emit newCode();
+			m_pieces = toTranslate();
+			const std::vector<Piece> pieces = PiecesOf(m_in, m_tools);
+			const bool disc = std::any_of(
+				pieces.begin(), pieces.end(), [this](const Piece& piece) { return piece.disc && m_pieces.contains(piece.name); });
 			// What ps2n-recomp would write is there already: only what it is compiled
 			// with is another, or the order the functions are placed in.
-			if (m_in.incremental && translated())
+			if (m_pieces.isEmpty())
 			{
 				emit line(tr("what the C++ is translated from and with is as it was: not translated again"));
 				compileAll();
-				return;
 			}
-			extract();
+			else if (disc)
+				extract();
+			else
+				translate();
 		});
 	}
 
@@ -496,11 +646,8 @@ namespace ps2n::wizard
 
 	void Pipeline::translate()
 	{
-		emit stage(tr("Translating the game's code and the BIOS's to C++"));
 		const QDir folder(m_in.folder);
-		const QString disc = folder.filePath(QStringLiteral("work/disc"));
 		const QString gen = folder.filePath(QStringLiteral("work/generated"));
-		const QString own = folder.filePath(QStringLiteral("captures"));
 		if (!m_in.incremental)
 		{
 			// What an earlier compile left is no guide to this one, nor are the
@@ -513,97 +660,39 @@ namespace ps2n::wizard
 				QDir(work.filePath(left)).removeRecursively();
 		}
 		QDir().mkpath(gen);
-		// What is there is of this translating once all of it has ended well.
-		QFile::remove(folder.filePath(QStringLiteral("work/translated-from.txt")));
-		const QString from = TranslationOf(m_in, m_tools);
-
-		const auto captured = [&](const char* kind) {
-			const QString file = QDir(own).filePath(QString::fromLatin1(kind) + QStringLiteral(".toml"));
-			return QFileInfo::exists(file) ? file : QString();
-		};
-		const QString capture = captured("capture");
-		const QString bios_capture = captured("bios-capture");
-		const QString vu_capture = captured("vu-capture");
-		const QString iop_capture = captured("iop-capture");
-
+		const std::vector<Piece> pieces = PiecesOf(m_in, m_tools);
+		// What is said of a piece translated now is said once all of them have
+		// ended well; the others' stands.
+		QMap<QString, QString> said = m_in.incremental ? ReadTranslated(m_in.folder) : QMap<QString, QString>();
+		QMap<QString, QString> kept, from;
 		std::deque<Job> jobs;
 		const QString recomp = tool(platform::Program(QStringLiteral("ps2n-recomp")));
-		const QString boot = QDir(disc).filePath(Leaf(m_in.executables.front()));
-
-		// As the development build does (tests/tests.cmake): the boot executable
-		// in 64 files, one the game loads itself in one file for each 64 KB of
-		// it, at most 64, the micro code and the IOP code in 16. And the code
-		// sessions met outside the executable in 16 as well, which is all of a
-		// game's own code when its executable is a loader (Gran Turismo 3's).
-		m_program_ids = {QStringLiteral("game")};
-		// The settings the game is played with that its code is made for: what
-		// the recompiler decides COP2 instructions with (ADR 0046),
-		QStringList made_for;
-		if (m_in.cop2_full_sync)
-			made_for += {QStringLiteral("--cop2-full-sync"), QStringLiteral("on")};
-		// the mVU flag hack among it, and the EE FPU's clamping mode Full (ADR
-		// 0069).
-		if (!m_in.cop2_flag_hack)
-			made_for += {QStringLiteral("--cop2-flag-hack"), QStringLiteral("off")};
-		if (m_in.fpu_full)
-			made_for += {QStringLiteral("--fpu-full"), QStringLiteral("on")};
-		QStringList arguments = {QStringLiteral("compile"), boot, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
-			QDir(gen).filePath(QStringLiteral("game.cpp")), QStringLiteral("--parts"), QStringLiteral("64")};
-		arguments += made_for;
-		if (!capture.isEmpty())
+		for (const Piece& piece : pieces)
 		{
-			arguments += {QStringLiteral("--capture"), capture, QStringLiteral("--outside"), QDir(gen).filePath(QStringLiteral("game_outside.cpp")),
-				QStringLiteral("--outside-parts"), QStringLiteral("16")};
-			m_program_ids.push_back(QStringLiteral("game_outside"));
+			if (m_pieces.contains(piece.name))
+			{
+				from.insert(piece.name, piece.from);
+				jobs.push_back({recomp, piece.arguments, piece.describe});
+			}
+			else
+				kept.insert(piece.name, said.value(piece.name));
 		}
-		jobs.push_back({recomp, arguments, tr("translate %1").arg(Leaf(boot))});
-		for (int i = 1; i < m_in.executables.size(); i++)
+		if (!WriteTranslated(m_in.folder, kept))
 		{
-			const QString file = QDir(disc).filePath(Leaf(m_in.executables[i]));
-			const QString id = LoadedId(m_in.executables[i]);
-			const qint64 parts = std::min<qint64>(64, QFileInfo(file).size() / 65536 + 1);
-			arguments = {QStringLiteral("compile"), file, QStringLiteral("--id"), id, QStringLiteral("--out"), QDir(gen).filePath(id + QStringLiteral(".cpp")),
-				QStringLiteral("--loaded-by"), boot};
-			arguments += made_for;
-			if (parts > 1)
-				arguments += {QStringLiteral("--parts"), QString::number(parts)};
-			if (!capture.isEmpty())
-				arguments += {QStringLiteral("--capture"), capture};
-			jobs.push_back({recomp, arguments, tr("translate %1").arg(Leaf(file))});
-			m_program_ids.push_back(id);
+			fail(tr("Cannot write %1.").arg(TranslatedFile(m_in.folder)));
+			return;
 		}
-		arguments = {QStringLiteral("bios"), m_in.bios, QStringLiteral("--out-dir"), QDir(gen).filePath(QStringLiteral("bios"))};
-		arguments += made_for;
-		if (!bios_capture.isEmpty())
-			arguments += {QStringLiteral("--capture"), bios_capture};
-		jobs.push_back({recomp, arguments, tr("translate the BIOS")});
-		m_have_vu = !vu_capture.isEmpty();
-		if (m_have_vu)
-		{
-			jobs.push_back({recomp, {QStringLiteral("vu"), vu_capture, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
-										QDir(gen).filePath(QStringLiteral("vu/vu_game.cpp")), QStringLiteral("--parts"), QStringLiteral("16")},
-				tr("translate the micro code met so far")});
-		}
-		m_have_iop = !iop_capture.isEmpty();
-		if (m_have_iop)
-		{
-			jobs.push_back({recomp, {QStringLiteral("iop"), iop_capture, QStringLiteral("--id"), QStringLiteral("game"), QStringLiteral("--out"),
-										QDir(gen).filePath(QStringLiteral("iop/iop_game.cpp")), QStringLiteral("--parts"), QStringLiteral("16")},
-				tr("translate the IOP code met so far")});
-		}
-		const auto registry = [&](const char* kind, QStringList list) {
-			list.prepend(QDir(gen).filePath(QStringLiteral("registry_%1.cpp").arg(QString::fromLatin1(kind))));
-			list.prepend(QStringLiteral("--out"));
-			list.prepend(QStringLiteral("registry"));
-			jobs.push_back({recomp, list, tr("list the %1 module's code").arg(QString::fromLatin1(kind))});
-		};
-		registry("game", m_program_ids);
-		registry("bios", {QStringLiteral("bios_rom0"), QStringLiteral("bios_rom1"), QStringLiteral("bios_kernel"), QStringLiteral("bios_loader")});
-		registry("vu", m_have_vu ? QStringList{QStringLiteral("--vu"), QStringLiteral("game")} : QStringList{});
-		registry("iop", m_have_iop ? QStringList{QStringLiteral("--iop"), QStringLiteral("game")} : QStringList{});
-		runAtOnce(std::move(jobs), [this, from]() {
-			// (Not written, the next compile translates again.)
-			WriteText(QDir(m_in.folder).filePath(QStringLiteral("work/translated-from.txt")), TranslatedFrom(m_in.folder, from));
+		emit stage(kept.isEmpty() ? tr("Translating the game's code and the BIOS's to C++") :
+									tr("Translating what is new of the game's code to C++"));
+		runAtOnce(std::move(jobs), [this, kept, from]() {
+			QMap<QString, QString> now = kept;
+			for (const Piece& piece : PiecesOf(m_in, m_tools))
+			{
+				if (from.contains(piece.name))
+					now.insert(piece.name, from.value(piece.name) + QLatin1Char(' ') + Written(m_in.folder, piece));
+			}
+			// (Not written, the next compile translates them again.)
+			WriteTranslated(m_in.folder, now);
 			compileAll();
 		});
 	}
@@ -634,56 +723,37 @@ namespace ps2n::wizard
 			if (m_in.count)
 				m_compiles.push_back({kind, counts, QDir(dir).filePath(QFileInfo(counts).completeBaseName() + platform::kObject), true, true});
 		}
-		// An object made with something else (another compiler, other flags, a
-		// header of those its source includes; to count, or with other counts, or
-		// without) goes, and the folder says of every object what it is made with
-		// before the first is compiled: an object that is there is so made. A
-		// game's own recompile then compiles only what is not there, or is newer
-		// than its object (docs/adr/0072).
-		const QStringList plain = CompileFlags(false, QString());
-		const QStringList flags = CompileFlags(m_in.count, m_profile.isEmpty() ? QString() : QString::fromLatin1(Sha256(m_profile).toHex()));
-		const QMap<QString, QString> before = m_in.incremental ? ReadMadeWith(obj) : QMap<QString, QString>();
-		QMap<QString, QString> now;
-		for (const Compile& c : m_compiles)
+		// An object stands where it is there, made with what it would be made with
+		// now and not older than its source (docs/adr/0072). Of the others the front
+		// half is compiled: what their source comes to (docs/adr/0073).
+		if (m_in.incremental && !ForgetEarlier(obj))
 		{
-			const QString name = c.kind + QLatin1Char('/') + QFileInfo(c.object).fileName();
-			const QString made = m_tools.made(c.source, c.plain ? plain : flags);
-			now.insert(name, made);
-			if (before.value(name) == made || !QFileInfo::exists(c.object))
-				continue;
-			if (!QFile::remove(c.object))
-			{
-				fail(tr("%1 cannot be written.").arg(QDir::toNativeSeparators(c.object)));
-				return;
-			}
-		}
-		m_tools.keep();
-		if (!WriteMadeWith(obj, now))
-		{
-			fail(tr("Cannot write %1.").arg(QDir(obj).filePath(QStringLiteral("made-with.txt"))));
+			fail(tr("%1 cannot be written.").arg(QDir::toNativeSeparators(obj)));
 			return;
 		}
-		// What a PS2Native up to 0.6 said of them.
-		QFile::remove(QDir(obj).filePath(QStringLiteral("toolchain.txt")));
+		m_plain_flags = CompileFlags(false, QString());
+		m_flags = CompileFlags(m_in.count, m_profile.isEmpty() ? QString() : QString::fromLatin1(Sha256(m_profile).toHex()));
 		for (size_t i = 0; i < m_compiles.size(); i++)
 		{
-			const Compile& c = m_compiles[i];
-			if (!m_in.incremental || (c.tools ? !QFileInfo::exists(c.object) : Stale(c.source, c.object)))
+			Compile& c = m_compiles[i];
+			// (One that was stopped may have left it.)
+			QFile::remove(BitcodeOf(c.object));
+			c.made = m_tools.made(c.source, c.plain ? m_plain_flags : m_flags);
+			const bool there = m_in.incremental && QFileInfo::exists(c.object) && (c.tools || !Stale(c.source, c.object));
+			const ObjectNote note = there ? ReadNote(c.object) : ObjectNote();
+			if (!there || note.made != c.made)
 				m_todo.push_back(i);
 		}
-		int of_the_game = 0;
-		for (const size_t i : m_todo)
-		{
-			const Compile& c = m_compiles[i];
-			of_the_game += c.tools || QFileInfo(c.source).completeBaseName().startsWith(QStringLiteral("registry_")) ? 0 : 1;
-		}
-		emit compiling(of_the_game);
+		m_tools.keep();
 		if (m_todo.empty())
 			emit stage(tr("Nothing to compile: the %1 files are as they were").arg(m_compiles.size()));
 		else if (m_todo.size() == m_compiles.size())
 			emit stage(tr("Compiling %1 files, %2 at a time").arg(m_todo.size()).arg(m_jobs));
 		else
-			emit stage(tr("Compiling %1 of %2 files, the others as they were, %3 at a time").arg(m_todo.size()).arg(m_compiles.size()).arg(m_jobs));
+			emit stage(tr("Compiling what changes of %1 of %2 files, the others as they were, %3 at a time")
+						   .arg(m_todo.size())
+						   .arg(m_compiles.size())
+						   .arg(m_jobs));
 		emit progress(0, static_cast<int>(m_todo.size()));
 		startCompiles();
 	}
@@ -694,49 +764,117 @@ namespace ps2n::wizard
 			return;
 		if (m_compiles_done == static_cast<int>(m_todo.size()))
 		{
+			if (!m_todo.empty())
+				emit line(tr("%1 of the %2 files came to other code than before and were compiled").arg(m_back_halves).arg(m_todo.size()));
 			link();
 			return;
 		}
-		while (m_compiles_running < m_jobs && m_next_compile < m_todo.size())
+		while (m_running && m_compiles_running < m_jobs && m_next_compile < m_todo.size())
+			startFront(m_todo[m_next_compile++]);
+	}
+
+	void Pipeline::startFront(size_t index)
+	{
+		m_compiles_running++;
+		const Compile& c = m_compiles[index];
+		runCompiler(c, platform::FrontArguments(m_in.toolchain, BitcodeOf(c.object), c.source), [this, index]() {
+			const Compile& c = m_compiles[index];
+			const QString code = CodeOf(m_tools, c.plain ? m_plain_flags : m_flags, BitcodeOf(c.object));
+			if (code.isEmpty())
+			{
+				fail(tr("%1 cannot be read.").arg(QDir::toNativeSeparators(BitcodeOf(c.object))));
+				return;
+			}
+			const ObjectNote note = m_in.incremental && QFileInfo::exists(c.object) ? ReadNote(c.object) : ObjectNote();
+			// The object is what the back half would make again.
+			if (!note.code.isEmpty() && note.code == code)
+			{
+				if (!WriteNote(c.object, {c.made, code}))
+				{
+					fail(tr("%1 cannot be written.").arg(QDir::toNativeSeparators(c.object)));
+					return;
+				}
+				Touch(c.object);
+				compiled(index);
+				return;
+			}
+			startBack(index, code);
+		});
+	}
+
+	void Pipeline::startBack(size_t index, const QString& code)
+	{
+		const Compile& c = m_compiles[index];
+		if (!m_said_compiling && !c.tools && !QFileInfo(c.source).completeBaseName().startsWith(QStringLiteral("registry_")))
 		{
-			const Compile c = m_compiles[m_todo[m_next_compile++]];
-			QProcess* p = new QProcess(this);
-			m_compile_processes.push_back(p);
-			p->setProcessChannelMode(QProcess::MergedChannels);
-			p->setProgram(tool(platform::kCompiler));
-			p->setArguments(platform::CompileArguments(m_in.toolchain, c.object, c.source, c.plain ? QStringList() : m_profile_arguments));
-			m_compiles_running++;
-			connect(p, &QProcess::finished, this, [this, p, c](int code, QProcess::ExitStatus status) {
-				m_compiles_running--;
-				m_compile_processes.erase(std::find(m_compile_processes.begin(), m_compile_processes.end(), p));
-				const QString output = QString::fromLocal8Bit(p->readAll()).trimmed();
-				p->deleteLater();
-				// One stopped because another failed, or because the user stopped it all.
-				if (!m_running)
-					return;
-				if (m_cancelled)
-				{
-					fail(tr("Stopped."));
-					return;
-				}
-				if (status != QProcess::NormalExit || code != 0)
-				{
-					emit line(tr("%1 did not compile:").arg(QFileInfo(c.source).fileName()));
-					if (!output.isEmpty())
-						emit line(output);
-					fail(tr("%1 did not compile (%2 exit code %3).").arg(QFileInfo(c.source).fileName(), platform::kCompiler).arg(code));
-					return;
-				}
-				m_compiles_done++;
-				emit progress(m_compiles_done, static_cast<int>(m_todo.size()));
-				startCompiles();
-			});
-			connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError error) {
-				if (error == QProcess::FailedToStart)
-					fail(tr("%1 did not start.").arg(p->program()));
-			});
-			p->start();
+			m_said_compiling = true;
+			emit compiling();
 		}
+		m_back_halves++;
+		if (!RemoveNote(c.object) || (QFileInfo::exists(c.object) && !QFile::remove(c.object)))
+		{
+			fail(tr("%1 cannot be written.").arg(QDir::toNativeSeparators(c.object)));
+			return;
+		}
+		runCompiler(c, platform::BackArguments(m_in.toolchain, c.object, BitcodeOf(c.object), c.plain ? QStringList() : m_profile_arguments),
+			[this, index, code]() {
+				const Compile& c = m_compiles[index];
+				if (!WriteNote(c.object, {c.made, code}))
+				{
+					fail(tr("%1 cannot be written.").arg(QDir::toNativeSeparators(c.object)));
+					return;
+				}
+				compiled(index);
+			});
+	}
+
+	void Pipeline::compiled(size_t index)
+	{
+		QFile::remove(BitcodeOf(m_compiles[index].object));
+		m_compiles_running--;
+		m_compiles_done++;
+		emit progress(m_compiles_done, static_cast<int>(m_todo.size()));
+		startCompiles();
+	}
+
+	void Pipeline::runCompiler(const Compile& c, const QStringList& arguments, std::function<void()> next)
+	{
+		QProcess* p = new QProcess(this);
+		m_compile_processes.push_back(p);
+		p->setProcessChannelMode(QProcess::MergedChannels);
+		p->setProgram(tool(platform::kCompiler));
+		p->setArguments(arguments);
+		const QString source = QFileInfo(c.source).fileName();
+		connect(p, &QProcess::finished, this, [this, p, source, next, run = m_run](int code, QProcess::ExitStatus status) {
+			const QString output = QString::fromLocal8Bit(p->readAll()).trimmed();
+			std::erase(m_compile_processes, p);
+			p->deleteLater();
+			// One stopped because another failed, or because the user stopped it all.
+			if (!m_running || run != m_run)
+				return;
+			if (m_cancelled)
+			{
+				fail(tr("Stopped."));
+				return;
+			}
+			if (status != QProcess::NormalExit || code != 0)
+			{
+				emit line(tr("%1 did not compile:").arg(source));
+				if (!output.isEmpty())
+					emit line(output);
+				fail(tr("%1 did not compile (%2 exit code %3).").arg(source, platform::kCompiler).arg(code));
+				return;
+			}
+			next();
+		});
+		connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError error) {
+			if (error != QProcess::FailedToStart)
+				return;
+			std::erase(m_compile_processes, p);
+			p->deleteLater();
+			fail(tr("%1 did not start.").arg(p->program()));
+		});
+		p->start();
 	}
 
 	void Pipeline::link()
@@ -826,12 +964,12 @@ namespace ps2n::wizard
 			p->setProcessChannelMode(QProcess::MergedChannels);
 			p->setProgram(job.program);
 			p->setArguments(job.arguments);
-			connect(p, &QProcess::finished, this, [this, p, job](int code, QProcess::ExitStatus status) {
+			connect(p, &QProcess::finished, this, [this, p, job, run = m_run](int code, QProcess::ExitStatus status) {
 				const QString output = QString::fromLocal8Bit(p->readAll()).trimmed();
-				m_compile_processes.erase(std::find(m_compile_processes.begin(), m_compile_processes.end(), p));
+				std::erase(m_compile_processes, p);
 				p->deleteLater();
 				// One stopped because another failed, or because the user stopped it all.
-				if (!m_running)
+				if (!m_running || run != m_run)
 					return;
 				if (m_cancelled)
 				{
@@ -851,7 +989,7 @@ namespace ps2n::wizard
 				if (error != QProcess::FailedToStart)
 					return;
 				// (It does not end then, having never begun.)
-				m_compile_processes.erase(std::find(m_compile_processes.begin(), m_compile_processes.end(), p));
+				std::erase(m_compile_processes, p);
 				p->deleteLater();
 				fail(tr("%1: %2 did not start.").arg(job.describe, job.program));
 			});
