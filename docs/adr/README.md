@@ -29,9 +29,9 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (no compiled game slower than stock PCSX2, measured first) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1324,3 +1324,19 @@ The numbers are the records' own; each is in the list below.
     programs; a release, 0.7, after that; the step's trial copies deleted; and,
     after the release, where Gran Turismo 3's system instructions and
     dispatcher take 0.6 s more than under PCSX2's recompilers, measured first.
+- [ADR 0076](0076-0-7-is-released.md): the maintainer's words of 2026-12-04,
+  "3. Yes." (ADR 0075's third question).
+  - **Made as 0.6 was,** by the scripts of ADR 0061: the version 0.7,
+    committed and pushed; the runtime's profile of play made again on each
+    system from that tree; both downloads made from it and tried, a folder of
+    0.6's download brought up to date among the tries; the release's runtime
+    timed against stock PCSX2 v2.9.198 before the notes quote a number; then a
+    draft pre-release on GitHub.
+  - **What it holds since 0.6:** updates that compile again only what they
+    change (ADR 0072, ADR 0073), only the code a session met compiled after it
+    (ADR 0074), loops a program only waits in let pass (ADR 0075). The module
+    version is 9.
+  - **The session's choices:** "Yes" read as far as the draft, publishing, the
+    website and their game folders put to them then; the profile made again
+    from the tree released; the games timed on the copies ADR 0075 counted
+    anew with this code.

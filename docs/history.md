@@ -1047,5 +1047,8 @@ stretch of time spent in the idle loop kept no registers for nothing, showed in 
 disassembly and not in the time, and was taken out. The step left the games at 0.93,
 1.00, 0.78 and 0.93 of stock PCSX2's time, Jak and Daxter at 0.98 under WSL 2; Gran
 Turismo 3 level with stock PCSX2 and still 6% behind PCSX2's own recompilers on the
-same runtime, in many small costs. docs/app-log.md, "Speed again: no compiled game
-slower than stock PCSX2 (ADR 0075)".
+same runtime, in many small costs. At their word it was committed and pushed, and
+their folders were given it, each of the eight compiling its game's code once,
+thirteen minutes in all, as a rehearsal on copies had it; a release, 0.7, is made
+next (ADR 0076). docs/app-log.md, "Speed again: no compiled game slower than stock
+PCSX2 (ADR 0075)".

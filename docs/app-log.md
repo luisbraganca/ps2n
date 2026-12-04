@@ -9620,3 +9620,91 @@ more): the numbers below are of the runtime timed.
   explained: the first change took two thirds of the dispatcher's entries away
   and the time did not move.
 - **PCSX2's code** is not changed by the step, and no change to it is proposed.
+
+### The maintainer's answers (2026-12-04)
+
+"1. Yes, and push. 2. Yes. 3. Yes. 4. Yes 5. Good idea, I agree." (ADR 0075):
+committed and pushed as `54d64c8`, with the records of ADR 0074's answers; their
+folders given these programs; this step's trial copies deleted; a release, 0.7,
+made next (ADR 0076); after it, where Gran Turismo 3's system instructions and
+dispatcher take 0.6 s more than under PCSX2's recompilers, measured first.
+
+**Rehearsed first, on copies** of their eight game folders
+(`build\measure\kit75u\games`, their own only read), as ADR 0074's update was:
+`update-games.ps1` with every part and a PS2Native folder of its own made from
+`54d64c8` (`build\measure\folders75-1.ps1`), from 11:07:59 to 11:21:48. Each copy
+compiled its whole game, 763 s in all, every file it compiled coming to other code
+(the copies are in another folder), and each was checked as their own folders were
+below.
+
+**Their eight game folders on Windows,** by `update-games.ps1` with every part, from
+11:22:11 to 11:35:43 (`build\measure\update-games-75.log`): the PS2Native folder made
+from `54d64c8` with nothing differing, the build having nothing to do; each folder
+brought up to date (the wizard 2.7 to 3.3 s), and its game's code compiled once, the
+module version being 9:
+
+| | Files | Written anew | Came to other code | Compiled | In the rehearsal |
+|---|---:|---:|---:|---:|---:|
+| 007 - Agent Under Fire | 454 | 420 | 398 | 312 s | 315 s |
+| Agent Under Fire | 205 | 171 | 154 | 89 s | 91 s |
+| Gran Turismo 3 | 139 | 105 | 93 | 19 s | 19 s |
+| Killzone | 122 | 88 | 82 | 116 s | 118 s |
+| Primal | 112 | 78 | 73 | 65 s | 67 s |
+| Resident Evil – Code: Veronica X | 77 | 77 | 72 | 40 s | 39 s |
+| Secret Agent Clank | 77 | 77 | 60 | 57 s | 57 s |
+| SSX Tricky | 112 | 78 | 73 | 57 s | 57 s |
+| **All** | **1,298** | **1,094** | **1,005** | **755 s** | **763 s** |
+
+- **What was compiled:** the recompiler wrote 204 files as they were, which were not
+  compiled; of the 1,094 it wrote anew, 1,005 came to other code and 89 to what they
+  came to before, whose objects stood. In the rehearsal all 1,094 came to other code.
+- **Checked:** the start of a session of each of the six that have one, run again, is
+  the session at 18 of 18 fingerprints; the wizard asked again changed nothing; the
+  memory cards and sessions are as they were. Primal's and SSX Tricky's, the two that
+  have counts, were already to count their play once more after their next session
+  of 3 minutes (since ADR 0074's update), and still are.
+- **Inside WSL** the clone moved to `54d64c8` and the PS2Native folder made again
+  (`build\wsl\update-games-75.log`); the build had nothing to do. It has no game. The
+  clone had this step's files as the morning's tree sync had left them, seven
+  documents older than the commit's: a tree sync of the tree with nothing changed
+  wrote them first, and the commit's sync then found the clone to be the commit's.
+- **Deleted:** what ADR 0075 lists, and the rehearsal's copies with the copies of
+  their memory cards: 22.0 GB on Windows (389.2 GB free before, 411.3 after). Of the
+  361 sessions, memory cards and counts in them, 352 were found elsewhere, byte for
+  byte; no list named them, and nothing ran from them (`build\measure\folders75-2.ps1`).
+  The other nine are the baseline's counts of the four measurement copies, each also
+  in its copy with line tables, and the baseline runtime's profile of play, all of
+  2026-12-03 and found nowhere else: those five are kept in `build\measure\kept75`
+  (83 MB), since the profiles were to stay.
+
+## 0.7 (ADR 0076)
+
+### What it holds, and how it is made (2026-12-04)
+
+The maintainer's words: "3. Yes." (ADR 0075's third question).
+
+Since 0.6, 0.7 holds:
+
+- an update of a game's folder that compiles again only what its newer programs
+  change of its game (ADR 0072), and a file only where its code changes (ADR
+  0073);
+- after a session, only the files of the code it met compiled (ADR 0074);
+- loops a program only waits in let pass, and other costs of the runtime taken
+  out (ADR 0075).
+
+PCSX2 is v2.9.198, as in 0.6. The module version is 9 (7 in 0.6): a folder
+brought up to 0.7 compiles its game's code once in full. It is made as 0.6 was,
+by the scripts in the repository:
+
+1. The version 0.7, committed and pushed.
+2. The runtime's profile of play made again on each system, the training
+   folders brought up to date first.
+3. The trees the downloads come from built with it and tested.
+4. Both downloads made and tried, a folder of 0.6's download brought up to
+   date among the tries.
+5. The release's runtime timed against stock PCSX2 v2.9.198.
+6. A draft for the maintainer.
+
+The copies it is timed on are 0.6's, counted anew in ADR 0075's step with this
+code (on Windows `kit75`'s four, inside WSL `jak-vut`): they are not counted
+again.

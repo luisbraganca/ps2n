@@ -71,16 +71,15 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
   runtime. What measures: the three threads' processor time in a run's report,
   `scripts\windows\time-turns.ps1`, line tables in a folder's own compile
   (`PS2N_LINE_TABLES`), the profile's lines of the runtime and the core.
-- **Next, at the maintainer's word of 2026-12-04 (ADR 0075):** their folders
-  given `main`'s programs; this step's trial copies deleted
-  (`build\measure\kit75\games\*-base75`, `*-lt*`, `*-t-*`, `*-p-*`, and
-  `build\measure\runtimes`); 0.7 released; then, measured first, where Gran
-  Turismo 3's system instructions and dispatcher take 0.6 s more than under
-  PCSX2's recompilers. The build tree has `main`'s: `build\windows-clang-module`,
-  `build\windows-clang-stock`, `build\pgo\runtime-windows.profdata` (0.6's is
-  `runtime-windows-0.6.profdata`), `build\measure\kit75\games\*-asis`; inside
-  WSL the trees, the profile (0.6's is `runtime-linux-0.6.profdata`) and
-  `build/kit-measure/games`.
+- **Under way,** at the maintainer's word of 2026-12-04: release 0.7 (ADR
+  0076), as far as a draft; publishing it, the website and their game folders
+  wait for their word. Then, measured first, where Gran Turismo 3's system
+  instructions and dispatcher take 0.6 s more than under PCSX2's recompilers
+  (ADR 0075). The build tree has `main`'s trees and measurement folders
+  (`build\measure\kit75\games\*-asis`; inside WSL `build/kit-measure/games`);
+  0.6's profiles of play are `build\pgo\runtime-windows-0.6.profdata` and,
+  inside WSL, `runtime-linux-0.6.profdata`; ADR 0075's baseline counts and
+  profile are kept in `build\measure\kept75`.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -91,8 +90,8 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have the programs of `a64e89a` since 2026-12-03
-  (0.6's, with ADR 0072 to ADR 0074).
+  their eight game folders have the programs of `54d64c8` since 2026-12-04
+  (0.6's, with ADR 0072 to ADR 0075).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too and which PCSX2 itself
