@@ -66,6 +66,20 @@ namespace ps2n::wizard::platform
 		return QStringLiteral("bin/") + Program(QStringLiteral("llvm-profdata"));
 	}
 
+	// For measurements only (docs/adr/0075): with PS2N_LINE_TABLES in the
+	// environment of a compile, a module carries line tables and its functions'
+	// names, and is linked with them (on Windows a .pdb beside it), so that the
+	// runtime's profile (ps2n-host -profile) can say which of its functions and
+	// generated lines a run's time went to, of a folder compiled by its own
+	// compile with its own counts. The code is the same. What a file is
+	// compiled with is part of what its object is made from (docs/adr/0072),
+	// so every file compiles again where it is set, and again where it no
+	// longer is.
+	inline bool LineTables()
+	{
+		return qEnvironmentVariableIsSet("PS2N_LINE_TABLES");
+	}
+
 	// What a module's source is compiled with besides, to count what of its code
 	// runs (clang's -fprofile-generate: counted where LLVM's optimizer has the
 	// code, the targets of calls through a pointer and the sizes copied among
@@ -100,6 +114,8 @@ namespace ps2n::wizard::platform
 			QStringLiteral("/Zl"), QStringLiteral("/GS-"), QStringLiteral("/O2"), QStringLiteral("/Ob2"), QStringLiteral("-std:c++20"),
 			QStringLiteral("-msse4.1"), QStringLiteral("/DNDEBUG"), QStringLiteral("/DPS2N_MODULE"), QStringLiteral("-I") + include,
 			QStringLiteral("-Werror=global-constructors"), QStringLiteral("-Werror=exit-time-destructors")};
+		if (LineTables())
+			arguments += {QStringLiteral("/Z7"), QStringLiteral("-gline-tables-only")};
 		arguments += extra;
 		arguments += {QStringLiteral("/Fo") + QDir::toNativeSeparators(object), QDir::toNativeSeparators(source)};
 		return arguments;
@@ -112,6 +128,8 @@ namespace ps2n::wizard::platform
 			QStringLiteral("-nostdlibinc"), QStringLiteral("-ffreestanding"), QStringLiteral("-fno-stack-protector"),
 			QStringLiteral("-ffunction-sections"), QStringLiteral("-DPS2N_MODULE"), QStringLiteral("-I") + include,
 			QStringLiteral("-Werror=global-constructors"), QStringLiteral("-Werror=exit-time-destructors")};
+		if (LineTables())
+			arguments.push_back(QStringLiteral("-gline-tables-only"));
 		arguments += extra;
 		arguments += {QStringLiteral("-o"), object, source};
 		return arguments;
@@ -164,6 +182,9 @@ namespace ps2n::wizard::platform
 			arguments.push_back(profile_runtime);
 		if (!order.isEmpty())
 			arguments += {QStringLiteral("/ORDER:@") + QDir::toNativeSeparators(order), QStringLiteral("/ignore:4037")};
+		// (/OPT:REF and /OPT:ICF are given above: /DEBUG alone would switch them off.)
+		if (LineTables())
+			arguments.push_back(QStringLiteral("/DEBUG"));
 		return arguments;
 #else
 		(void)import_library;

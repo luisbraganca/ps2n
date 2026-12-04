@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-02. This section is replaced when it changes, never added to.
+As of 2026-12-04. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -59,7 +59,28 @@ As of 2026-12-02. This section is replaced when it changes, never added to.
   other header); after a session, only the files of the code it met (ADR 0074:
   each file of a game's code holds what the runtime says of its own functions'
   blocks, and declares what it names; the code outside an executable is in a
-  file for each 64 KB of addresses).
+  file for each 64 KB of addresses); and a speed step (ADR 0075): loops a
+  program only waits in let pass, of several blocks or with a count
+  (`PS2N_BLOCK_END_WAIT`, `waitLoopRounds`), a read of the GS's own registers
+  counted as one that changes nothing, the IOP's idle loop carried out by its
+  provider, a device's access straight to the core's function once its first
+  is done, blocks compared with memory four words at a time. With it, against
+  stock PCSX2 as below: Jak and Daxter 0.93, Gran Turismo 3 1.00, Agent Under
+  Fire 0.78, Killzone 0.93 (twice ten rounds); under WSL 2 Jak and Daxter 0.98.
+  Gran Turismo 3 is still 6% behind PCSX2's own recompilers on the same
+  runtime. What measures: the three threads' processor time in a run's report,
+  `scripts\windows\time-turns.ps1`, line tables in a folder's own compile
+  (`PS2N_LINE_TABLES`), the profile's lines of the runtime and the core.
+- **Next, at the maintainer's word of 2026-12-04 (ADR 0075):** their folders
+  given `main`'s programs; this step's trial copies deleted
+  (`build\measure\kit75\games\*-base75`, `*-lt*`, `*-t-*`, `*-p-*`, and
+  `build\measure\runtimes`); 0.7 released; then, measured first, where Gran
+  Turismo 3's system instructions and dispatcher take 0.6 s more than under
+  PCSX2's recompilers. The build tree has `main`'s: `build\windows-clang-module`,
+  `build\windows-clang-stock`, `build\pgo\runtime-windows.profdata` (0.6's is
+  `runtime-windows-0.6.profdata`), `build\measure\kit75\games\*-asis`; inside
+  WSL the trees, the profile (0.6's is `runtime-linux-0.6.profdata`) and
+  `build/kit-measure/games`.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -70,13 +91,14 @@ As of 2026-12-02. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have the programs of `dd09308` since 2026-12-02
-  (0.6's, with ADR 0072 and ADR 0073).
+  their eight game folders have the programs of `a64e89a` since 2026-12-03
+  (0.6's, with ADR 0072 to ADR 0074).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too and which PCSX2 itself
   has since v2.9.201. The newest on 2026-11-30, v2.9.206, is not looked into, at
-  the maintainer's word. The module version is 7 in 0.6, 8 in `main` (ADR 0074).
+  the maintainer's word. The module version is 7 in 0.6, 9 in `main` (ADR 0074,
+  ADR 0075).
 - **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
   Veronica X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's
@@ -89,8 +111,8 @@ As of 2026-12-02. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,285 in the development trees on both systems; 1,275 (Windows)
-  and 1,274 (Linux) in the trees a release is made from, where eleven
+- **Tests:** 1,367 in the development trees on both systems; 1,357 (Windows)
+  and 1,356 (Linux) in the trees a release is made from, where eleven
   comparisons are disabled; none skipped.
 - **Speed, as 0.6 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
@@ -255,7 +277,7 @@ They hold whatever the task. The decision each comes from is in
 | Touching `runtime/` or `recompiler/` | `docs/execution-model.md`; ADR 0005, ADR 0011 |
 | Building, or changing a build tree's settings | `docs/development.md`: "Build", "The runtime itself" |
 | Running the tests, or saying what they showed | `docs/development.md`: "Test", "The tests", "When a test fails", "Known differences"; `docs/execution-model.md`, "Comparing two runs" |
-| Timing a run, or making a speed claim | `docs/development.md`: "Timing and profiling a run", "Compiled games timed against stock PCSX2"; ADR 0047, ADR 0051 |
+| Timing a run, or making a speed claim | `docs/development.md`: "Timing and profiling a run", "Compiled games timed against stock PCSX2"; ADR 0047, ADR 0051, ADR 0075 |
 | Changing what a module and the runtime share, or the generated code's headers | `docs/development.md`, "The compiled code in modules of its own". The module version changes with it (`kGameModuleVersion`) |
 | PCSX2's code: a change, a newer version, a defect found | `docs/development.md`, "A newer PCSX2 tried, and the move to it"; `patches/pcsx2/README.md`; ADR 0010, ADR 0050, ADR 0053, ADR 0054 |
 | Making a release | `docs/development.md`, "A release"; ADR 0042, ADR 0047, ADR 0049 |
@@ -282,7 +304,7 @@ runtime/                  what PS2Native adds to the core at run time: the EE, V
 host/                     ps2n-host: the runtime's program, the test bench, the window a game is played in, the menu
 wizard/                   ps2n-wizard, the application a game is made with; ps2n-remake, a game folder's own compile
 tests/                    unit tests, test programs, recorded baselines, lists of known differences
-scripts/windows, linux    build, test, kit, game, and the long ones: release, update-games, time-games, try-pcsx2
+scripts/windows, linux    build, test, kit, game, and the long ones: release, update-games, time-games, time-turns, try-pcsx2
 assets/                   branding
 docs/                     the brief, the logs, the decisions (adr/), how things are done (development.md); and the
                           website, which GitHub Pages serves from this folder

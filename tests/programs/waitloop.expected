@@ -1,0 +1,7 @@
+-- TEST BEGIN
+A, the count tested first: of 6 waits the handler ended 6, and 6 took more than a hundred thousand times round
+B, the same with a count that runs out: 6 cycles a time round, 0 left of the count, the word 1
+C, the count tested after it is taken down: a wait the handler ended (1), then a count that runs out: 7 cycles a time round, 0 left of the count, the word 1
+D, a count that only goes up: a wait of a thousand times round or fewer (0 if more): 0
+E, a count up to zero: 5 cycles a time round, 0 left of the count, the word 0
+-- TEST END

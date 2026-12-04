@@ -105,6 +105,7 @@ struct GenerateStats {
     size_t variants = 0;           // other versions of functions, from code an earlier run found in memory
     size_t idleLoops = 0;          // branches that may close an idle loop, whose time is skipped
     size_t fixedLoops = 0;         // loops of one block that may reach a fixed point, whose times round after it are skipped
+    size_t waitLoops = 0;          // loops of several blocks, or that count, in which the program only waits: the same
 };
 
 // The generated files: the main file first.

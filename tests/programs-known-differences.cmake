@@ -9,6 +9,12 @@
 # Stock PCSX2 with its interpreters (v2.9.189; v2.9.198 the same on 2026-11-27).
 set(PROGRAMS_DIFFERS_stock-interp
 	timeout     # only PCSX2's recompiler skips timeout loops; its interpreter runs the loop at what it costs
+	# PCSX2's interpreter, with its WaitLoop setting on, brings the cycle count up to date twice at a taken branch to the
+	# target of the taken branch before it, and adds at least one cycle each time (_doBranch_shared and doBranch,
+	# Interpreter.cpp): a loop takes a cycle more a time round under it than under PCSX2's recompiler, which PS2Native
+	# follows, and the program prints 7, 8 and 6 cycles a time round where the recompiler makes it 6, 7 and 5 (6.75,
+	# 7.875 and 5.375 from the instructions' eighths, carried from one time round to the next, and one more; 2026-12-04).
+	waitloop
 	# Only PCSX2's recompiler lets INTC spin detection shorten the program's counting loop: its interpreter
 	# makes an event test at every branch (intDoBranch, Interpreter.cpp), so in a loop of four instructions a
 	# read of INTC_STAT never comes more than eight cycles after the last event test, and IntCHackCheck

@@ -185,6 +185,9 @@ function Use-ReadyModules([string]$Folder) {
             Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'ready') } | Sort-Object Name)
     if (-not $next) { return '' }
     Copy-Item -Path (Join-Path $next[-1].FullName 'ps2n-*.dll') -Destination $Folder -Force
+    # A folder compiled with line tables for a measurement (PS2N_LINE_TABLES) has
+    # each module's .pdb beside it, which the runtime's profile names its code by.
+    Copy-Item -Path (Join-Path $next[-1].FullName 'ps2n-*.pdb') -Destination $Folder -Force -ErrorAction SilentlyContinue
     $next | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
     return $next[-1].Name
 }

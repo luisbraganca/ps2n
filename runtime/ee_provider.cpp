@@ -2678,81 +2678,205 @@ uint64_t ps2n::ee::skipFixedLoop(uint64_t cycle, uint32_t cycles)
 	return cycle;
 }
 
+uint64_t ps2n::ee::waitLoopRounds(uint64_t cycle, uint32_t round, uint64_t most)
+{
+	// No event is due at `cycle`, where a time round begins. The last block of
+	// the nth time round from here ends at cycle + n * round, and every block
+	// end before that one is earlier: as long as that is short of the next
+	// event, none of those times round has a block end at which one is due.
+	// The time round in which one comes due is run, and the event test made
+	// where it falls.
+	const uint64_t left = cpuRegs.nextEventCycle - cycle;
+	uint64_t rounds = (left - 1) / round;
+	if (rounds > most)
+		rounds = most;
+	if (rounds == 0)
+		return 0;
+
+	cpuRegs.cycle = cycle + rounds * round;
+	s_stats.wait_loop_rounds += rounds;
+	s_stats.wait_loop_cycles += rounds * round;
+	s_stats.wait_loop_skips++;
+	return rounds;
+}
+
+bool ps2n::ee::readChangesNothing(uint32_t address)
+{
+	// One of the GS's own registers. PCSX2's functions for a read there
+	// (gsRead8() to gsRead64() in pcsx2/GS.cpp, which its handlers for these
+	// two pages come to) return what its copy of the registers holds and do
+	// nothing else. That copy (g_RealGSMem) is written by the CPU thread
+	// alone: by the program's stores to the registers, and where an event is
+	// handled (the blanks in Counters.cpp; FINISH, SIGNAL and LABEL as a path
+	// is carried out, Gif_Unit.cpp; what the VU thread reported, taken on the
+	// CPU thread at an event test, MTVU.cpp). The GS thread works on a copy of
+	// its own. So between two event tests a loop that stores nothing reads
+	// the same there every time.
+	const auto entry = vtlb_private::vtlbdata.vmap[address >> vtlb_private::VTLB_PAGE_BITS];
+	if (!entry.isHandler(address))
+		return true;
+	return (entry.assumeHandlerGetPAddr(address) & 0xFFFFE000u) == 0x12000000u;
+}
+
 namespace
 {
 	// The steps of the loads and stores compiled code last reached memory that
 	// is not plain with, as cop2Sites keeps the COP2 instructions' (apart from
 	// them, which a game of many VU0 instructions keeps busy): good for as long
 	// as no block has been formed or thrown away (blocks::epoch).
+	//
+	// Every access of compiled code to memory that is not plain asks here, and
+	// only the first of each instruction's changes anything (in a replay of Jak
+	// and Daxter, 2026-11-20, looking the step up in its block every time took
+	// 1.7% of the run, 8.0% of Agent Under Fire's). Gran Turismo 3's timed
+	// session makes 178 million such accesses (2026-12-04), so what is asked
+	// every time is as little as can be: `step` is null once nothing is left
+	// to do at the
+	// instruction, and then the place alone answers. A function that finds it
+	// so goes on to the core's function for the access without a frame of its
+	// own; whatever else there is to do is in functions of their own
+	// (MemoryFaultFirst and the ones named First below), so that it costs the
+	// usual way nothing.
 	struct FaultSite
 	{
 		u32 pc;
 		u32 start;
 		u64 epoch;
+		// The step, while it is still marked as a direct access to host memory
+		// (kFastmem) with PCSX2's fast memory switched off: it is looked at
+		// every time then, in case that is switched on. Otherwise null.
 		Step* step;
+		bool ends; // the block ends after the instruction (kEndsBlock)
 	};
 	constexpr u32 kFaultSites = 4096;
 	FaultSite s_fault_sites[kFaultSites];
 
-	__fi Step& FaultStepAt(u32 start, u32 pc)
+	__fi FaultSite& FaultSiteOf(u32 pc)
 	{
-		FaultSite& site = s_fault_sites[(pc >> 2) & (kFaultSites - 1)];
-		if (site.pc == pc && site.start == start && site.epoch == blocks::epoch) [[likely]]
-			return *site.step;
-		const StepRef ref = FindStep(start, pc);
-		if (ref.index < 0) [[unlikely]]
-			NoSuchStep(start, pc);
-		Step& step = ref.block->steps[ref.index];
-		site = {pc, start, blocks::epoch, &step};
-		return step;
+		return s_fault_sites[(pc >> 2) & (kFaultSites - 1)];
+	}
+
+	// Whether the place holds the instruction at `pc` of the block that began
+	// at `start`, with nothing left to do at it.
+	__fi bool Settled(const FaultSite& site, u32 pc, u32 start)
+	{
+		return site.pc == pc && site.start == start && site.epoch == blocks::epoch && !site.step;
+	}
+
+	// The rest: the step found, where the place does not hold it; what its
+	// first access to such memory has to do; and the place filled in. Returns
+	// what memoryFault() returns.
+	[[gnu::noinline]] bool MemoryFaultFirst(u32 pc, u32 start)
+	{
+		FaultSite& site = FaultSiteOf(pc);
+		Step* step = (site.pc == pc && site.start == start && site.epoch == blocks::epoch) ? site.step : nullptr;
+		if (!step)
+		{
+			const StepRef ref = FindStep(start, pc);
+			if (ref.index < 0) [[unlikely]]
+				NoSuchStep(start, pc);
+			step = &ref.block->steps[ref.index];
+		}
+
+		const bool ends = (step->info & blocks::kEndsBlock) != 0;
+		if (step->info & blocks::kFastmem)
+		{
+			if (EmuConfig.Cpu.Recompiler.EnableFastmem)
+			{
+				// Its block is thrown away with this, and every place that
+				// held one of its steps is out of date (blocks::epoch).
+				FastmemFault(*step);
+				return ends;
+			}
+			site = {pc, start, blocks::epoch, step, ends};
+			return ends;
+		}
+		site = {pc, start, blocks::epoch, nullptr, ends};
+		return ends;
+	}
+
+	template <typename T>
+	[[gnu::noinline]] T SlowReadFirst(u32 address, u32 pc, u32 start)
+	{
+		MemoryFaultFirst(pc, start);
+		return vtlb_memRead<T>(address);
+	}
+
+	template <typename T>
+	[[gnu::noinline]] T SlowReadEndsFirst(u32 address, u32 pc, u32 start, bool* ends)
+	{
+		*ends = MemoryFaultFirst(pc, start);
+		return vtlb_memRead<T>(address);
+	}
+
+	template <typename T>
+	[[gnu::noinline]] void SlowWriteFirst(u32 address, T value, u32 pc, u32 start)
+	{
+		MemoryFaultFirst(pc, start);
+		vtlb_memWrite<T>(address, value);
+	}
+
+	[[gnu::noinline]] RETURNS_R128 SlowRead128First(u32 address, u32 pc, u32 start)
+	{
+		MemoryFaultFirst(pc, start);
+		return vtlb_memRead128(address);
+	}
+
+	[[gnu::noinline]] void TAKES_R128 SlowWrite128First(u32 address, r128 value, u32 pc, u32 start)
+	{
+		MemoryFaultFirst(pc, start);
+		vtlb_memWrite128(address, value);
 	}
 } // namespace
 
 bool ps2n::ee::memoryFault(uint32_t pc, uint32_t start)
 {
-	// Every access of compiled code to memory that is not plain comes here, and
-	// only the first of each instruction's changes anything: the step is found
-	// where the last few thousand are kept, not looked up in its block every
-	// time (in a replay of Jak and Daxter, 2026-11-20, the lookups took 1.7% of
-	// the run, 8.0% of Agent Under Fire's).
-	Step& step = FaultStepAt(start, pc);
-
-	if ((step.info & blocks::kFastmem) && EmuConfig.Cpu.Recompiler.EnableFastmem)
-		FastmemFault(step);
-	return (step.info & blocks::kEndsBlock) != 0;
+	const FaultSite& site = FaultSiteOf(pc);
+	if (Settled(site, pc, start)) [[likely]]
+		return site.ends;
+	return MemoryFaultFirst(pc, start);
 }
 
 template <typename T>
 T ps2n::ee::slowRead(uint32_t address, uint32_t pc, uint32_t start)
 {
-	memoryFault(pc, start);
-	return vtlb_memRead<T>(address);
+	if (Settled(FaultSiteOf(pc), pc, start)) [[likely]]
+		return vtlb_memRead<T>(address);
+	return SlowReadFirst<T>(address, pc, start);
 }
 
 template <typename T>
 T ps2n::ee::slowReadEnds(uint32_t address, uint32_t pc, uint32_t start, bool* ends)
 {
-	*ends = memoryFault(pc, start);
-	return vtlb_memRead<T>(address);
+	const FaultSite& site = FaultSiteOf(pc);
+	if (Settled(site, pc, start)) [[likely]]
+	{
+		*ends = site.ends;
+		return vtlb_memRead<T>(address);
+	}
+	return SlowReadEndsFirst<T>(address, pc, start, ends);
 }
 
 template <typename T>
 void ps2n::ee::slowWrite(uint32_t address, T value, uint32_t pc, uint32_t start)
 {
-	memoryFault(pc, start);
-	vtlb_memWrite<T>(address, value);
+	if (Settled(FaultSiteOf(pc), pc, start)) [[likely]]
+		return vtlb_memWrite<T>(address, value);
+	return SlowWriteFirst<T>(address, value, pc, start);
 }
 
 RETURNS_R128 ps2n::ee::slowRead128(uint32_t address, uint32_t pc, uint32_t start)
 {
-	memoryFault(pc, start);
-	return vtlb_memRead128(address);
+	if (Settled(FaultSiteOf(pc), pc, start)) [[likely]]
+		return vtlb_memRead128(address);
+	return SlowRead128First(address, pc, start);
 }
 
 void TAKES_R128 ps2n::ee::slowWrite128(uint32_t address, r128 value, uint32_t pc, uint32_t start)
 {
-	memoryFault(pc, start);
-	vtlb_memWrite128(address, value);
+	if (Settled(FaultSiteOf(pc), pc, start)) [[likely]]
+		return vtlb_memWrite128(address, value);
+	return SlowWrite128First(address, value, pc, start);
 }
 
 // The sizes in which compiled code loads and stores general and FPU registers

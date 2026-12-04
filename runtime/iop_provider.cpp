@@ -44,6 +44,11 @@ namespace ps2n::iop
 		namespace r3 = ps2n::r3000a;
 		using r3::Op;
 
+		// A flag of a block the provider keeps to itself, beside those its
+		// code reads (ps2n/iop_ops.h): the block is the idle loop, a wait loop
+		// of a jump to itself and a nop and nothing else (ExecuteBlock).
+		constexpr uint32_t kIdles = 0x100;
+
 		// A block the provider has met, by its instructions: what is counted
 		// for the report, and what a capture holds.
 		struct ShapeRecord
@@ -379,7 +384,16 @@ namespace ps2n::iop
 			{
 				b->flags |= kBranch;
 				if (EmuConfig.Speedhacks.WaitLoop && r3::waitLoop(startpc, words, count))
+				{
 					b->flags |= kWaitLoop;
+					// The IOP's idle loop: a jump to itself, or a branch that
+					// is always taken, and a nop.
+					const Op op = r3::decode(words[0]);
+					const bool jump = op == Op::J && r3::jumpTarget(startpc, words[0]) == startpc;
+					const bool branch = op == Op::BEQ && r3::rs(words[0]) == r3::rt(words[0]) && r3::branchTarget(startpc, words[0]) == startpc;
+					if (count == 2 && words[1] == 0 && (jump || branch))
+						b->flags |= kIdles;
+				}
 			}
 
 			// The shape, and the function a build compiled for it.
@@ -847,6 +861,22 @@ namespace ps2n::iop
 					b = Form(psxRegs.pc);
 					if (!b)
 						break;
+				}
+				if (b->flags & kIdles)
+				{
+					// The idle loop, which most of the IOP's stretches of time
+					// begin in and end in (two thirds of Gran Turismo 3's 71
+					// million a session, docs/adr/0075): what its function comes
+					// to, compiled or interpreted, without the call. It begins,
+					// its jump leaves the IOP where it is, and time passes to
+					// the next event or as far as the EE's clock lets it
+					// (PS2N_IOP_LEAVE_LOOP); after an event test the IOP goes on
+					// wherever it is then.
+					b->runs++;
+					psxRegs.pc = b->pc;
+					if (WaitLoopTest() == kOver)
+						break;
+					continue;
 				}
 				if (!b->fn(b))
 					break;

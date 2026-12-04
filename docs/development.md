@@ -822,7 +822,19 @@ stopped at it. "PS2Native's IOP provider" and "the IOP's blocks" say the
 same for the IOP: its stretches of time, the blocks begun, formed and
 thrown away, how many different blocks ran compiled and interpreted, how
 many blocks PCSX2's IOP recompiler holds (none, when it carried out
-nothing), and what the provider stopped at, if anything.
+nothing), and what the provider stopped at, if anything. Where compiled
+code let times round of a loop pass, a line says so for each kind: loops of
+one block that had reached a fixed point, and loops the program only waited
+in, of several blocks or with a count (ADR 0075), each with the times round
+not run and their EE cycles (`docs/execution-model.md`).
+
+With `-mark` (`game.ps1 -Marks`), two lines give the same frames, the first
+and the last among them: the wall-clock time at each, and the processor time
+each of the three threads that carry a run had used by then, the CPU thread,
+PCSX2's VU thread (0 where VU1 is not on it) and the GS thread (ADR 0075).
+Between two frames, a thread that used as much processor time as wall-clock
+time passed is the one the others waited for: where that is the GS thread, a
+run's time says nothing of the game's code.
 
 ## Linux
 
@@ -1023,6 +1035,82 @@ stock,time` does it for `build/timed.txt`.
   and 0.8% in four rounds likewise (ADR 0070).
 - **Before a release's notes quote a number,** its own runtime is timed.
 
+### More than two sides, and a change against the tree without it
+
+`scripts\windows\time-turns.ps1` times any number of sides on the same list's
+sessions, round after round, the order turned by one every round, and gives
+for every two of them the difference round by round with its standard error
+(ADR 0075). Its help has the form of a side: a name, `stock-jit` or
+`ps2n-static`, where its runtime is, and optionally another copy of the
+folder and options.
+
+- **What a compiled game owes to how the runtime is built, and what to its own
+  code:** three sides. Stock PCSX2; PCSX2's own recompilers on the release's
+  runtime; the compiled game on it:
+
+      & scripts\windows\hidden.ps1 -Script time-turns.ps1 -Output build\measure\turns.log -Arguments '-Bios <BIOS image> -Rounds 10 -Sides stock=stock-jit@build\windows-clang-stock,jit=stock-jit@build\windows-clang-module,ps2n=ps2n-static@build\windows-clang-module'
+
+  The first against the third is what `time-games.ps1` gives. The second
+  against the third leaves out what the profile of play gives the release's
+  runtime, which stock PCSX2 does not have.
+- **By processor:** the options `+iop-jit` and `+vu-jit` (`+vu0-jit`,
+  `+vu1-jit`) have a side run the compiled game with PCSX2's IOP or VU
+  recompiler in the place of PS2Native's provider (`game.ps1 -IopPs2n off`,
+  `-VuPs2n`).
+- **A change to the runtime:** the runtime of the tree without it put aside
+  first (`ps2n-host.exe` and `ps2n-host.pdb`, in a folder of
+  `build\measure\runtimes`), and two sides, that folder and the tree. Both
+  are built the same way, each with a profile of play made from its own
+  source. Two builds of the same source can differ by 1% (a profile made
+  again, where the linker puts things): under that, a second pair of builds,
+  or what the change was to remove counted in the run's report and seen gone
+  from the profile.
+- **A change to the generated code or its headers:** two copies of each
+  measurement folder, each compiled by its own toolchain and counted anew
+  ("A measurement folder has its own counts", above); a side names its copy
+  by what follows the list's folder's name (`@<suffix>`). ADR 0075 put the
+  copies as they were aside (`kit75\games\<game>-asis-base75`) before the
+  rehearsal brought the folders up to date, and timed them with the runtime put
+  aside with them (`@build\measure\runtimes\base75@-base75`).
+- **Where the module version changes, every runtime the timing uses is built
+  again, stock PCSX2's tree too:** a runtime loads a folder's modules under
+  PCSX2's recompilers as well, and refuses those of another version ("cannot
+  load the module of compiled code ... (error 127)", 2026-12-04): its side gives
+  no time while the others run. Try every side on a few hundred frames first.
+- **`-Marks`** has the parts of a session between those frames compared too,
+  and every run's line has the three threads' processor time ("What the host
+  reports after a run").
+
+### Line tables in a folder's own compile, for a profile
+
+`game.ps1 -TimeProfile` names a module's functions and generated lines only
+where the module has line tables. A folder's own compile leaves them out, and
+`make-game.ps1 -LineTables` compiles without the folder's counts of play, so
+that its modules are not the ones timed. With `PS2N_LINE_TABLES` set in the
+environment, `ps2n-remake` (and the wizard) compile with them and link a
+`.pdb` beside each module (`wizard/platform.h`, `LineTables`): for
+measurements only, on a copy of a measurement folder. Every file compiles
+again, since what a file is compiled with is part of what its object is made
+from, and again once it is no longer set. The copy keeps its counts
+(`work\count-again.txt` taken away before its `ps2n-remake --before-play`),
+and `Use-ReadyModules` puts the `.pdb` files in place with the modules.
+
+- **Its code is the code timed,** but for functions with no name outside their
+  file: their counts are filed under the path of the folder that counted, so a
+  copy compiles them without (ADR 0075 found one object of 96 of Gran Turismo 3's
+  module and one of 78 of Killzone's so). Compare the objects' instructions
+  (`llvm-objdump -d` of `work\objects` in both folders, leaving out the lines
+  that name sections); the modules' bytes differ wherever their code is placed
+  differently.
+- **The profile looks for each module's `.pdb` beside it** (`host/profile.cpp`,
+  since 2026-12-04): a runtime built before looks only where the module was
+  linked, a work folder that is gone, and needs `_NT_SYMBOL_PATH` set to the
+  folder.
+- **A compiled function the compiler put into another is named as itself,**
+  with its own generated line and "in" the function it stands in. Without
+  that, a third to a half of a game's compiled code was filed under the lines
+  that call functions.
+
 ## A release
 
 A release is made from a tree that is committed and pushed, its version in
@@ -1081,6 +1169,18 @@ What has gone wrong before:
 - **A profile made again under the same name** is compiled with: the build
   gives the compiler a copy named after what the profile holds. What was
   compiled with two profiles does not link.
+- **A rehearsal writes over the profile of play,** and keeps the one before
+  only where no rehearsal has kept one yet
+  (`build\pgo\runtime-windows-before-rehearsal.profdata`, of 2026-11-25): put
+  the current one aside by hand first (0.6's is
+  `runtime-windows-0.6.profdata`, ADR 0075; inside WSL
+  `build/pgo/runtime-linux-0.6.profdata`).
+- **A training session played with the game's patches needs PCSX2's archive
+  of them** (Agent Under Fire's): on Windows `game.ps1` takes the installed
+  PCSX2's own, `C:\Program Files\PCSX2\resources\patches.zip`; inside WSL,
+  `release.sh` is given it, a rehearsal too (`--patch-archive '/mnt/c/Program
+  Files/PCSX2/resources/patches.zip'`). Without it the run ends at once with
+  4, "the game's patches need PCSX2's archive of them" (2026-12-04).
 - **A session run again whole from a freshly made folder is a first session:**
   most of its code is interpreted, and it is slow. It is a check, not a
   timing.

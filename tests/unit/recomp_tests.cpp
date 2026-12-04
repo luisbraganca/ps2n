@@ -931,18 +931,99 @@ _start: lw    $v0, 0($a0)          # 00100000
     const std::string code = generateFor(elf, &stats);
     CHECK_EQ(stats.fixedLoops, size_t{1});
     CHECK_EQ(stats.idleLoops, size_t{1});
+    CHECK_EQ(stats.waitLoops, size_t{0});
     CHECK_CONTAINS(code, "bool ps2n_same = false;");
     CHECK_CONTAINS(code, "ps2n_same = true;");
     // lw 14 + sw 14 + beq 11 + sw 14 in the delay slot; the loop's start, and its leader.
     CHECK_CONTAINS(code, "PS2N_BLOCK_END_FIXED(acc, 53u, taken ? 0x00100000u : 0x00100010u, 0x00100000u, blocks[0]);");
     // Its stores compare, the delay slot's too; its load is kept from being
-    // one that changed nothing when it is not of plain memory.
+    // one that changed nothing when it is not of plain memory, unless what it
+    // reads there is a register a read does not change.
     CHECK_CONTAINS(code, "PS2N_STORE_SAME(mem32_t, static_cast<uint32_t>(g4) + static_cast<uint32_t>(4), g2,");
     CHECK_CONTAINS(code, "PS2N_STORE_SAME(mem32_t, static_cast<uint32_t>(g4) + static_cast<uint32_t>(8), uint64_t{0},");
-    CHECK_CONTAINS(code, ", 0x00100000u, ps2n_same = false);");
+    CHECK_CONTAINS(code, ", 0x00100000u, ps2n_same &= ::ps2n::ee::readChangesNothing(ps2n_a));");
     // The other loops end their blocks as before.
     CHECK_CONTAINS(code, "PS2N_STORE(mem32_t, static_cast<uint32_t>(g4) + static_cast<uint32_t>(0), g3,");
     CHECK_CONTAINS(code, "PS2N_BLOCK_END_LOOP(acc, 34u, taken ? 0x00100020u : 0x0010002Cu, taken);");
+}
+
+TEST_CASE(loops_a_program_only_waits_in_are_marked) {
+    // A loop of several blocks, or one that counts, in which nothing changes
+    // from one time round to the next but the count: the times round after
+    // one that went by without an event are not run, up to the one in which
+    // an event comes due or the count runs out (ADR 0075). The first is what
+    // a game's library waits with for an interrupt handler to clear a word,
+    // giving up after a while; the second tests the count after taking it
+    // down; the third only counts up, in one block.
+    const ElfFile elf = assemble(R"(
+        .text
+        .globl _start
+_start: beqz  $v1, 1f              # 00100000
+        nop                        # 00100004
+        lw    $v0, 0($a0)          # 00100008
+        bnezl $v0, _start          # 0010000C
+        addiu $v1, $v1, -1         # 00100010
+1:      lw    $v0, 0($a0)          # 00100014
+        addiu $v1, $v1, -1         # 00100018
+        beqz  $v1, 2f              # 0010001C
+        nop                        # 00100020
+        bnez  $v0, 1b              # 00100024
+        nop                        # 00100028
+2:      lw    $v0, 0($a0)          # 0010002C
+        bnez  $v0, 2b              # 00100030
+        addiu $v1, $v1, 1          # 00100034
+        jr    $ra                  # 00100038
+        nop                        # 0010003C
+)");
+    GenerateStats stats;
+    const std::string code = generateFor(elf, &stats);
+    CHECK_EQ(stats.waitLoops, size_t{3});
+    CHECK_EQ(stats.fixedLoops, size_t{0});
+    CHECK_EQ(stats.idleLoops, size_t{0});
+    CHECK_CONTAINS(code, "bool ps2n_same = false;");
+
+    // The first: beqz 11 + nop 9 in one block, lw 14 + bnezl 11 + addiu 9 in
+    // the other. The branch out says whether the loop goes on, and names its
+    // block; the branch back has a time round's cycles, the times round the
+    // count allows (it is tested before it is taken down: as many as it holds)
+    // and what takes the count on. Out of the loop the other way, no time
+    // round is one any more.
+    CHECK_CONTAINS(code, "PS2N_BLOCK_END_WAIT(acc, 20u, taken ? 0x00100014u : 0x00100008u, !taken, 0x00100000u, blocks[0]);");
+    CHECK_CONTAINS(code, "PS2N_BLOCK_END_WAIT_BACK(acc, 34u, 0x00100000u, true, 0x00100008u, blocks[1], "
+                         "::ps2n::ee::blockCycles(20u) + ::ps2n::ee::blockCycles(34u), static_cast<uint32_t>(g3), "
+                         "g3 = ::ps2n::ee::countedOn(g3, ps2n_rounds, -1); PS2N_PUT(3));");
+    CHECK_CONTAINS(code, "ps2n_same = false;");
+    CHECK_CONTAINS(code, ", 0x00100008u, ps2n_same &= ::ps2n::ee::readChangesNothing(ps2n_a));");
+
+    // The second: lw 14 + addiu 9 + beqz 11 + nop 9, then bnez 11 + nop 9. The
+    // count is tested after it is taken down: one time round fewer.
+    CHECK_CONTAINS(code, "PS2N_BLOCK_END_WAIT(acc, 43u, taken ? 0x0010002Cu : 0x00100024u, !taken, 0x00100014u, blocks[2]);");
+    CHECK_CONTAINS(code, "PS2N_BLOCK_END_WAIT_BACK(acc, 20u, taken ? 0x00100014u : 0x0010002Cu, taken, 0x00100024u, blocks[3], "
+                         "::ps2n::ee::blockCycles(43u) + ::ps2n::ee::blockCycles(20u), static_cast<uint32_t>(g3) - 1u, "
+                         "g3 = ::ps2n::ee::countedOn(g3, ps2n_rounds, -1); PS2N_PUT(3));");
+
+    // The third: one block, a count nothing tests.
+    CHECK_CONTAINS(code, "PS2N_BLOCK_END_WAIT_BACK(acc, 34u, taken ? 0x0010002Cu : 0x00100038u, taken, 0x0010002Cu, blocks[4], "
+                         "::ps2n::ee::blockCycles(34u), ~uint64_t{0}, g3 = ::ps2n::ee::countedOn(g3, ps2n_rounds, 1); PS2N_PUT(3));");
+
+    // Not such loops: a count something else reads, a count compared with
+    // another register, a count in steps of two, two counts, a likely branch
+    // out on the way, and a branch out that stays inside.
+    const auto none = [](const char* loop) {
+        const std::string source = std::string("        .text\n        .globl _start\n_start:\n") + loop + "        jr    $ra\n        nop\n";
+        const ElfFile other = assemble(source.c_str());
+        GenerateStats s;
+        generateFor(other, &s);
+        return s.waitLoops == 0;
+    };
+    CHECK(none("1:      lw    $v0, 0($a0)\n        addu  $a1, $v1, $v0\n        bnez  $v0, 1b\n        addiu $v1, $v1, -1\n"));
+    CHECK(none("1:      lw    $v0, 0($a0)\n        addiu $v1, $v1, -1\n        bne   $v1, $a1, 1b\n        nop\n"));
+    CHECK(none("1:      lw    $v0, 0($a0)\n        bnez  $v0, 1b\n        addiu $v1, $v1, -2\n"));
+    CHECK(none("1:      lw    $v0, 0($a0)\n        addiu $a1, $a1, 1\n        bnez  $v0, 1b\n        addiu $v1, $v1, -1\n"));
+    CHECK(none("1:      beqzl $v1, 2f\n        nop\n        lw    $v0, 0($a0)\n        bnez  $v0, 1b\n        addiu $v1, $v1, -1\n2:\n"));
+    CHECK(none("1:      beqz  $a1, 2f\n        nop\n        lw    $v0, 0($a0)\n2:      bnez  $v0, 1b\n        addiu $v1, $v1, -1\n"));
+    // And a count the loop goes on with while it is zero is no count to wait on.
+    CHECK(none("1:      bnez  $v1, 2f\n        nop\n        lw    $v0, 0($a0)\n        bnez  $v0, 1b\n        addiu $v1, $v1, -1\n2:\n"));
 }
 
 TEST_CASE(a_large_program_is_spread_over_several_files) {

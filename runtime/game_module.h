@@ -45,8 +45,10 @@ namespace ps2n
 	// register where it kept 32: fpuRegisters::ACC and ACCflag are 124 bytes
 	// nearer; 8, what the runtime says of each function's blocks kept in the
 	// file of its code (ee::FunctionInfo::blocks), and a leader named to the
-	// runtime by its address (ADR 0074).
-	inline constexpr uint32_t kGameModuleVersion = 8;
+	// runtime by its address (ADR 0074); 9, the loops a program only waits in:
+	// what compiled code asks the runtime of them (ee::waitLoopRounds, ADR
+	// 0075).
+	inline constexpr uint32_t kGameModuleVersion = 9;
 
 	// The lists of the compiled code a module holds, each ending with a null
 	// entry, as the recompiler writes them.

@@ -312,9 +312,20 @@ namespace ps2n::ee
 		if (entry != 0)
 		{
 			// As blocks::EnterManual() does: the words, against what the block
-			// was formed from; then the execution counted.
+			// was formed from; then the execution counted. Four words at a
+			// time, then the rest one by one: some blocks are compared tens of
+			// millions of times a session (the EE's idle thread in Gran
+			// Turismo 3, the code Jak and Daxter loads; docs/adr/0075).
 			const Checked& c = checkedRecords[entry];
-			for (uint32_t i = 0; i < c.count; i++)
+			uint32_t i = 0;
+			for (; i + 4 <= c.count; i += 4)
+			{
+				const __m128i now = _mm_loadu_si128(reinterpret_cast<const __m128i*>(c.memory + i * 4));
+				const __m128i then = _mm_loadu_si128(reinterpret_cast<const __m128i*>(c.words + i));
+				if (_mm_movemask_epi8(_mm_cmpeq_epi32(now, then)) != 0xFFFF) [[unlikely]]
+					return checkedChanged(entry);
+			}
+			for (; i < c.count; i++)
 			{
 				uint32_t word;
 				__builtin_memcpy(&word, c.memory + i * 4, 4);
@@ -453,6 +464,29 @@ namespace ps2n::ee
 	// returns the cycle count there, which cpuRegs.cycle has then too
 	// (PS2N_BLOCK_END_FIXED).
 	PS2N_API uint64_t skipFixedLoop(uint64_t cycle, uint32_t cycles);
+
+	// A loop the program only waits in is at the end of a time round, at
+	// `cycle`, with no event due; each time round adds `round` cycles, and at
+	// most `most` more of them leave the loop's count short of the value its
+	// branch waits for. Lets the times round pass that end short of the next
+	// event, up to `most`: the cycle count in the core is theirs then, and
+	// their number is returned, which may be none (PS2N_BLOCK_END_WAIT_BACK).
+	PS2N_API uint64_t waitLoopRounds(uint64_t cycle, uint32_t round, uint64_t most);
+
+	// A count of 32 bits, as ADDIU leaves it, after `rounds` more times of
+	// adding `step` (1 or -1) to it.
+	inline uint64_t countedOn(uint64_t count, uint64_t rounds, int32_t step)
+	{
+		const uint32_t low = static_cast<uint32_t>(count) + static_cast<uint32_t>(rounds) * static_cast<uint32_t>(step);
+		return static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(low)));
+	}
+
+	// Whether a read at `address`, which is not plain memory, changes nothing
+	// and reads what only an event of the machine or a store of the program's
+	// own changes: one of the GS's own registers (ee_provider.cpp says why
+	// those, and no others). A time round of a loop that waits is still one
+	// that changed nothing after such a read (PS2N_LOAD's `slow_`).
+	PS2N_API bool readChangesNothing(uint32_t address);
 
 	// A call whose target is only known at run time. Runs what is at `pc`,
 	// compiled or not, as far as a compiled function goes or until interpreted
@@ -632,7 +666,8 @@ namespace ps2n::ee
 // branch, computing general registers and loading and storing them in plain
 // memory, without writing a register it reads before writing it.
 // `ps2n_same` says whether this time round loaded and stored plain memory
-// only and stored only what memory held (PS2N_LOAD's `put_`,
+// only, or read what a read does not change (readChangesNothing()), and
+// stored only what memory held (PS2N_LOAD's `slow_`,
 // PS2N_STORE_SAME). If so, and the block
 // began at the loop's start and is still the one the runtime knows, and the
 // branch goes back, then this time round left the machine as it found it:
@@ -641,7 +676,8 @@ namespace ps2n::ee
 // is due. Nothing else runs on the machine before that event test. So those
 // times round are not run: their cycles pass at once, and the event test is
 // made at the cycle count it would have been made at, on the same registers
-// and memory.
+// and memory. Out of the loop `ps2n_same` no longer holds, as after a loop
+// the program only waits in (PS2N_BLOCK_END_WAIT_BACK, which says why).
 #define PS2N_BLOCK_END_FIXED(acc_, eighths_, next_, head_, slot_) \
 	do \
 	{ \
@@ -663,6 +699,79 @@ namespace ps2n::ee
 				return ps2n_next; \
 			PS2N_TIME(); \
 		} \
+		if (ps2n_expected != (head_)) \
+			ps2n_same = false; \
+	} while (0)
+
+// The end of a block of a loop the program only waits in (the generator's
+// FunctionEmitter::waitLoop says which loops: of one block or of several,
+// with a count or without), at one of its branches out on the way: as
+// PS2N_BLOCK_END, and `ps2n_same` holds on only if the loop goes on (`on_`),
+// no event is handled here, and the block is the one that begins at
+// `start_`, whose place is `slot_`, as the runtime knows it.
+#define PS2N_BLOCK_END_WAIT(acc_, eighths_, next_, on_, start_, slot_) \
+	do \
+	{ \
+		const uint32_t ps2n_expected = (next_); \
+		ps2n_cycle += ::ps2n::ee::blockCycles((acc_) + (eighths_)); \
+		cpuRegs.cycle = ps2n_cycle; \
+		(acc_) = 0; \
+		ps2n_same = ps2n_same && (on_) && ps2n_start == (start_) && (slot_) == ps2n_end; \
+		if (::ps2n::ee::eventDueAt(ps2n_cycle)) [[unlikely]] \
+		{ \
+			ps2n_same = false; \
+			const uint32_t ps2n_next = ::ps2n::ee::eventTest(ps2n_expected); \
+			if (ps2n_next != ps2n_expected) \
+				return ps2n_next; \
+			PS2N_TIME(); \
+		} \
+	} while (0)
+
+// The same at the branch that closes the loop, which goes back to its start
+// when `back_` holds. If it does, and `ps2n_same` still holds, and this block
+// too is the one the runtime knows, and no event is due, then this time
+// round did nothing but count: every load was of plain memory or a read that
+// changes nothing (readChangesNothing()), every store put back what memory
+// held (PS2N_STORE_SAME), no event was handled on the way, and each block
+// began where its label is. The next time round, which depends on nothing
+// else, does the same with the count one step on, and so does every one
+// after it until an event is due at the end of one of its blocks or the
+// count comes to zero where a branch looks at it. Nothing else runs on the
+// machine before that. So those times round are not run: `round_` cycles
+// pass for each (the cycles of its blocks, each counted as a block is), and
+// the count goes to where they leave it (`counted_`, with `ps2n_rounds` the
+// times round; `most_`, how many the count allows before that branch turns,
+// or all there are). They stop short of the time round in which an event
+// comes due or the count runs out (waitLoopRounds()), which is run as any
+// other: every event test is made at the block end and the cycle count at
+// which PCSX2's recompiler, which runs them all, makes it, with the count it
+// has there. Out of the loop, `ps2n_same` no longer holds: a block of the
+// loop that is entered some other way finds it so.
+#define PS2N_BLOCK_END_WAIT_BACK(acc_, eighths_, next_, back_, start_, slot_, round_, most_, counted_) \
+	do \
+	{ \
+		const uint32_t ps2n_expected = (next_); \
+		ps2n_cycle += ::ps2n::ee::blockCycles((acc_) + (eighths_)); \
+		cpuRegs.cycle = ps2n_cycle; \
+		(acc_) = 0; \
+		if (::ps2n::ee::eventDueAt(ps2n_cycle)) [[unlikely]] \
+		{ \
+			const uint32_t ps2n_next = ::ps2n::ee::eventTest(ps2n_expected); \
+			if (ps2n_next != ps2n_expected) \
+				return ps2n_next; \
+			PS2N_TIME(); \
+		} \
+		else if ((back_) && ps2n_same && ps2n_start == (start_) && (slot_) == ps2n_end) \
+		{ \
+			const uint64_t ps2n_rounds = ::ps2n::ee::waitLoopRounds(ps2n_cycle, (round_), (most_)); \
+			if (ps2n_rounds) \
+			{ \
+				PS2N_TIME(); \
+				counted_; \
+			} \
+		} \
+		if (!(back_)) \
+			ps2n_same = false; \
 	} while (0)
 
 // Before an instruction at which PCSX2's recompiler adds the cycles of the
@@ -1029,8 +1138,11 @@ namespace ps2n::ee
 // `addr_` and widened as an `as_`. The address table is looked at once. When
 // the address is not plain memory, the runtime makes the read (slowRead): it
 // is told, and the core's own function does it. `slow_` comes first on that
-// way: nothing, or in a loop that may reach a fixed point the mark that this
-// time round was not one that changed nothing (PS2N_BLOCK_END_FIXED).
+// way: nothing, or in a loop that may reach a fixed point, and in one the
+// program only waits in, what notes whether this time round is still one
+// that changed nothing (PS2N_BLOCK_END_FIXED, PS2N_BLOCK_END_WAIT_BACK): it
+// may name the address, which the macro holds in `ps2n_a`
+// (readChangesNothing()).
 //
 // The registers the function holds in locals stay there on that way, changed
 // or not: nothing on it reads the EE's registers. The runtime looks at its

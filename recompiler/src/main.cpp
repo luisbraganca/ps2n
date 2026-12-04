@@ -465,6 +465,7 @@ int info(const Args& a) {
     std::printf("  %zu DI compiled in one piece with the instruction after them\n", stats.delayedDisables);
     std::printf("  %zu branches that may close an idle loop\n", stats.idleLoops);
     std::printf("  %zu loops of one block that may reach a fixed point\n", stats.fixedLoops);
+    std::printf("  %zu loops of several blocks, or that count, in which the program only waits\n", stats.waitLoops);
     return 0;
 }
 

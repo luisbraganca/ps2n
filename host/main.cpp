@@ -88,6 +88,7 @@
 #include "pcsx2/ImGui/ImGuiManager.h"
 #include "pcsx2/Input/InputManager.h"
 #include "pcsx2/MTGS.h"
+#include "pcsx2/MTVU.h"
 #include "pcsx2/PerformanceMetrics.h"
 #include "pcsx2/R3000A.h"
 #include "pcsx2/R5900.h"
@@ -434,6 +435,33 @@ namespace
 	const std::chrono::steady_clock::time_point s_host_start = std::chrono::steady_clock::now();
 	std::chrono::steady_clock::time_point s_profile_start_time;
 	std::vector<std::pair<u32, double>> s_frame_marks;
+
+	// With -mark, the processor time the threads that carry a run have used
+	// by each of those frames, in seconds: the CPU thread; PCSX2's VU thread,
+	// where VU1 is on it; and the GS thread. A run's time is the time of
+	// whichever of them the others wait for, and the wall-clock time alone
+	// does not say which (docs/adr/0075). The core keeps the threads' handles
+	// and their time (its own figures of processor use are made of them:
+	// pcsx2/PerformanceMetrics.cpp). CPU thread only.
+	struct ThreadSeconds
+	{
+		u32 frame = 0;
+		double cpu = 0.0;
+		double vu = 0.0;
+		double gs = 0.0;
+	};
+	Threading::ThreadHandle s_cpu_thread_handle;
+	ThreadSeconds s_latest_thread_seconds;
+	std::vector<ThreadSeconds> s_thread_marks;
+
+	ThreadSeconds ThreadSecondsAt(u32 frame)
+	{
+		const u64 ticks = Threading::GetThreadTicksPerSecond();
+		const auto seconds = [ticks](const Threading::ThreadHandle& thread) {
+			return (thread && ticks) ? static_cast<double>(thread.GetCPUTime()) / static_cast<double>(ticks) : 0.0;
+		};
+		return {frame, seconds(s_cpu_thread_handle), THREAD_VU1 ? seconds(vu1Thread.GetThreadHandle()) : 0.0, seconds(MTGS::GetThreadHandle())};
+	}
 
 	// The workload a benchmark program is running, and what has been measured.
 	std::string s_bench_name;
@@ -2629,6 +2657,14 @@ namespace
 				static_cast<ull>(stats.fixed_loop_rounds), static_cast<ull>(stats.fixed_loop_cycles),
 				static_cast<ull>(stats.fixed_loop_skips));
 		}
+		if (stats.wait_loop_skips)
+		{
+			std::fprintf(stderr,
+				"ps2n-host: loops the program only waited in, of several blocks or with a count: %llu times round not run, %llu EE"
+				" cycles, let pass %llu times\n",
+				static_cast<ull>(stats.wait_loop_rounds), static_cast<ull>(stats.wait_loop_cycles),
+				static_cast<ull>(stats.wait_loop_skips));
+		}
 		{
 			// What compiled code still hands to the runtime of COP2: PS2N_COP2,
 			// PS2N_VCALLMS, and PS2N_VU0 and PS2N_COP2_MOVE where the runtime has
@@ -2865,6 +2901,7 @@ namespace
 	void CPUThreadMain()
 	{
 		s_cpu_thread_id = std::this_thread::get_id();
+		s_cpu_thread_handle = Threading::ThreadHandle::GetForCallingThread();
 
 		if (VMManager::Internal::CPUThreadInitialize())
 		{
@@ -3317,6 +3354,23 @@ namespace
 					if (s_frame_marks.empty() || s_frame_marks.back().first != s_frames)
 						add(s_frames, std::chrono::duration<double>(s_latest_frame_time - s_host_start).count());
 					std::fprintf(stderr, "ps2n-host: wall-clock time since the host started: %s\n", line.c_str());
+
+					// The same frames, with the processor time each thread had
+					// used by then: between two of them, a thread that used as
+					// much as the wall-clock time that passed is the one the
+					// others waited for (docs/adr/0075).
+					std::string threads;
+					const auto add_threads = [&threads](const ThreadSeconds& t) {
+						threads += fmt::format("{}frame {}: {:.3f}, {:.3f}, {:.3f} s", threads.empty() ? "" : "; ", t.frame, t.cpu, t.vu, t.gs);
+					};
+					for (const ThreadSeconds& t : s_thread_marks)
+						add_threads(t);
+					if (s_thread_marks.empty() || s_thread_marks.back().frame != s_latest_thread_seconds.frame)
+						add_threads(s_latest_thread_seconds);
+					std::fprintf(stderr,
+						"ps2n-host: processor time since the host started, the CPU thread, PCSX2's VU thread (0 where VU1 is not on "
+						"it) and the GS thread: %s\n",
+						threads.c_str());
 				}
 				if (s_options.ee == EEProvider::Ps2n)
 					ReportProvider();
@@ -4139,10 +4193,16 @@ void ps2n::host::OnGuestFrame()
 		s_profile_start_time = s_latest_frame_time;
 		ps2n::host::profile::Enable(true);
 	}
-	if (!s_options.marks.empty() &&
-		(s_frames == 1 || std::find(s_options.marks.begin(), s_options.marks.end(), s_frames) != s_options.marks.end()))
+	if (!s_options.marks.empty())
 	{
-		s_frame_marks.emplace_back(s_frames, std::chrono::duration<double>(s_latest_frame_time - s_host_start).count());
+		// Taken at every frame, so that the last frame's is at hand when the
+		// run ends: the VU thread and the GS thread may be gone by then.
+		s_latest_thread_seconds = ThreadSecondsAt(s_frames);
+		if (s_frames == 1 || std::find(s_options.marks.begin(), s_options.marks.end(), s_frames) != s_options.marks.end())
+		{
+			s_frame_marks.emplace_back(s_frames, std::chrono::duration<double>(s_latest_frame_time - s_host_start).count());
+			s_thread_marks.push_back(s_latest_thread_seconds);
+		}
 	}
 	// A session being written down, or run again (-record, -input): before
 	// this frame's input is taken in.

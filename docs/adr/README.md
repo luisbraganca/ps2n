@@ -29,7 +29,7 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (no compiled game slower than stock PCSX2, measured first) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
@@ -1276,4 +1276,51 @@ The numbers are the records' own; each is in the list below.
     too; every test passes, on Windows and inside WSL.
   - **The maintainer's answers** ("1. Commit and push 2. Yes 3. Yes"): committed and
     pushed; their game folders given these programs after it, every game compiled
-    once in full; the step's trial copies deleted. What comes next they left open.
+    once; the step's trial copies deleted. What comes next they left open.
+- [ADR 0075](0075-speed-again-no-compiled-game-slower-than-stock-pcsx2-measured-first.md):
+  the maintainer's words of 2026-12-03, "I wanted to work on gameplay speed,
+  because a compiled game can never be slower than an interpreted game (PCSX2).
+  Let's optimize and improve."
+  - **Read as** ADR 0046's goal said again, and to be gone past: the speed of
+    compiled play as users get it, against stock PCSX2 with its VU thread on.
+    Not a game's first sessions, where new code is interpreted (ADR 0043).
+  - **The plan they approved:** measured first, changing nothing users get;
+    then the costs the measurement shows, largest first, each kept only if it
+    gains; time counted as before; put to them at its end with the numbers.
+  - **Its criterion, the session's proposal:** every timed game at or under
+    stock PCSX2's time; and, on one and the same runtime, the compiled game
+    taking no more than PCSX2's own recompilers. On 2026-11-21 it took 1.05 to
+    1.09 times their time there, and the profile of play the release's runtime
+    is built with made up for it.
+  - **Found first,** reading only: no current profile of a compiled game; which
+    thread a run waits for never measured; a system call sending compiled code
+    back through the dispatcher (5.6 million a session in Gran Turismo 3); blocks
+    compared with memory through a call into cold code (22 to 44 million a
+    session in three games).
+  - **Measured (2026-12-03):** ten rounds in turns, the VU thread on, the
+    compiled games took 0.94, 1.01, 0.96 and 0.93 of stock PCSX2's time; on one
+    and the same runtime Gran Turismo 3 and Agent Under Fire took 6.8% more than
+    PCSX2's own recompilers. The difference was the CPU thread's: the game's
+    code (a fifth of Agent Under Fire's run in one loop that waits and counts),
+    the accesses to devices, the IOP.
+  - **Kept:** loops a program only waits in let pass, of several blocks or with
+    a count, and a read of the GS's own registers counted as one that changes
+    nothing (two test programs hold them to PCSX2's recompiler at every sync
+    point); the IOP's idle loop carried out by the provider; a device's access
+    straight to the core's function once its first is done; blocks compared
+    with memory four words at a time. The module version is 9.
+  - **Taken out, nothing gained:** system calls carried out in place (the
+    dispatcher's entries fell by two thirds, the time did not move); the IOP's
+    stretch of time without the frame a block's call needs.
+  - **Where it leaves the games:** 0.93, 1.00, 0.78 and 0.93 of stock PCSX2's
+    time (Jak and Daxter, Gran Turismo 3, Agent Under Fire, Killzone; twice ten
+    rounds); under WSL 2 Jak and Daxter 0.98, as with 0.6. Gran Turismo 3 is
+    level with stock PCSX2 and 6% behind PCSX2's recompilers on the same
+    runtime.
+  - The session's choices are listed in the ADR, for the maintainer to decide
+    otherwise.
+  - **The maintainer's answers** ("1. Yes, and push. 2. Yes. 3. Yes. 4. Yes 5.
+    Good idea, I agree."): committed and pushed; their folders given these
+    programs; a release, 0.7, after that; the step's trial copies deleted; and,
+    after the release, where Gran Turismo 3's system instructions and
+    dispatcher take 0.6 s more than under PCSX2's recompilers, measured first.

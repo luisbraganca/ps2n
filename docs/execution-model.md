@@ -317,7 +317,47 @@ What the generated code does with them:
   test and sync point. A block whose page is not write-protected is checked
   against memory each time it runs, its place in the table holding the
   number of its record and not the answer, and is never skipped. The host
-  reports how many times round were not run.
+  reports how many times round were not run. A load that is not of plain
+  memory still leaves a time round one that changed nothing where what it
+  reads is one of the GS's own registers (`readChangesNothing()`: 12000000
+  to 12001FFF). PCSX2's functions for those reads return what memory holds
+  there and do nothing else, and only its CPU thread writes there: when the
+  program stores to a register, and when an event is handled (the blanks, a
+  path's FINISH or SIGNAL, what the VU thread reported, taken at an event
+  test). A loop that waits for the vertical blank by reading the GS's CSR is
+  such a loop (ADR 0075).
+- **At the branches of a loop the program only waits in**
+  (`PS2N_BLOCK_END_WAIT`, `PS2N_BLOCK_END_WAIT_BACK`; ADR 0075) the same is
+  done for loops the rule above leaves out: of several blocks, and with a
+  count. A game's library waits for an interrupt handler to clear a word in
+  a loop that also counts down and gives up at zero: a branch out when the
+  count is zero, a load of the word, a branch back while it is set, the
+  count taken down in its delay slot. That is two blocks a time round, and a
+  register read before it is written. The generator marks a loop that runs
+  from a leader through branches out of it (each the end of a block, the next
+  block beginning after its delay slot) to a branch back to the leader, with
+  nothing else entering it, holding only what the rule above allows; in which
+  at most one register is a count (one `ADDIU` of 1 or -1 to itself writes
+  it, and nothing else reads it but at most one branch that goes by whether
+  it is zero, the loop going on while it is not) and no other register is
+  read before it is written; and which is not one of PCSX2's idle loops. A
+  time round of it depends on the registers it does not write, the memory it
+  loads and the count, and changes only the count, registers it works the
+  same values out for every time, and memory it stores to. So once one has
+  gone by in which every load was of plain memory or one of the reads above,
+  every store put back what memory held, no event was handled, and each
+  block began where compiled code took it to begin and is the block the
+  image's table knows, every one after it does the same with the count one
+  step on: until an event is due at the end of one of its blocks, or the
+  count comes to zero where the branch looks at it. Those times round are
+  not run (`waitLoopRounds()`): for each, the cycles of its blocks pass, each
+  block counted as a block is, and the count goes to where they leave it.
+  They stop short of the time round in which an event comes due or the count
+  runs out, which is run as any other, so every event test is made at the
+  block end and the cycle count at which PCSX2's recompiler makes it, with
+  the count it has there. Out of the loop, by any of its branches,
+  `ps2n_same` is false again, so that no block of it entered some other way
+  takes a time round for one that was looked at whole.
 - **Before an instruction of rule 4** that is in COP0, `PS2N_FLUSH` adds the
   cycles so far.
 - **What depends on the block** is asked of the runtime, which looks up the
@@ -409,7 +449,10 @@ not have yet. From that:
   register whole from the core finds it in one store). Only when the
   address is not plain memory is the runtime called, once (`slowRead`,
   `slowWrite`, `slowRead128`, `slowWrite128`): it is told, and the core's
-  own function makes the access. The locals keep the
+  own function makes the access. Only the first such access of an
+  instruction has anything to do (rule 13); the runtime keeps the last few
+  thousand instructions that have had theirs, and for one of those goes
+  straight to the core's function (ADR 0075). The locals keep the
   registers they hold on that way, changed or not, because nothing on it
   reads the EE's registers: the runtime looks at its record of blocks, the
   core's function at the device, and no exception is raised there. PCSX2's
@@ -1394,7 +1437,12 @@ v2.9.198 (`pcsx2/x86/iR3000A.cpp`, `iR3000Atables.cpp`, `BaseblockEx.h`):
    that branch is taken: to the next event, or as far as the EE's clock
    lets it; and unless that ends the stretch an event test follows whatever
    the time. The kernel's idle thread is such a loop. PCSX2's `WaitLoop`
-   setting switches this off; it is read when the block is formed.
+   setting switches this off; it is read when the block is formed. The
+   provider carries the commonest of them out itself, without calling the
+   block's function: a jump to itself, or a branch that is always taken, with
+   a NOP in its delay slot (most of the IOP's stretches of time begin and end
+   in it; ADR 0075). What it does is what the block's function does there: the
+   block is counted, and time passes as above.
 6. **`SYSCALL` and `BREAK`** raise their exception and leave the block with
    the cycles of its instructions so far, their own included; nothing is
    tested. (Over the level run the IOP carries out five million of them.)

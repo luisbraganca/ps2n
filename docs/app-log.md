@@ -8895,3 +8895,728 @@ had disabled before. The trees' tests do not split the code outside an executabl
 (the development build has it in one file): Linux's recompiler, given Gran Turismo
 3's copy with `--outside-apart`, wrote the same 94 files as Windows', byte for byte,
 in 0.54 s. A session's own compile was not timed inside WSL.
+
+### The maintainer's answers (2026-12-03)
+
+"1. Commit and push 2. Yes 3. Yes" (ADR 0074): committed and pushed as `a64e89a`, with
+the records of ADR 0073's answers; their game folders given these programs; the trial
+copies deleted. The fourth question, what comes next, was not answered.
+
+Their eight game folders on Windows, by `update-games.ps1` with every part, from
+10:08:28 to 10:23:14 (`build\measure\update-games-74.log`): the PS2Native folder made
+from `a64e89a` with nothing differing, the build having nothing to do; each folder
+brought up to date (the wizard 3.0 to 4.2 s), and its game's code compiled once:
+
+| | Files | Came to other code | Compiled | In the rehearsal |
+|---|---:|---:|---:|---:|
+| 007 - Agent Under Fire | 454 | 412 | 321 s | 304 s |
+| Agent Under Fire | 205 | 163 | 91 s | 92 s |
+| Gran Turismo 3 | 139 | 99 | 19 s | 20 s |
+| Killzone | 122 | 88 | 117 s | 113 s |
+| Primal | 112 | 78 | 66 s | 66 s |
+| Resident Evil – Code: Veronica X | 77 | 75 | 41 s | 38 s |
+| Secret Agent Clank | 77 | 63 | 55 s | 55 s |
+| SSX Tricky | 112 | 78 | 58 s | 57 s |
+| **All** | **1,298** | **1,056** | **768 s** | **745 s** |
+
+- **The rehearsal compiled every file:** its copies, in another folder, had all 1,298
+  come to other code. In their own folders 242 came to what they came to before and
+  were left as they were. 007 - Agent Under Fire took 17 s more than its copy; WSL was
+  started for a listing while it compiled.
+- **Checked:** the start of a session of each of the six that have one, run again, is
+  the session at 18 of 18 fingerprints; the wizard asked again changed nothing; the
+  memory cards and sessions are as they were. Primal's and SSX Tricky's, the two that
+  have counts, count their play once more after their next session of 3 minutes
+  (SSX Tricky's was waiting to already).
+- **Left in six folders:** the objects of the sixteen files the code outside the
+  executable was in until now, with their notes (192 files, 15.7 MB, 15.5 of it Gran
+  Turismo 3's). No link takes them: the recompiler takes away the C++ it no longer
+  writes, and nothing takes away its objects.
+- **Inside WSL** the clone moved to `a64e89a` and the PS2Native folder made again; the
+  build had nothing to do. It has no game. The clone had this step's files as a tree
+  sync had left them, four of them older than the commit's: a tree sync of the tree
+  with nothing changed wrote those four, and the commit's sync then found the clone to
+  be the commit's.
+- **Deleted:** what ADR 0074 lists, 12.8 GB on Windows (426.2 GB free before, 439.1
+  after) and 37 MB inside WSL. The 282 sessions, memory cards and counts in them were
+  all found elsewhere, byte for byte, and no list named them
+  (`build\measure\parts74-11.ps1`). The WSL output's log and lists are in
+  `build\wsl\parts74-logs`.
+
+## Speed again: no compiled game slower than stock PCSX2 (ADR 0075)
+
+At the maintainer's words of 2026-12-03 ("I wanted to work on gameplay speed,
+because a compiled game can never be slower than an interpreted game (PCSX2).
+Let's optimize and improve."): measured first, then the costs the measurement
+shows, largest first, each kept only if it gains
+([ADR 0075](adr/0075-speed-again-no-compiled-game-slower-than-stock-pcsx2-measured-first.md)).
+
+### What was read first (2026-12-03)
+
+Before anything was proposed, read and not run: the logs' speed steps, the
+generated code's contract and the runtime, and the reports the runs of 0.6's
+timing left (`build\measure\logs\t-*-R06b-*.log`).
+
+- **Where time had last been looked for.** The newest profile of each game: Gran
+  Turismo 3 with the VU thread on, 2026-11-22 ("Where Gran Turismo 3's time goes
+  with the thread"); Jak and Daxter as 0.2 had it, VU1 on the main thread; Agent
+  Under Fire and Killzone on 2026-11-21, before the runtime had its profile. All
+  four older than PCSX2 v2.9.198, ADR 0057, ADR 0069 and ADR 0074.
+- **What the standing owes to how the runtime is built.** "The runtime itself"
+  above timed stock PCSX2 and the compiled games on runtimes built the same
+  way, link-time optimized and without a profile: 54.98 s and 58.17 s (Jak and
+  Daxter), 20.78 and 22.09 (Gran Turismo 3), 26.61 and 28.92 (Agent Under
+  Fire), 43.81 and 46.06 (Killzone), the compiled game 1.05 to 1.09 times the
+  time of PCSX2's own recompilers. The profile of play then took 4.3 to 6.2%
+  off the compiled games' time, and stock PCSX2 is timed without one. That was
+  with VU1 on the main thread, where PS2Native's micro code was the faster of
+  the two; with the VU thread on it has not been measured.
+- **What a session does,** by the compiled runs' own reports:
+
+  | | Frames | Event tests | The IOP's stretches | of them in its idle loop | The IOP's blocks | System calls | Dispatcher entries | Blocks compared with memory at their start | VU0's runs | VU1's runs |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | Gran Turismo 3 | 8,678 | 92.1 M | 70.9 M | 47.8 M | 293 M | 5.59 M | 28.6 M | 44.1 M | 0.5 M | 2.2 M |
+  | Jak and Daxter | 8,357 | 81.2 M | 51.7 M | 26.5 M | 324 M | 0.62 M | 6.3 M | 39.6 M | 113.4 M | 27.2 M |
+  | Agent Under Fire | 9,000 | 57.1 M | 50.1 M | 45.6 M | 203 M | 1.68 M | 7.1 M | 2.3 M | 0 | 10.5 M |
+  | Killzone | 9,300 | 91.6 M | 70.5 M | 56.5 M | 507 M | 1.23 M | 5.3 M | 22.8 M | 28.8 M | 2.9 M |
+
+  An event test every 500 to 900 EE cycles, nearly each giving the IOP a
+  stretch, most of them to its idle loop: PCSX2's schedule, the same on both
+  sides, to the event test.
+- **A system call unwinds compiled code.** `syscallInstruction` raises the
+  exception and gives the kernel's entry back; every compiled frame returns it,
+  the dispatcher enters the kernel's compiled handler, and after `ERET` enters
+  the game's function again at the instruction after the call. The frames
+  above it are gone, so each function the game then returns into is entered
+  through the dispatcher too: 28.6 million entries for Gran Turismo 3's 5.59
+  million calls (semaphores, 3.7 million of them; `SifGetReg`, 1.1 million).
+  The profile of 2026-11-22 had "system instructions carried out by the
+  runtime, and the provider's loop" at 0.6 s of its 19.1 s, against stock
+  PCSX2's 0.1.
+- **A block of a page that is not write-protected** compares its words with
+  memory every time it begins, as PCSX2's code for it does. PCSX2's code
+  compares in line, a word an instruction. Compiled code calls `askAbout`, a
+  function of its own that is kept out of line and marked cold
+  (`ps2n/recomp.h`), which a folder's counts cannot make hot.
+- **Which thread a run waits for** no report said. PCSX2 holds the game back
+  at each vertical blank while its GS thread has two frames waiting
+  (`MTGS::PostVsyncStart`); a session run again without a frame limiter is
+  drawn at several hundred frames a second.
+- **Tried before and taken out,** and so not tried again in the same form:
+  the game log's "Tried and taken out again" (memory without the address
+  table; memory through PCSX2's fast-memory area, each access carrying its
+  long way whole, the executable a quarter larger; a label holding what any
+  way into it holds; registers kept changed across the end of a block; the
+  FPU's settings read once a function); above, 16-byte stores, the IOP's block
+  exit, accesses to devices asking only where they may fault, a sampled
+  profile, `-march=native` (3.3 times the time, not looked into), the default
+  mode's FPU clamping.
+
+### The changes thought of, read against the code before any was built (2026-12-03)
+
+Each of the changes the reading suggested was read against the runtime's and
+the generator's code a second time, with nothing built, to find what would
+break it or make it not worth building. What that left:
+
+- **System calls carried out from where they are made:** sound. After
+  `PS2N_SYSCALL` a function holds no register and the instruction after the
+  call begins a block, so a return of that address is right however it comes
+  about. The kernel's entry ends in a jump through a register to the start of
+  its handler for system calls, one compiled function whose ways out end in
+  `ERET` (`fn_80000280` of the BIOS's kernel image), so one call of the entry
+  comes back whole. It comes back elsewhere where the thread changes or where
+  the event test `ERET` forces takes an interrupt, and then goes the old way.
+  Frames that must be left are asked about again after the handler
+  (`MustUnwind`): an executable put in use inside it keeps its tables. Not to
+  be grown into a loop that runs until the address comes back, which would
+  run other threads under frames that stay. Not for an interrupt taken at an
+  event test: generated code keeps its registers' locals across an event test
+  that comes back where it expected, and the kernel's entry overwrites `$k0`
+  at once, so every block end would need a list of what to take again, for
+  0.3 to 0.5 million interrupts a session. Expected of it: 0.2 to 0.3 s of
+  Gran Turismo 3's 19 s, under 0.1 s of Agent Under Fire's and Killzone's.
+- **The comparison of a block's words with memory:** as one call, no longer
+  kept out of line nor marked cold, so that a folder's counts put it in line
+  where it is hot. Two calls at a label (one to compare, one to ask) is a
+  form built before: the host grew 15 MB with it, 2.5 MB with one
+  (docs/game-log.md, "G18"). The pages the kernel keeps a thread's registers
+  in (`00081000`, `80001000`) are never write-protected by PCSX2
+  (`contains_thread_stack`), so the blocks of the EE's idle thread, at
+  `00081FC0`, compare themselves every turn of its loop: Gran Turismo 3's 44
+  million compared blocks, from 250 blocks formed in such pages, may be
+  mostly that loop. Not confirmed.
+- **Memory through PCSX2's fast-memory area, its long way one shared call:**
+  not tried. PCSX2's fast memory is a setting the wizard lets a user switch
+  off (ADR 0069), and then nothing is mapped there and every access would
+  fault; and what keeps an access that faulted once from faulting again is a
+  test at each access, which costs what the look at the address table costs.
+  The most it gave in 2026-11 was 975 samples of 60,445.
+- **The IOP's stretch:** what PS2Native's provider does around it PCSX2's
+  recompiler does too (it saves the same registers on Windows). One thing
+  left: where the IOP is at its idle loop, the stretch carried out without
+  calling the loop's block (about 3 ns of each, 26 to 57 million a session).
+- **VU0's programs called from the game's code:** PCSX2's layers between the
+  instruction and the provider are already one function in a link-time
+  optimized runtime. PS2Native's share has counters and stores that need not
+  be made at every call (1 to 1.5 ns of each of Jak and Daxter's 113
+  million).
+- **The lines of a block's start and end:** nothing found to take out. Where a
+  block ends is history, and the registers put back later gained nothing
+  before.
+
+### What measures, in the tree (2026-12-03)
+
+- **The three threads' processor time in a run's report** (`host/main.cpp`):
+  with `-mark`, beside the wall-clock time at the first frame, at each frame
+  marked and at the last, the processor time the CPU thread, PCSX2's VU thread
+  and the GS thread had used by then, from the handles and the counts PCSX2's
+  core keeps of them for its own figures. A first look, Agent Under Fire's
+  first 400 frames under stock PCSX2's recompilers: 0.934 s passed between
+  frame 1 and frame 400, the CPU thread used 0.929 s of them, the GS thread
+  0.032 s.
+- **`scripts\windows\time-turns.ps1`:** any number of sides in turns on the
+  timed sessions, each a configuration, a runtime and optionally another copy
+  of the folder or PCSX2's own IOP or VU recompiler in a provider's place; for
+  every two sides the difference round by round with its standard error; the
+  parts of a session between marks; each run's processor time by thread. What
+  `build\measure`'s scratch scripts of ADR 0070 and ADR 0071 did for two sides.
+- **Line tables in a folder's own compile, for measurements only:** with
+  `PS2N_LINE_TABLES` in the environment (`wizard/platform.h`), so that the
+  profile names the functions and lines of modules compiled with the folder's
+  own counts.
+
+### The baseline: three sides in turns (2026-12-03)
+
+`build\measure\speed-75a.ps1`, on the hidden desktop, alone on the computer,
+from 20:42 on.
+
+- **The tree:** `a64e89a` with what measures (above), nothing else changed.
+- **The release tree** built from it by `release.ps1 -Rehearsal` (0.6's profile
+  of play put aside first as `build\pgo\runtime-windows-0.6.profdata`): the
+  tree built and its seven training folders brought up to date and compiled
+  (429 s in all); the
+  runtime's profile made again from the seven training runs (485 s); built
+  with it and link-time optimization; every test in it, 1,275 passed and 11
+  disabled as before, none failed or skipped. The development tree: 1,285
+  passed, none failed or skipped. The tools' unit tests: 4.
+- **The four measurement copies** (`build\measure\kit75\games\*-asis`) have
+  that tree's programs, and counted how their game is played anew, each on its
+  own session (138 s, 99 s, 261 s and 286 s).
+- **Stock PCSX2's tree** built again as its releases are (186 s): it has the
+  report's new line too.
+- **The baseline's runtime** put aside in `build\measure\runtimes\base75`, with
+  its profile of play.
+
+Three sides, each game's timed session, ten rounds, the order turned by one
+every round (`time-turns.ps1`, mark `S75a`), all with VU1 on PCSX2's VU
+thread: stock PCSX2 v2.9.198 built as its releases are; PCSX2's own
+recompilers on the release tree's runtime (`-Config stock-jit` there: the same
+core as the compiled game's, built with link-time optimization and the profile
+of play, with PS2Native's two changes to PCSX2's code); and the compiled game
+on that runtime. Means, in seconds, from the first frame to the last:
+
+| | Stock PCSX2 | PCSX2's recompilers on the release's runtime | The compiled game | Compiled, times stock PCSX2's time | PCSX2's recompilers on the release's runtime, times stock's | Compiled, times PCSX2's recompilers' on the same runtime |
+|---|---:|---:|---:|---:|---:|---:|
+| Jak and Daxter | 33.22 | 32.73 | 31.25 | 0.941 | 0.985 | 0.955 |
+| Gran Turismo 3 | 17.85 | 16.83 | 17.98 | 1.007 | 0.943 | 1.068 |
+| Agent Under Fire | 26.36 | 23.64 | 25.25 | 0.958 | 0.897 | 1.068 |
+| Killzone | 32.18 | 31.18 | 29.87 | 0.928 | 0.969 | 0.958 |
+
+(The differences round by round, with their standard errors: compiled against
+stock −5.92% (0.37), +0.68% (0.18), −4.22% (0.12), −7.17% (0.22); PCSX2's
+recompilers on the release's runtime against stock −1.47% (0.29), −5.72%
+(0.23), −10.32% (0.12), −3.09% (0.23); compiled against those −4.52% (0.23),
++6.80% (0.31), +6.81% (0.23), −4.21% (0.08). Every run of Jak and Daxter, Gran
+Turismo 3 and Killzone was its session at every fingerprint; none of Agent
+Under Fire's was, on any side, as before with the thread on.)
+
+The processor time each thread used from the first frame to the last, means
+in seconds, the CPU thread, PCSX2's VU thread and the GS thread:
+
+| | Stock PCSX2 | PCSX2's recompilers on the release's runtime | The compiled game |
+|---|---|---|---|
+| Jak and Daxter (nothing drawn) | 32.85, 28.83, 22.02 | 31.04, 30.07, 19.15 | 30.92, 25.73, 18.23 |
+| Gran Turismo 3 | 16.49, 3.48, 6.30 | 15.52, 3.50, 5.94 | 16.68, 3.18, 5.95 |
+| Agent Under Fire | 23.21, 6.00, 15.33 | 22.00, 5.77, 12.71 | 24.45, 5.43, 12.78 |
+| Killzone | 31.34, 13.36, 14.96 | 30.28, 13.49, 13.79 | 29.10, 9.97, 13.34 |
+
+- **Against stock PCSX2** three games take 4 to 7% less time and Gran Turismo 3
+  0.7% more (3.8 standard errors). 0.6 had 0.97, 1.02, 0.97 and 0.94 with its
+  own runtime and profile: the code has not changed what a run does since, and
+  two builds of a runtime differ by this much (ADR 0075).
+- **On one and the same runtime the compiled game takes 6.8% more than PCSX2's
+  own recompilers in Gran Turismo 3 and in Agent Under Fire,** and 4.5% and
+  4.2% less in Jak and Daxter and Killzone. What the standing of those two
+  games owes to the compiled code is less than nothing: it is the profile of
+  play the runtime is built with, which takes 5.7% and 10.3% off PCSX2's own
+  recompilers' time there (1.5% and 3.1% in the other two).
+- **The difference is the CPU thread's work.** The compiled game's CPU thread
+  uses 1.16 s more than PCSX2's recompilers' in Gran Turismo 3 (16.68 against
+  15.52) and 2.45 s more in Agent Under Fire (24.45 against 22.00); the runs
+  take 1.15 s and 1.61 s more. In Jak and Daxter it uses the same (30.92,
+  31.04), and in Killzone 1.18 s less (29.10, 30.28: Killzone's loops that
+  wait are not run, 212 million times round a session).
+- **Where the compiled game leads, it is the VU thread.** PS2Native's micro
+  code takes 25.7 s of the VU thread where PCSX2's VU recompiler takes 30.1 s
+  in Jak and Daxter, and 10.0 s where 13.5 s in Killzone. Under PCSX2's
+  recompilers Jak and Daxter's run waits for that thread: it is busy 30.1 s of
+  32.7 s, and the CPU thread 31.0 s.
+- **No run waits for the GS thread:** it is busy a third to two thirds of each
+  run's time (Jak and Daxter's 18 to 22 s are with nothing drawn: what the GS
+  thread does with the game's packets before any renderer).
+- **By the parts of a session** (the time between marks a thousand frames
+  apart, means): Agent Under Fire's compiled game is behind stock PCSX2 itself
+  through its first 4,000 frames (2.96, 2.95, 2.40 and 1.99 s against 2.64,
+  2.72, 2.17 and 1.84: its start, films and menus) and ahead from there on;
+  Gran Turismo 3's is level with PCSX2's recompilers on the same runtime for
+  3,000 frames and 6 to 10% behind them from there to the end (3.75 s against
+  3.39, 3.15 against 2.92, 2.31 against 2.17, 3.75 against 3.57); Killzone's
+  gains all of its lead from frame 6,000 on (3.22 s against 3.80, 4.91 against
+  5.46, 4.74 against 5.14).
+
+### The compiled game with one of PCSX2's recompilers in a provider's place (2026-12-03)
+
+Six rounds in turns (mark `S75am`), the VU thread on: the compiled game as it
+is; with PCSX2's IOP recompiler in the place of PS2Native's IOP provider; and
+with PCSX2's VU recompiler in the place of PS2Native's VU provider, for both
+units. The EE's code is the compiled game's in all three. Means in seconds,
+the CPU thread's processor time in brackets, and the difference to the
+compiled game round by round with its standard error:
+
+| | The compiled game | With PCSX2's IOP recompiler | With PCSX2's VU recompiler |
+|---|---|---|---|
+| Jak and Daxter | 31.21 (30.92) | 30.26 (29.99), −3.04% (0.63) | 34.29 (33.63), +9.87% (0.69) |
+| Gran Turismo 3 | 17.96 (16.68) | 17.72 (16.42), −1.36% (0.31) | 18.21 (16.89), +1.39% (0.67) |
+| Agent Under Fire | 25.30 (24.48) | 25.19 (24.37), −0.40% (0.47) | 25.23 (24.20), −0.26% (0.40) |
+| Killzone | 30.04 (29.29) | 29.66 (28.90), −1.24% (0.66) | 31.22 (30.28), +3.94% (0.52) |
+
+- **PS2Native's IOP provider costs the CPU thread more than PCSX2's IOP
+  recompiler in every game:** 0.93 s in Jak and Daxter, 0.26 s in Gran Turismo
+  3, 0.39 s in Killzone, 0.11 s in Agent Under Fire (there within the spread).
+- **PS2Native's VU provider costs it less** where the game's code calls VU0's
+  micro programs: 2.71 s in Jak and Daxter (113 million calls), 0.99 s in
+  Killzone (29 million), 0.21 s in Gran Turismo 3. In Agent Under Fire, which
+  calls none, it costs 0.28 s more (VU1's 10.5 million runs handed to the VU
+  thread). On the VU thread PS2Native's micro code takes 25.7 s where the VU
+  recompiler takes 30.5 s in Jak and Daxter, 10.0 s where 13.5 s in Killzone.
+- **What is left is the EE's side:** the compiled code of the game with the
+  runtime's event test, dispatcher and device accesses, against PCSX2's EE
+  recompiler. The CPU thread's difference to PCSX2's recompilers on the same
+  runtime (the table of three sides: −0.12 s, +1.16 s, +2.45 s, −1.18 s) less
+  the IOP's and the VU's share above: **+1.66 s in Jak and Daxter, +1.11 s in
+  Gran Turismo 3, +2.06 s in Agent Under Fire, −0.58 s in Killzone.** (A
+  subtraction of means of two timings: good to a few tenths of a second.)
+
+### Where the CPU thread's time goes, part by part (2026-12-03)
+
+One profiled run of each game on each side, the VU thread on
+(`build\measure\profiles-75a`): where the CPU thread was, about 650 times a
+second. The sixty places with most of the samples, summed by part of a run
+(the sums are of this session's own script, which sorts the places by name);
+seconds, the compiled game first, PCSX2's own recompilers on the same runtime
+second. One run a side: good to a few tenths of a second, and its seconds are
+the profiled run's, a little more than a timed one's.
+
+| Part of a run | Jak and Daxter | Gran Turismo 3 | Agent Under Fire | Killzone |
+|---|---|---|---|---|
+| The EE's code: the compiled game's and the BIOS's; the host code of PCSX2's EE recompiler | 8.63, 6.92 | 4.46, 4.04 | 12.25, 10.52 | 15.13, 15.06 |
+| Recompiling at run time (PCSX2's recompilers only) | –, 0.22 | –, 0.08 | –, 0.07 | –, 0.22 |
+| The event test | 2.89, 2.57 | 1.65, 1.51 | 1.31, 1.10 | 1.99, 1.65 |
+| `BaseVUmicroCPU::ExecuteBlock`: VU0's turn at each event test and at each start of a micro program (a function of its own under PCSX2's recompilers only) | –, 1.66 | –, 0.32 | –, 0.24 | –, 0.43 |
+| VU0's micro programs and the COP2 instructions that go to the runtime | 3.66, 5.45 | 0.03, 0.02 | –, – | 0.94, 1.83 |
+| System instructions and the dispatcher | 0.41, – | 0.61, 0.04 | 0.18, 0.02 | 0.33, – |
+| The IOP: its code, its memory and its events | 3.93, 3.09 | 2.91, 2.66 | 2.41, 2.04 | 4.64, 4.18 |
+| The EE's accesses to devices | 0.58, 0.23 | 0.68, 0.34 | 1.54, 0.79 | 0.37, 0.13 |
+| Sound | 2.34, 2.41 | 2.53, 2.55 | 3.29, 3.35 | 3.34, 3.28 |
+| Films (the IPU) | –, – | 2.07, 2.17 | 0.72, 0.75 | 1.53, 1.69 |
+| The VIF, the GIF, and what is handed to the VU and GS threads | 7.12, 7.16 | 1.32, 1.24 | 3.30, 2.87 | 1.12, 1.07 |
+| Windows: waiting for the other threads and waking them | 0.11, 1.11 | 1.30, 1.31 | 0.61, 1.34 | 0.64, 0.65 |
+| Windows and the C library, the rest | 2.28, 2.13 | 0.86, 0.91 | 1.04, 0.99 | 1.45, 1.80 |
+| Other places, and those not among the sixty | 0.34, 0.45 | 0.18, 0.23 | 0.17, 0.21 | 0.23, 0.43 |
+| All | 32.3, 33.4 | 18.6, 17.4 | 26.8, 24.3 | 31.7, 32.4 |
+
+What the compiled game's CPU thread spends more (+) or less (−) than PCSX2's
+recompilers on the same runtime, in seconds, by what is PS2Native's own:
+
+| | Jak and Daxter | Gran Turismo 3 | Agent Under Fire | Killzone |
+|---|---:|---:|---:|---:|
+| The EE's code (against the recompiler's code and its recompiling) | +1.49 | +0.34 | +1.66 | −0.15 |
+| The event test, VU0's turn and micro programs, system instructions and the dispatcher | −2.72 | +0.40 | +0.13 | −0.65 |
+| The IOP | +0.84 | +0.25 | +0.37 | +0.46 |
+| The EE's accesses to devices | +0.35 | +0.34 | +0.75 | +0.24 |
+
+- **The game's compiled code is the largest part of what is behind** in Jak
+  and Daxter and in Agent Under Fire (1.5 and 1.7 s), a third of a second in
+  Gran Turismo 3, and level in Killzone. Which of its lines, the profile by
+  line says (next).
+- **The IOP is behind in every game,** by 0.25 to 0.84 s, as the timing with
+  PCSX2's IOP recompiler in its place found (0.11 to 0.93 s).
+- **A device access costs the compiled game twice what it costs PCSX2's
+  recompiler,** in every game: 0.24 to 0.75 s more. Compiled code goes to the
+  runtime, which asks its record of the block about the instruction
+  (`memoryFault`) and then calls the core's own function for the access, which
+  looks the address up once more before it calls the device's; the recompiler's
+  code calls the device's function. Agent Under Fire waits in a loop that reads
+  a register of the GS 64 bits wide (`slowRead<u64>`: 1.41 s, against 0.71 s in
+  the function PCSX2's recompiler calls), Gran Turismo 3's films read the
+  IPU's.
+- **The event test and the dispatcher are 0.4 s behind in Gran Turismo 3,**
+  0.13 s in Agent Under Fire. In Jak and Daxter and Killzone what VU0's micro
+  programs gain covers it several times.
+- **Sound, films, the VIF and the GIF take the same on both sides,** as they
+  should: they are the core's. (Agent Under Fire's 0.43 s more in the VIF is
+  the other side of 0.73 s less waiting.)
+- **Under PCSX2's recompilers the CPU thread waits a second longer for the VU
+  thread in Jak and Daxter** (1.11 s against 0.11 s), whose micro code is the
+  slower there.
+
+**The order of the changes, from this:** system calls in place first (written
+before the measurement ended; Gran Turismo 3's 0.6 s of system instructions
+and dispatcher); then the device accesses (every game); then the game's code
+by line; the IOP; the event test.
+
+### The game's compiled code by generated line (2026-12-03)
+
+`build\measure\speed-75b.ps1`: a second copy of each measurement folder
+(`*-lt`), compiled by its own `ps2n-remake` with line tables
+(`PS2N_LINE_TABLES`) and with the folder's own counts, then one profiled
+round of the timed session, the VU thread on, on the baseline's runtime
+(`build\measure\profiles-75b`).
+
+- **The copies are the code that was timed.** The objects of each game module,
+  the copy's against the timed folder's, instruction for instruction
+  (`llvm-objdump -d` of both): the same in all 161 of Agent Under Fire's and
+  all 141 of Jak and Daxter's, in 95 of Gran Turismo 3's 96 and in 77 of
+  Killzone's 78. Gran Turismo 3's one (`game_outside_2`, 200 instructions) has
+  the same instructions in a section of another name (`.text` where the timed
+  one has `.text$unlikely`), Killzone's (`game_outside`) other instructions:
+  each has a function with no name outside its file, whose counts are filed
+  under the path of the folder that counted, so that the copy compiled it
+  without them. A module's code is therefore placed a little differently, byte
+  for byte the same size.
+- **The profiler did not find the modules' line tables at first.** The system's
+  symbol handler looks for a module's `.pdb` where the module was linked, a
+  work folder of the game's folder that is gone once the modules are in place,
+  and beside the host's start folder. The runs were made again with
+  `_NT_SYMBOL_PATH` on the folder; `host/profile.cpp` now puts the folder of
+  each module of compiled code on the handler's path itself.
+- **A line that calls a compiled function carries the callee's own time where
+  the compiler put the callee into the caller:** the line tables say where a
+  call is, not what was inlined at it. "Calls, jumps, returns, the entry
+  switch" is 34% of Jak and Daxter's compiled code and 48% of Gran Turismo 3's
+  by this profile, and most of that is the callees' bodies: in Gran Turismo 3
+  the samples of one line (`PS2N_CALL(fn_00262F40, ...)`, the film decoder's
+  macroblock loop) lie at a hundred different places of a function of 95 KB.
+  The profile cannot part them yet.
+
+What it shows of each game (samples of the profiled run; a second is about
+660):
+
+- **Agent Under Fire spends a fifth of its run in one loop that waits.**
+  `fn_0012A004` of `ACTION.UK`, 3,484 of 17,409 samples (5.3 s of 26.3 s): at
+  0012A030, `beqz $v1` out, `lw $v0, 0($a0)`, `bnezl $v0` back with `addiu
+  $v1, $v1, -1` in its delay slot. It reads a word of the scratchpad
+  (70003F00) until an interrupt handler clears it, counting down from five
+  million meanwhile: two blocks a time round, six cycles. Nothing in it
+  changes but the count. PCSX2's recompiler runs every time round too (its
+  wait loops are the ones that write no register they read).
+- **And a twelfth in two loops that read a register of the GS:**
+  `fn_0010C858` and `fn_00109410` of `MOVIE.ELF` (486 samples) with the
+  runtime's `slowRead<u64>` they call (900): 2.1 s. Each is a loop of one
+  block that may reach a fixed point, which it never does: a read of anything
+  but plain memory keeps a time round from being one that changed nothing.
+- **Killzone spends an eighth of its run in one loop that waits** (`fn_0014FD68`,
+  2,478 of 21,036 samples, 3.7 s of 31.7 s): until a flag is set, it reads the
+  EE's Count register, adds the time passed to a total in memory and compares
+  that with a limit. Every time round changes memory: not a loop whose times
+  round can be let pass.
+- **Gran Turismo 3's compiled code is the film decoder** (`fn_002623CC` with
+  what is inlined into it, 803 of 12,220 samples, and `fn_00263018`, 185), and
+  the kernel's interrupt entry (`fn_80003680`, 85). The blocks compared word for
+  word with memory at every execution (`askAbout`) take 109 samples (0.17 s):
+  the idle thread's loop at 00081FC0 (81) and the kernel's (28).
+- **Jak and Daxter's is spread over the game's own functions** (the nine with
+  most have 2,500 of 5,700 samples), all of them code the game loads outside
+  its executable. `askAbout` for that code takes 200 samples (0.3 s): 39.6
+  million blocks a session in pages that are not write-protected.
+- **The IOP's compiled code:** the block with most samples in every game is the
+  idle loop (`iopb_A8A6B14C...`, 133 samples in Gran Turismo 3, 94 in Jak and
+  Daxter), then blocks of a few instructions each with 4 to 30 samples: its
+  time is in many small blocks, not in a few.
+
+### The first change, system calls carried out in place: no gain, taken out (2026-12-03 and 2026-12-04)
+
+`syscallInstruction()` called the kernel's compiled entry itself; where the
+kernel came back to the instruction after the call, compiled code went on with
+its frames whole, instead of every frame returning the kernel's entry to the
+dispatcher and each function the program then returned into being entered
+through it again. A switch of the host's (`-syscalls-in-place on|off`) timed
+both ways in one build, and twelve tests: four of the kernel's programs from
+the console's recordings in lockstep with the compiled frames abandoned at every
+third and at every seventh time the runtime asked (`-unwind-every`), which
+lands inside the kernel's handler and on its way back, and with the switch off.
+
+- **Tests:** the development tree 1,297 passed, none failed or skipped; the
+  release tree 1,287 passed, 11 disabled as before; the tools' unit tests 4.
+- **What it removed:** Gran Turismo 3's timed session makes 5,585,206 system
+  calls. 5,577,000 were carried out in place, 5,173,702 of them came back to the
+  instruction after the call, none had to leave their frames. The dispatcher
+  was entered 9,367,283 times where it was entered 28,614,290 times.
+- **What it gained: nothing that shows.** Gran Turismo 3, ten rounds in turns,
+  the same release build both ways, the VU thread on (mark `S75c`): 18.03 s in
+  place, 18.04 s without; without against in place +0.07%, standard error 0.17%
+  (0.4 standard errors). The CPU thread's processor time 16.72 s and 16.74 s.
+  The other three games make a fifth to a tenth as many calls and were not
+  timed; the batch was stopped after Gran Turismo 3.
+- **Why so little:** the 19 million entries it saved cost a few nanoseconds each
+  where the dispatcher's lookup is in the cache; the profile's 0.24 s of
+  `ProviderExecute` and `jump` were mostly other entries. The plan's estimate,
+  about 2% of Gran Turismo 3, was wrong by an order of magnitude.
+
+It was taken out whole, its tests and the host's switch with it: a change that
+adds a way out of compiled code to reason about must pay for itself. (The same
+runs counted the loads and stores of compiled code that went to memory that is
+not plain: 177,920,788 in Gran Turismo 3's session.)
+
+### The second round: loops that wait, the IOP's idle loop, the devices, the checked blocks (2026-12-04)
+
+Five changes, built, tested and timed together, each with what it was meant to
+remove counted or profiled on its own; the module version 9.
+
+1. **Loops a program only waits in** (`FunctionEmitter::waitLoop` in
+   `recompiler/src/codegen.cpp`; `PS2N_BLOCK_END_WAIT`,
+   `PS2N_BLOCK_END_WAIT_BACK` in `ps2n/recomp.h`; `waitLoopRounds()`). Loops of
+   one block that reach a fixed point have been let pass since G10 (the game
+   log); a loop of several blocks, or one that counts while it waits, was run
+   time round by time round, as PCSX2's recompiler runs it. Agent Under Fire's
+   library waits for an interrupt handler to clear a word of the scratchpad,
+   counting down from five million, and gives up at zero: a fifth of its run.
+   The generator now marks a loop that runs from a leader through branches out
+   of it to a branch back, holds only what a loop that reaches a fixed point
+   may hold, has at most one register that counts (one `ADDIU` of 1 or -1, read
+   by nothing but a branch that goes by whether it is zero) and reads no other
+   register before writing it. Once a time round has gone by that loaded plain
+   memory only, stored only what memory held, handled no event and began each
+   of its blocks at its label, the times round after it are let pass, up to the
+   one in which an event comes due at one of its block ends or the count runs
+   out: their cycles, block by block as blocks are counted, and the count where
+   they leave it (docs/execution-model.md).
+2. **A read of the GS's own registers leaves a time round one that changed
+   nothing** (`readChangesNothing()`): what it reads changes only at an event or
+   by a store of the program's own. Agent Under Fire's film player waits for the
+   vertical blank in loops of one block that read the GS's status register.
+3. **The IOP's idle loop carried out by the provider itself**
+   (`runtime/iop_provider.cpp`, `kIdles`): a jump to itself, or a branch always
+   taken, with a nop, where most of the IOP's stretches of time begin and end.
+4. **An access to a device goes straight to the core's function** where the
+   runtime has done what the instruction's first such access does (`FaultSite`,
+   `Settled()` in `runtime/ee_provider.cpp`), without looking at the step again.
+5. **A block compared with memory at every execution compares four words at a
+   time** (`askAbout()`), where it compared one.
+
+Two programs of PS2Native's own hold the first two to PCSX2's recompiler:
+`tests/programs/waitloop.s`, five loops that wait and count (a count tested
+first; one that runs out; one tested after it is taken down; one that only goes
+up; one that is the whole of the wait), and `tests/programs/gswait.s`, loops
+that wait for the vertical blank on the GS's status register, of one block and
+of two with a count. Their compiled runs let millions of times round pass
+(waitloop 7.4 million; gswait 6.8 million in its loop of one block and 4.2
+million in the one that counts) and were the stock run at every sync point, at
+PCSX2's six EE cycle rates and at every setting compared, and the interpreted
+run at every event test. PCSX2's interpreter prints other cycles for three of
+waitloop's loops: with its WaitLoop setting on it brings the cycle count up to
+date twice at a taken branch to the target of the taken branch before it, a
+cycle more a time round (`tests/programs-known-differences.cmake`). The
+generator's unit tests have the loops it marks and seven it must not: 58 in all.
+
+- **Tests:** the development tree 1,367 passed, none failed or skipped (82 of
+  them the two programs'); the release tree 1,357 passed, 11 disabled as before;
+  the tools' unit tests 4.
+- **The measurement copies** brought up to date by the rehearsal and counted
+  anew, as for the baseline; the baseline's copies put aside first
+  (`kit75\games\*-asis-base75`), to be timed with the baseline's runtime.
+- **The first start of the timing lost its stock side:** stock PCSX2's tree
+  had been built the day before, and a runtime loads a folder's modules even
+  under PCSX2's recompilers; it refused the new ones ("cannot load the module
+  of compiled code ... (error 127)"). The batch was stopped, the stock tree
+  built again from the working tree (PS2Native's providers in it are not used
+  by such a run), and the timing started again; a batch now stops where a
+  side gives no time.
+
+What the runs said of the loops (each game's first timed run, mark `S75d2`):
+
+| | Times round of loops that reached a fixed point, not run | Times round of loops the program only waited in, not run | The EE cycles of those |
+|---|---:|---:|---:|
+| Jak and Daxter | none | none | none |
+| Gran Turismo 3 | none | 1.43 million, at 5,541 times | 11 million |
+| Agent Under Fire | 657 million (7.0 million in the baseline) | 4,123 million, at 10.2 million times | 24,758 million |
+| Killzone | 212 million, as in the baseline | 1.35 million | 6.7 million |
+
+Four sides in turns, ten rounds of each timed session, VU1 on PCSX2's VU thread on
+every side (`time-turns.ps1`, mark `S75d2`): stock PCSX2; PCSX2's recompilers on
+the new release runtime; the compiled game on it; and the baseline's compiled
+game with the baseline's runtime and the baseline's folder copies (`old`). Means
+in seconds, the CPU thread's processor time in brackets:
+
+| | Stock PCSX2 | PCSX2's recompilers, new runtime | The compiled game, new | The baseline's compiled game |
+|---|---|---|---|---|
+| Jak and Daxter | 33.65 (33.09) | 32.92 (31.19) | 31.34 (30.94) | 31.40 (31.00) |
+| Gran Turismo 3 | 17.92 (16.56) | 16.86 (15.53) | 17.91 (16.60) | 18.16 (16.80) |
+| Agent Under Fire | 26.36 (23.27) | 23.80 (22.13) | 20.45 (17.32) | 25.52 (24.67) |
+| Killzone | 32.46 (31.44) | 31.24 (30.26) | 30.23 (29.34) | 30.24 (29.36) |
+
+Round by round, with the standard error of the difference:
+
+- **Against the baseline:** Agent Under Fire 24.8% less time (standard error
+  0.23%), Gran Turismo 3 1.4% less (0.22%, 6.2 standard errors); Jak and Daxter
+  0.19% less (0.29%) and Killzone 0.05% less (0.20%), neither beyond the spread.
+- **Against stock PCSX2:** Jak and Daxter 0.931 of its time, Gran Turismo 3
+  1.000 (−0.05%, standard error 0.25%), Agent Under Fire 0.776, Killzone 0.931.
+- **Against PCSX2's recompilers on the same runtime:** 0.952, 1.062, 0.859,
+  0.968. Agent Under Fire is now well ahead of them; Gran Turismo 3 is still
+  6.2% behind.
+
+Agent Under Fire's CPU thread does 7.35 s less (17.32 against 24.67): its loop
+that waits while it counts down, a fifth of its run, and its film player's loops
+on the GS's status register are let pass. Gran Turismo 3's does 0.20 s less, of
+the IOP's idle loop, the devices and the checked blocks together; the profiles
+below part them.
+
+### The third round, the IOP's stretch of time without a block's frame: no gain, taken out (2026-12-04)
+
+A block of compiled IOP code keeps no register for its caller (`PS2N_IOP_CC`,
+clang's `preserve_none`). The function that calls one, the IOP provider's
+`ExecuteBlock()`, which PCSX2's event test calls for every stretch of the IOP's
+time (51 to 71 million a session), therefore kept all eight general registers
+and ten SSE registers the Windows convention has it keep for its own caller, at
+its start, whether a stretch called a block or not: the disassembly showed
+eighteen stores and as many loads, and the profiles had `ExecuteBlock` at 240
+samples of Gran Turismo 3's run where PCSX2's `recExecuteBlock` had 37. The call
+was moved into a function of its own (`Run`), and the forming of a block too, so
+that a stretch the idle loop takes whole (two thirds of them) runs with a frame of
+one register. The disassembly showed it so.
+
+- **Tests:** the development tree 1,367 passed, none failed or skipped; the
+  release tree, built with a profile of play made again, 1,357 passed, 11
+  disabled.
+- **Timed** in turns against round 2's runtime put aside
+  (`build\measure\runtimes\round2`), ten rounds, the same folders, with stock
+  PCSX2 and PCSX2's recompilers on the new runtime (mark `S75f`); means in
+  seconds, and round 2's runtime against the change round by round with its
+  standard error:
+
+  | | Stock PCSX2 | PCSX2's recompilers, new runtime | Compiled, the change | Compiled, round 2's runtime | Round 2's against the change |
+  |---|---:|---:|---:|---:|---:|
+  | Jak and Daxter | 33.41 | 33.04 | 31.49 | 31.28 | −0.66% (0.29) |
+  | Gran Turismo 3 | 17.96 | 16.91 | 17.96 | 17.97 | +0.07% (0.33) |
+  | Agent Under Fire | 26.35 | 23.70 | 20.47 | 20.37 | −0.48% (0.27) |
+  | Killzone | 32.64 | 31.43 | 30.61 | 30.59 | −0.05% (0.37) |
+
+- **Nothing gained that shows:** round 2's runtime took as long or a little
+  less (Jak and Daxter 0.66% less, 2.3 standard errors), within what two builds
+  of one source differ by. The frame cost less than its eighteen stores and
+  loads had led to expect; why was not looked into. It was taken out, and the
+  release tree built again from round 2's source with round 2's profile of play.
+- **The same timing is a second one of round 2's runtime against stock
+  PCSX2:** 0.936, 1.000, 0.773 and 0.937 of its time (`S75d2`: 0.931, 1.000,
+  0.776, 0.931); against PCSX2's recompilers, on round 3's runtime, 0.947,
+  1.063, 0.859, 0.973.
+
+### Where the time goes now (2026-12-04)
+
+One profiled round of each game on round 3's runtime, the VU thread on (round 3
+changes the IOP's frame only: `build\measure\profiles-75e`), and one of copies
+compiled with line tables (`kit75\games\*-lt2`, `build\measure\profiles-75b\*-lt2`).
+The profiler now names, beside the sixty places, the lines of the runtime and of
+PCSX2's core with most of the samples, and a compiled function the compiler put
+into another as itself (`host/profile.cpp`).
+
+- **What round 2 removed is gone from the profiles.** Agent Under Fire's EE code
+  takes 6.6 s of the CPU thread where 12.3 s, its accesses to devices 0.18 s where
+  1.54 s. The devices' share fell in the other games too (Gran Turismo 3 0.68 s to
+  0.60, Jak and Daxter 0.58 to 0.44, Killzone 0.37 to 0.30), and the blocks
+  compared with memory (`askAbout`) took 46 samples of Gran Turismo 3's run where
+  109, 193 of Jak and Daxter's where 237, 58 of Killzone's where 69.
+- **Agent Under Fire's CPU thread now waits** 2.7 s of its run for the other
+  threads (1.2 s under PCSX2's recompilers): what is left of its run is theirs
+  as much as its own.
+- **By kind of generated line,** with what the compiler put into a function
+  filed under the function it came from, the calls and returns are 4 to 5% of a
+  game's compiled code, not a third to a half; loads of general registers are the
+  largest kind, 19 to 29%, then stores, the starts and ends of blocks, and in Jak
+  and Daxter VU0's instructions.
+- **Gran Turismo 3, against PCSX2's recompilers on the same runtime, part by
+  part** (seconds of the CPU thread, one round each): the game's code +0.4, the
+  devices +0.3, system instructions and the dispatcher +0.6, the IOP +0.1; the
+  event test with VU0's turn −0.3. The lines of the runtime with most of the
+  samples are the IOP's block lookup at the start of a stretch
+  (`iop_provider.cpp`, 110 samples, 0.17 s), PCSX2's own event test inlined
+  into `eventTest` (R5900.cpp's IOP sums, 190 samples), and the dispatcher's
+  lookup of a compiled function (`ee_provider.cpp`, `Lookup`, 92 samples). No
+  one of them is worth more than 1%: what is left between Gran Turismo 3 and
+  PCSX2's recompilers is many small costs.
+
+### Where the step leaves the games (2026-12-04)
+
+The working tree keeps the second round (module version 9); the first and the
+third are taken out. The release tree was built again from it with the second
+round's profile of play (`build\measure\runtimes\round2`). Its runtime differs
+from the second round's, which was timed, by the profiler's later changes alone
+(`host/profile.cpp`, which a run uses only with `-TimeProfile`; 4,608 bytes
+more): the numbers below are of the runtime timed.
+
+- **Tests on Windows:** the development tree 1,367 passed, none failed or
+  skipped; the release tree 1,357 passed, 11 disabled. Windows Update restarted
+  the computer at 05:29 to install a driver, two thirds of the way through the
+  development tree's tests, which ended then with "exit code 0xc000026b"
+  (Windows' own, of a program started while it shuts down); they were run again
+  from 09:17.
+- **Inside WSL 2** (Ubuntu 22.04, on the development computer), the release's
+  rehearsal (`release.sh --rehearsal`, `build\wsl\speed-75-*.log`): the training
+  folders brought up to date with the working tree's programs and compiled
+  again; Jak and Daxter's measurement folder (`build/kit-measure/games/jak-vut`)
+  counted anew on its own session (189 files compiled to count, 9,000 frames
+  counted, 185 compiled with the counts, in 4.3 minutes); the runtime's profile
+  of play made again (0.6's kept as `build/pgo/runtime-linux-0.6.profdata`);
+  both trees built and tested: the development tree 1,367 passed, the release
+  tree 1,356, 11 disabled, none failed or skipped. The profile's seven training
+  runs were each the session at every fingerprint compared. Its first try stopped
+  at Agent Under Fire's training run, which ended at once with 4: its session
+  was played with the game's patches, and inside WSL nothing gave the run
+  PCSX2's archive of them, which `game.ps1` takes from the installed PCSX2 on
+  Windows. Given it (`--patch-archive`, the installed PCSX2's), the profile
+  was made again (docs/development.md, "A release", has it now).
+- **Jak and Daxter under WSL 2,** `release.sh --rehearsal --parts stock,time
+  --rounds 10`, stock PCSX2 built as its releases are (its tree built again at
+  module version 9), both sides with the VU thread on: stock PCSX2 37.79 s, the
+  compiled game 37.16 s; round by round −1.68%, standard error 0.20%: 0.983 of
+  stock PCSX2's time (0.6's two rounds: 0.98). Every run was the session at all
+  167 fingerprints. The compiled runs interpreted what those of 0.5 and 0.6 did
+  (their captures the same to the byte): 15,473 blocks of the code the game
+  loads outside its executable, where the folder compiled nothing, 2,281,429 of
+  the session's 41,554,654,904 EE cycles (0.005%), as on Windows to the cycle;
+  of the IOP's blocks and the vector units' none. The two timed copies of Jak
+  and Daxter hold its loaded code as captures did before ADR 0057, one version
+  at each address (`kit75\games\jak-asis`'s of 2026-11-21, `jak-vut`'s of
+  2026-11-22, neither with a `[[block]]` in it), and the session timed meets
+  other versions at 1,200 of those addresses. Too little to show in a time.
+- **On Windows,** the step's two timings of the second round's runtime against
+  stock PCSX2 with its VU thread on, ten rounds each (`S75d2`, `S75f`), against
+  0.6's two rounds of 2026-11-30 and this step's baseline:
+
+  | | 0.6 | The baseline | Now (`S75d2`) | Now (`S75f`) | Now (`S75d2`), against PCSX2's recompilers on the same runtime |
+  |---|---:|---:|---:|---:|---:|
+  | Jak and Daxter | 0.97 | 0.941 | 0.931 | 0.936 | 0.952 |
+  | Gran Turismo 3 | 1.02 | 1.007 | 1.000 | 1.000 | 1.062 |
+  | Agent Under Fire | 0.97 | 0.958 | 0.776 | 0.773 | 0.859 |
+  | Killzone | 0.94 | 0.928 | 0.931 | 0.937 | 0.968 |
+
+- **The criterion:** met by Jak and Daxter, Agent Under Fire and Killzone, on
+  both counts. Gran Turismo 3 is level with stock PCSX2 (−0.05%, standard error
+  0.25%), not under it beyond the spread, and 6.2% behind PCSX2's recompilers
+  on one runtime. What is left of that is many small costs ("Where the time
+  goes now"), and its largest part, system instructions and the dispatcher, 0.6
+  s more than under PCSX2's recompilers (one profiled round of each), is not
+  explained: the first change took two thirds of the dispatcher's entries away
+  and the time did not move.
+- **PCSX2's code** is not changed by the step, and no change to it is proposed.

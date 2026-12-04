@@ -223,6 +223,13 @@ namespace ps2n::ee
 		uint64_t fixed_loop_rounds = 0;
 		uint64_t fixed_loop_cycles = 0;
 		uint64_t fixed_loop_skips = 0;
+		/// The same of the loops the program only waits in, of several blocks
+		/// or with a count (PS2N_BLOCK_END_WAIT_BACK in ps2n/recomp.h): times
+		/// round compiled code did not run, their EE cycles, and how many times
+		/// it let some pass.
+		uint64_t wait_loop_rounds = 0;
+		uint64_t wait_loop_cycles = 0;
+		uint64_t wait_loop_skips = 0;
 		/// COP2 instructions, LQC2 and SQC2 that compiled code handed to the
 		/// runtime (cop2Instruction, and vcallms for VCALLMS and VCALLMSR), by
 		/// Cop2Kind; and of them, those at which VU0 was running a micro

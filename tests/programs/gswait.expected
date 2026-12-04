@@ -1,0 +1,4 @@
+-- TEST BEGIN
+a loop of one block: of 6 waits for the blank, a frame long were 6
+a loop of two blocks that counts: of 6 waits, a frame long were 6, and the count did not end 6
+-- TEST END

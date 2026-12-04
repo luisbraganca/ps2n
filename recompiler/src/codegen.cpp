@@ -609,6 +609,25 @@ private:
     uint32_t fixedHead_ = 0, fixedBranch_ = 0;
     bool inFixedLoop(uint32_t a) const { return fixedBranch_ != 0 && a >= fixedHead_ && a <= fixedBranch_ + 4; }
 
+    // A loop the program only waits in, of one block or of several, which may
+    // count while it waits (waitLoop() says which loops are; recomp.h,
+    // PS2N_BLOCK_END_WAIT_BACK, what compiled code does about them): what is
+    // known of the one being emitted.
+    struct WaitLoop {
+        uint32_t head = 0;               // its first instruction; 0: none
+        uint32_t back = 0;               // the branch that closes it
+        std::vector<uint32_t> starts;    // where each of its blocks begins, the first at `head`
+        uint32_t counter = 0;            // the register it counts in, or 0: it does not count
+        int32_t step = 0;                // what a time round adds to that register: 1 or -1
+        bool tested = false;             // one of its branches goes by whether the count is zero,
+        bool testedAfter = false;        // and in a time round comes after the instruction that counts
+        std::vector<uint32_t> eighths;   // while it is emitted: what each block so far counts at its end
+    };
+    WaitLoop wait_;
+    bool inWaitLoop(uint32_t a) const { return wait_.head != 0 && a >= wait_.head && a <= wait_.back + 4; }
+    // The most blocks such a loop is looked for with.
+    static constexpr size_t kMaxWaitBlocks = 8;
+
     // The FPU's registers the same way, in the locals f0 to f31 and, for the
     // accumulator, facc: bit 32 of these sets. A local holds the register's 32
     // bits.
@@ -879,14 +898,18 @@ private:
             const std::string base = use(rs);
             return strprintf("static_cast<uint32_t>(%s) + static_cast<uint32_t>(%d)", base.c_str(), in.simm());
         };
-        // In a loop that may reach a fixed point, a load or store that turns
-        // out not to be of plain memory keeps this time round from being one
-        // (PS2N_BLOCK_END_FIXED), and so does a store of a value other than
-        // the one memory holds.
-        const bool fixed = inFixedLoop(in.addr);
+        // In a loop that may reach a fixed point, and in one that only waits,
+        // a store that turns out not to be to plain memory keeps this time
+        // round from being one that changed nothing (PS2N_BLOCK_END_FIXED,
+        // PS2N_BLOCK_END_WAIT_BACK), and so does a store of a value other
+        // than the one memory holds; and a load that turns out not to be of
+        // plain memory, unless it is a read that changes nothing and reads
+        // what only an event or a store changes (readChangesNothing() in
+        // recomp.h, which is asked with the macro's own `ps2n_a`).
+        const bool fixed = inFixedLoop(in.addr) || inWaitLoop(in.addr);
         const auto load = [&](const char* as, const char* type) {
             const std::string at = address();
-            const std::string slow = fixed ? std::string("ps2n_same = false") : std::string("(void)0");
+            const std::string slow = fixed ? std::string("ps2n_same &= ::ps2n::ee::readChangesNothing(ps2n_a)") : std::string("(void)0");
             usesTable_ = true;
             if (rt == 0) usesUnused_ = true;
             // After a read that may be of an EE timer register the block may
@@ -1366,6 +1389,46 @@ private:
                        leaders_.slot(p_, f_, fixedHead_).c_str()));
     }
 
+    // The end of a block of a loop that only waits (wait_), at one of its
+    // branches out on the way: `on` says, in the generated code, whether the
+    // loop goes on.
+    void waitBlockEnd(uint32_t eighths, const std::string& next, const std::string& on) {
+        const uint32_t start = wait_.starts[wait_.eighths.size()];
+        put();
+        line(strprintf("PS2N_BLOCK_END_WAIT(acc, %uu, %s, %s, %s, %s);", eighths, next.c_str(), on.c_str(), hex(start).c_str(),
+                       leaders_.slot(p_, f_, start).c_str()));
+        wait_.eighths.push_back(eighths);
+    }
+
+    // And at the branch that closes it: `back` says whether that is taken.
+    // The macro is given the cycles of a time round, the sum of its blocks'
+    // counted block by block; the most times round the count allows before
+    // the branch that tests it turns (in a time round j from here on that
+    // branch sees the count as it is now, with the step j times added, and
+    // once more where it comes after the instruction that counts; all of 32
+    // bits, as ADDIU leaves it); and what takes the count's local to where
+    // `ps2n_rounds` times round leave it, and puts it back.
+    void waitBackEnd(uint32_t eighths, const std::string& next, const std::string& back) {
+        const uint32_t start = wait_.starts[wait_.eighths.size()];
+        std::string round;
+        for (const uint32_t e : wait_.eighths) round += strprintf("::ps2n::ee::blockCycles(%uu) + ", e);
+        round += strprintf("::ps2n::ee::blockCycles(%uu)", eighths);
+
+        std::string most = "~uint64_t{0}", counted = "(void)0";
+        if (wait_.counter) {
+            const std::string count = use(wait_.counter);
+            if (wait_.tested) {
+                most = wait_.step < 0 ? strprintf("static_cast<uint32_t>(%s)", count.c_str()) : strprintf("0u - static_cast<uint32_t>(%s)", count.c_str());
+                if (wait_.testedAfter) most += " - 1u";
+            }
+            counted = strprintf("%s = ::ps2n::ee::countedOn(%s, ps2n_rounds, %d); PS2N_PUT(%u)", count.c_str(), count.c_str(), wait_.step,
+                                wait_.counter);
+        }
+        put();
+        line(strprintf("PS2N_BLOCK_END_WAIT_BACK(acc, %uu, %s, %s, %s, %s, %s, %s, %s);", eighths, next.c_str(), back.c_str(), hex(start).c_str(),
+                       leaders_.slot(p_, f_, start).c_str(), round.c_str(), most.c_str(), counted.c_str()));
+    }
+
     // Whether the code from the target of `branch` up to it, with its delay
     // slot `ds`, may be an idle loop (ps2n/waitloop.h). The runtime decides
     // whether the block that is running is one (rec_blocks.cpp): it must
@@ -1432,6 +1495,183 @@ private:
         if (reads & writes) return 0;
         if (mayCloseIdleLoop(branch, ds)) return 0;
         return a;
+    }
+
+    // Whether leader `head` begins a loop the program only waits in, which
+    // fixedLoopBranch() does not take: one of several blocks, or one that
+    // counts while it waits, or both. A game's library waits so for an
+    // interrupt handler to clear a word, giving up when a count runs out:
+    //
+    //     2:  beqz  $v1, 3f          # out of time
+    //         nop
+    //         lw    $v0, 0($a0)      # the word
+    //         bnezl $v0, 2b
+    //         addiu $v1, $v1, -1
+    //
+    // The loop runs from `head` through branches out of it, each the end of
+    // a block with the next block beginning after its delay slot, to a branch
+    // back to `head`; nothing else enters it on the way. It holds only what
+    // fixedLoopEffect() allows, and no load after which its block may end. At
+    // most one register is its count: one ADDIU of 1 or -1 to itself writes
+    // it, once a time round, and nothing else reads it but at most one branch
+    // of the loop, which goes by whether it is zero, and on which the loop
+    // goes on while it is not. No other register is read before the time
+    // round writes it.
+    //
+    // So a time round depends on the registers the loop does not write, on
+    // the memory it loads, and on the count; and all it changes is the count,
+    // the registers it works the same values out for every time, and the
+    // memory it stores to. Once one has gone by in which every load was of
+    // plain memory (or a read that changes nothing: readChangesNothing() in
+    // recomp.h), every store put back what memory held, and no event was
+    // handled, each one after it does the same with the count one step on:
+    // until an event is due at the end of one of its blocks, or the count
+    // comes to zero where the branch looks at it. Nothing else runs on the
+    // machine in between. Compiled code lets those times round pass at once
+    // (PS2N_BLOCK_END_WAIT_BACK): the cycles of each of their blocks, counted
+    // as blocks are, and the count taken to where they leave it.
+    //
+    // Not for a loop that may be one of PCSX2's idle loops, whose time the
+    // recompiler lets pass otherwise. (A loop it takes for a timeout loop is
+    // the runtime's from the start of its block, and never comes here.)
+    // Returns the loop, with `head` zero when there is none.
+    WaitLoop waitLoop(uint32_t head) const {
+        WaitLoop loop;
+        loop.head = head;
+        loop.starts.push_back(head);
+
+        // The general registers a branch of the loop may test, and the
+        // registers it reads; false for any other branch.
+        const auto tests = [](const Insn& b, uint32_t& reads) {
+            switch (b.op) {
+            case Op::BEQ: case Op::BNE: case Op::BEQL: case Op::BNEL:
+                reads = ((1u << b.rs()) | (1u << b.rt())) & ~1u;
+                return true;
+            case Op::BLEZ: case Op::BGTZ: case Op::BLTZ: case Op::BGEZ:
+            case Op::BLEZL: case Op::BGTZL: case Op::BLTZL: case Op::BGEZL:
+                reads = (1u << b.rs()) & ~1u;
+                return true;
+            default: return false;
+            }
+        };
+
+        // What a time round carries out, in the order it does: its
+        // instructions, and each branch's test, which comes before the
+        // branch's delay slot.
+        struct Step {
+            Insn in;
+            bool test;
+        };
+        std::vector<Step> round;
+        std::vector<uint32_t> exits;
+
+        uint32_t a = head;
+        for (;;) {
+            // Straight to the block's branch, with nothing entering on the way.
+            for (;; a += 4) {
+                if (a >= f_.end || (a != loop.starts.back() && f_.isLeader(a))) return {};
+                const Insn in = insn(a);
+                if (!in.valid()) return {};
+                if (in.hasDelaySlot()) break;
+                if (isNarrowLoad(in) && p_.entryAt(a + 4)) return {};
+                round.push_back({in, false});
+            }
+
+            const Insn branch = insn(a);
+            uint32_t unused = 0;
+            if (!branch.is(F_BRANCH) || branch.isCall() || !tests(branch, unused)) return {};
+            if (a + 4 >= f_.end || f_.isLeader(a + 4)) return {};
+            const Insn ds = insn(a + 4);
+            if (!ds.valid() || ds.hasDelaySlot()) return {};
+            round.push_back({branch, true});
+            round.push_back({ds, false});
+
+            if (branch.branchTarget() == head) {
+                // The branch that closes the loop: taken, the loop goes on,
+                // after its delay slot, likely or not.
+                loop.back = a;
+                break;
+            }
+            // A branch out on the way: not taken, the loop goes on after its
+            // delay slot, where a block begins. (A likely one would only
+            // carry its delay slot out on the way out.)
+            if (branch.isLikely() || branch.isUnconditionalBranch()) return {};
+            exits.push_back(a);
+            a += 8;
+            if (a >= f_.end || !f_.isLeader(a) || loop.starts.size() >= kMaxWaitBlocks) return {};
+            loop.starts.push_back(a);
+        }
+        for (const uint32_t exit : exits) {
+            const uint32_t target = insn(exit).branchTarget();
+            if (target >= head && target <= loop.back + 4) return {};
+        }
+        const Insn back = insn(loop.back);
+        if (mayCloseIdleLoop(back, insn(loop.back + 4))) return {};
+
+        // Every instruction is one a loop that only waits may hold, and none
+        // adds the cycles of its block before the block ends.
+        for (const Step& step : round) {
+            uint32_t r = 0, w = 0;
+            if (!step.test && (!fixedLoopEffect(step.in, r, w) || flushesCycles(step.in))) return {};
+        }
+
+        // The count: a register one ADDIU of 1 or -1 to itself writes and
+        // nothing else does, which nothing else reads but one branch at most,
+        // going by whether it is zero, with the loop going on while it is not.
+        const auto counts = [](const Insn& in, uint32_t r) {
+            return in.op == Op::ADDIU && in.rs() == r && in.rt() == r && (in.simm() == 1 || in.simm() == -1);
+        };
+        uint32_t found = 0;
+        for (uint32_t r = 1; r < 32; ++r) {
+            const uint32_t bit = 1u << r;
+            int adds = 0, looks = 0;
+            int32_t step = 0;
+            bool fits = true, after = false;
+            for (const Step& s : round) {
+                if (s.test) {
+                    uint32_t reads = 0;
+                    tests(s.in, reads);
+                    if (!(reads & bit)) continue;
+                    const bool equal = s.in.op == Op::BEQ, differs = s.in.op == Op::BNE || s.in.op == Op::BNEL;
+                    const bool againstZero = (s.in.rs() == 0) != (s.in.rt() == 0);
+                    // Out of the loop when the count is zero; back into it while it is not.
+                    if (!againstZero || (s.in.addr == loop.back ? !differs : !equal)) fits = false;
+                    looks++;
+                    after = adds > 0;
+                } else if (counts(s.in, r)) {
+                    adds++;
+                    step = s.in.simm();
+                } else {
+                    uint32_t reads = 0, writes = 0;
+                    fixedLoopEffect(s.in, reads, writes);
+                    if ((reads | writes) & bit) fits = false;
+                }
+                if (!fits) break;
+            }
+            if (!fits || adds != 1 || looks > 1) continue;
+            if (found) return {};   // two registers that count: not looked into
+            found = r;
+            loop.counter = r;
+            loop.step = step;
+            loop.tested = looks == 1;
+            loop.testedAfter = after;
+        }
+
+        // No other register is read before the time round writes it.
+        const uint32_t count = loop.counter ? 1u << loop.counter : 0u;
+        uint32_t reads = 0, writes = 0;
+        for (const Step& step : round) {
+            uint32_t r = 0, w = 0;
+            if (step.test) tests(step.in, r);
+            else fixedLoopEffect(step.in, r, w);
+            reads |= r & ~writes & ~count;
+            writes |= w & ~count;
+        }
+        if (reads & writes) return {};
+
+        // A loop of one block that does not count is fixedLoopBranch()'s,
+        // where that takes it: here only what it leaves (a likely branch).
+        return loop;
     }
 
     // Whether `after`, the instruction that follows a DI, can be compiled in
@@ -1660,12 +1900,17 @@ private:
         default: {   // the conditional branches
             const uint32_t target = in.branchTarget();
             const bool linked = in.isCall();
+            // A branch of a loop that only waits (waitLoop): the one that
+            // closes it, or one out of it on the way.
+            const bool waitBack = wait_.head != 0 && wait_.back == a;
+            const bool waitOut = wait_.head != 0 && !waitBack && inWaitLoop(a);
             // The link is written before the register is compared, as PCSX2's
             // recompiler does it.
             if (in.isUnconditionalBranch()) {
                 if (linked) link(31, next);
                 const uint32_t rest = slot();
                 if (fixedEnd) fixedBlockEnd(rest, hex(target));
+                else if (waitBack) waitBackEnd(rest, hex(target), "true");
                 else blockEnd(rest, hex(target), "true", loop);
                 if (linked) {
                     call(target, next);
@@ -1685,13 +1930,16 @@ private:
                 line("if (taken)");
                 open();
                 const uint32_t rest = slot();
-                blockEnd(rest, hex(target), "true", loop);
+                if (waitBack) waitBackEnd(rest, hex(target), "true");
+                else blockEnd(rest, hex(target), "true", loop);
                 if (linked) call(target, next);
                 else transfer(target);
                 close();
                 restore(before);
                 line("else");
                 open();
+                // (Out of a loop that only waits, no time round is one any more.)
+                if (waitBack) line("ps2n_same = false;");
                 blockEnd(cost, hex(next));
                 close();
                 close();
@@ -1703,8 +1951,11 @@ private:
                 if (linked) link(31, next);
                 line("const bool taken = " + branchCondition(in) + ";");
                 const uint32_t rest = slot();
-                if (fixedEnd) fixedBlockEnd(rest, "taken ? " + hex(target) + " : " + hex(next));
-                else blockEnd(rest, "taken ? " + hex(target) + " : " + hex(next), "taken", loop);
+                const std::string where = "taken ? " + hex(target) + " : " + hex(next);
+                if (fixedEnd) fixedBlockEnd(rest, where);
+                else if (waitBack) waitBackEnd(rest, where, "taken");
+                else if (waitOut) waitBlockEnd(rest, where, "!taken");
+                else blockEnd(rest, where, "taken", loop);
                 line("if (taken)");
                 open();
                 if (linked) call(target, next);
@@ -1719,6 +1970,7 @@ private:
         pending_ = 0;
         blockStart_ = true;
         fixedHead_ = fixedBranch_ = 0;
+        if (wait_.head != 0 && wait_.back == a) wait_ = {};
         if (slotIsLeader) {
             // Step over the delay slot's own copy, which comes next.
             if (falls) transfer(next);
@@ -1767,15 +2019,23 @@ private:
                 }
                 // A loop that may reach a fixed point begins here: each time
                 // round starts out as one. (Not in a variant, whose blocks the
-                // runtime is asked about every time.)
+                // runtime is asked about every time.) Or a loop that only
+                // waits (waitLoop); a later block of one goes on with it.
                 fixedHead_ = fixedBranch_ = 0;
-                if (variant_ < 0) {
+                const bool goesOn = wait_.head != 0 && std::find(wait_.starts.begin() + 1, wait_.starts.end(), a) != wait_.starts.end();
+                if (!goesOn) wait_ = {};
+                if (variant_ < 0 && !goesOn) {
                     if (const uint32_t branch = fixedLoopBranch(a)) {
                         fixedHead_ = a;
                         fixedBranch_ = branch;
                         usesSame_ = true;
                         line("ps2n_same = true;");
                         stats_.fixedLoops++;
+                    } else if (WaitLoop loop = waitLoop(a); loop.head != 0) {
+                        wait_ = std::move(loop);
+                        usesSame_ = true;
+                        line("ps2n_same = true;");
+                        stats_.waitLoops++;
                     }
                 }
                 restore(want);
@@ -1880,6 +2140,7 @@ void addStats(GenerateStats& to, const GenerateStats& from) {
     to.registersAtLabels += from.registersAtLabels;
     to.idleLoops += from.idleLoops;
     to.fixedLoops += from.fixedLoops;
+    to.waitLoops += from.waitLoops;
 }
 
 // Runs work(i) for every i below `count`, on as many threads as the computer

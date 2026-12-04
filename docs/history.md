@@ -1021,3 +1021,31 @@ left is the one a whole compile makes; a whole compile is quicker than before, p
 takes what it took, and the update that brings it compiled copies of their eight
 folders once in full, 745 s where the update before took 780. docs/app-log.md, "After
 a session, only what it met compiled (ADR 0074)".
+
+At their word it was committed, and their folders were given it: each of the eight
+compiled its game's code once, thirteen minutes in all, as the rehearsal had it.
+
+Asked next for gameplay speed, "because a compiled game can never be slower than an
+interpreted game (PCSX2)", the maintainer approved a plan that measured first (ADR
+0075). Timed in turns with PCSX2's VU thread on, the compiled games took 0.94, 1.01,
+0.96 and 0.93 of stock PCSX2's time, and on one and the same runtime Gran Turismo 3
+and Agent Under Fire took 6.8% more than PCSX2's own recompilers: the profile of play
+the runtime is built with had made up for it. Profiles of both sides, and the
+processor time of each thread, put the difference on the CPU thread: the game's code,
+the accesses to devices, the IOP. A fifth of Agent Under Fire's run was one loop of
+its library waiting for an interrupt while it counted down. The first change tried,
+system calls carried out without leaving compiled code, took the dispatcher's entries
+in Gran Turismo 3 from 28.6 to 9.4 million and its time not at all; it was taken out.
+The second round let pass the times round of loops a program only waits in, of
+several blocks or with a count, where one has gone by that changed nothing; counted a
+read of the GS's own registers as such; and took a few costs out of the IOP's idle
+loop, the devices' accesses and the blocks compared with memory. Two test programs
+hold the loops to PCSX2's recompiler at every sync point. Agent Under Fire took a
+quarter less time, 0.78 of stock PCSX2's; Gran Turismo 3 1.4% less, level with it.
+A third, the IOP provider calling a block from a function of its own so that a
+stretch of time spent in the idle loop kept no registers for nothing, showed in the
+disassembly and not in the time, and was taken out. The step left the games at 0.93,
+1.00, 0.78 and 0.93 of stock PCSX2's time, Jak and Daxter at 0.98 under WSL 2; Gran
+Turismo 3 level with stock PCSX2 and still 6% behind PCSX2's own recompilers on the
+same runtime, in many small costs. docs/app-log.md, "Speed again: no compiled game
+slower than stock PCSX2 (ADR 0075)".

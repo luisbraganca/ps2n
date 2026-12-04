@@ -21,6 +21,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <map>
 #include <string>
 #include <string_view>
@@ -152,7 +153,26 @@ namespace ps2n::host::profile
 			std::string file; // for the game's compiled code: the generated file and line the instruction is from
 			u32 line = 0;
 			u64 offset = 0; // and how far into its function the instruction is
+			// Where the compiler put the function into another: the function
+			// the instruction stands in, which `offset` is counted from.
+			std::string within;
 		};
+
+		// Whether `name` is a compiled function of a game's or the BIOS's EE
+		// code, as the recompiler names them: fn_ and eight hexadecimal digits
+		// (with what follows for a variant).
+		bool IsCompiledFunction(const std::string& name)
+		{
+			const size_t at = name.rfind("fn_");
+			if (at == std::string::npos || name.size() < at + 11)
+				return false;
+			for (size_t i = at + 3; i < at + 11; i++)
+			{
+				if (!std::isxdigit(static_cast<unsigned char>(name[i])))
+					return false;
+			}
+			return true;
+		}
 
 		// The lines of the generated files, read as they are needed, to say what
 		// kind of line a sample in the game's compiled code fell on.
@@ -342,6 +362,53 @@ namespace ps2n::host::profile
 				}
 				if (name.find("ps2n_image_") != std::string::npos)
 				{
+					// Where the compiler put one compiled function into another,
+					// the instruction is the inner one's: the line tables alone
+					// give the outer function and its line of the call, under
+					// which a callee's whole time would be filed (a third to a
+					// half of a game's compiled code, 2026-12-03). The records
+					// of what was inlined name the inner function and its own
+					// line: of the functions the instruction is inlined in,
+					// innermost first, the first that is a compiled function
+					// (the others are the runtime's headers', whose code is on
+					// the generated line that calls it).
+					if (const DWORD inlined = SymAddrIncludeInlineTrace(process, address))
+					{
+						DWORD context = 0, frame = 0;
+						if (SymQueryInlineTrace(process, address, 0, address, address, &context, &frame))
+						{
+							for (DWORD i = 0; i < inlined; i++)
+							{
+								char inner_buffer[sizeof(SYMBOL_INFO) + 1024] = {};
+								SYMBOL_INFO* inner = reinterpret_cast<SYMBOL_INFO*>(inner_buffer);
+								inner->SizeOfStruct = sizeof(SYMBOL_INFO);
+								inner->MaxNameLen = 1023;
+								DWORD64 inner_displacement = 0;
+								if (!SymFromInlineContext(process, address, context + i, &inner_displacement, inner))
+									continue;
+								std::string inner_name(inner->Name);
+								if (!IsCompiledFunction(inner_name))
+									continue;
+								// Named as the function is where it stands alone.
+								if (inner_name.find("::") == std::string::npos)
+								{
+									const size_t scope = name.rfind("::");
+									if (scope != std::string::npos)
+										inner_name = name.substr(0, scope + 2) + inner_name;
+								}
+								IMAGEHLP_LINE64 inner_line = {};
+								inner_line.SizeOfStruct = sizeof(inner_line);
+								DWORD inner_column = 0;
+								const bool inner_located =
+									SymGetLineFromInlineContext(process, address, context + i, 0, &inner_column, &inner_line) && inner_line.FileName;
+								Place place{kGame, inner_name, inner_located ? std::string(inner_line.FileName) : std::string(),
+									inner_located ? static_cast<u32>(inner_line.LineNumber) : 0, static_cast<u64>(displacement)};
+								place.within = name;
+								return place;
+							}
+						}
+					}
+
 					IMAGEHLP_LINE64 line = {};
 					line.SizeOfStruct = sizeof(line);
 					DWORD column = 0;
@@ -380,12 +447,31 @@ namespace ps2n::host::profile
 					std::string file(line.FileName);
 					for (char& c : file)
 						c = (c == '\\') ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+					Kind kind = kCore;
 					for (const char* directory : {"/runtime/", "/host/", "/core/"})
 					{
 						if (file.rfind(s_source_root + directory, 0) == 0)
-							return {kRuntime, name};
+							kind = kRuntime;
 					}
-					return {kCore, name};
+					// The line the instruction is from, for the list of the host's
+					// hottest lines: where a function was put into another, the
+					// innermost one's (the records of what was inlined), which
+					// says what work it is better than the line of the call.
+					Place place{kind, name, std::string(line.FileName), static_cast<u32>(line.LineNumber), static_cast<u64>(displacement)};
+					if (SymAddrIncludeInlineTrace(process, address))
+					{
+						DWORD context = 0, frame = 0;
+						IMAGEHLP_LINE64 inner = {};
+						inner.SizeOfStruct = sizeof(inner);
+						DWORD inner_column = 0;
+						if (SymQueryInlineTrace(process, address, 0, address, address, &context, &frame) &&
+							SymGetLineFromInlineContext(process, address, context, 0, &inner_column, &inner) && inner.FileName)
+						{
+							place.file = inner.FileName;
+							place.line = static_cast<u32>(inner.LineNumber);
+						}
+					}
+					return place;
 				}
 				return {name.rfind("ps2n::", 0) == 0 ? kRuntime : kCore, name};
 			}
@@ -557,6 +643,47 @@ namespace ps2n::host::profile
 			}
 			return 0;
 		}
+
+		// The symbol handler looks for a module's debugging information where
+		// the module says it was linked, and then along its own path, which
+		// has the folder the host was started in and no other. A module of
+		// compiled code is linked in a work folder of its game's folder and
+		// then put beside the host, its .pdb with it where it has one (a
+		// folder compiled with line tables for a measurement, docs/adr/0075),
+		// and the work folder is gone by the time the game runs. So the
+		// folder of each such module in the process goes on the path. Called
+		// before any of their symbols is asked for: they are loaded at the
+		// first question (SYMOPT_DEFERRED_LOADS).
+		void LookBesideModules(HANDLE process)
+		{
+			std::wstring all(4096, L'\0');
+			if (!SymGetSearchPathW(process, all.data(), static_cast<DWORD>(all.size())))
+				all.clear();
+			all.resize(std::wcslen(all.c_str()));
+
+			bool added = false;
+			for (const wchar_t* name : {L"ps2n-game.dll", L"ps2n-bios.dll", L"ps2n-vu.dll", L"ps2n-iop.dll"})
+			{
+				const HMODULE module = GetModuleHandleW(name);
+				std::wstring file(2048, L'\0');
+				const DWORD length = module ? GetModuleFileNameW(module, file.data(), static_cast<DWORD>(file.size())) : 0;
+				if (length == 0 || length >= file.size())
+					continue;
+				file.resize(length);
+				const size_t slash = file.find_last_of(L"\\/");
+				if (slash == std::wstring::npos)
+					continue;
+				file.resize(slash);
+				if (all.find(file) != std::wstring::npos)
+					continue;
+				if (!all.empty())
+					all += L';';
+				all += file;
+				added = true;
+			}
+			if (added)
+				SymSetSearchPathW(process, all.c_str());
+		}
 	} // namespace
 
 	bool WriteSampleProfile(const char* path)
@@ -569,6 +696,7 @@ namespace ps2n::host::profile
 		SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_LOAD_LINES);
 		if (!SymInitialize(process, nullptr, TRUE) && GetLastError() != ERROR_INVALID_PARAMETER)
 			return false;
+		LookBesideModules(process);
 
 		// The functions the samples fell in, by where they begin. Only those of
 		// the generated files: what of the runtime's headers a module did not
@@ -690,7 +818,10 @@ namespace ps2n::host::profile
 		// Someone else in the process may have set the symbol handler up already.
 		const bool symbols = initialized || GetLastError() == ERROR_INVALID_PARAMETER;
 		if (symbols)
+		{
 			SymRegisterCallback64(process, SymbolMessages, static_cast<ULONG64>(reinterpret_cast<uintptr_t>(&messages)));
+			LookBesideModules(process);
+		}
 
 		// What the symbol handler has for the host itself, for the report: when
 		// the functions come out without names, this says why.
@@ -753,6 +884,9 @@ namespace ps2n::host::profile
 		// The same for the micro code's and the IOP's compiled code, where their
 		// module has line tables (a game's folder made with -LineTables).
 		std::vector<Hot> hot_micro, hot_iop;
+		// And the lines of the runtime and PCSX2's core, by function and source
+		// line, its instructions together (docs/adr/0075).
+		std::unordered_map<std::string, std::pair<Kind, u64>> hot_host;
 		for (const auto& [address, count] : by_address)
 		{
 			const Place place = symbols ? Identify(process, address) : Place{kUnknown, "(no symbols)"};
@@ -772,6 +906,28 @@ namespace ps2n::host::profile
 					line = line.substr(0, 110) + "...";
 				(place.kind == kMicro ? hot_micro : hot_iop).push_back({count, where, std::to_string(place.line), line});
 			}
+			if ((place.kind == kRuntime || place.kind == kCore) && !place.file.empty())
+			{
+				// Its file named from the source tree's root, or PCSX2's.
+				std::string file = place.file;
+				for (char& c : file)
+					c = (c == '\\') ? '/' : c;
+				std::string lower = file;
+				for (char& c : lower)
+					c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+				for (const char* from : {"/third_party/pcsx2/", "/runtime/", "/host/", "/core/"})
+				{
+					const size_t at = lower.find(from);
+					if (at != std::string::npos)
+					{
+						file = file.substr(at + (from[1] == 't' ? 19 : 1));
+						break;
+					}
+				}
+				auto& entry = hot_host[place.name + "  " + file + ":" + std::to_string(place.line)];
+				entry.first = place.kind;
+				entry.second += count;
+			}
 			if (place.kind == kGame)
 			{
 				const std::string* text = place.file.empty() ? nullptr : SourceLine(place.file, place.line);
@@ -781,8 +937,13 @@ namespace ps2n::host::profile
 				if (!fpu.empty())
 					by_fpu_instruction[fpu] += count;
 
-				char where[256];
-				std::snprintf(where, sizeof(where), "%s+0x%llx", place.name.c_str(), static_cast<unsigned long long>(place.offset));
+				// (A function the compiler put into another: where in that one.)
+				char where[400];
+				if (place.within.empty())
+					std::snprintf(where, sizeof(where), "%s+0x%llx", place.name.c_str(), static_cast<unsigned long long>(place.offset));
+				else
+					std::snprintf(where, sizeof(where), "%s, in %s+0x%llx", place.name.c_str(), place.within.c_str(),
+						static_cast<unsigned long long>(place.offset));
 				std::string line = text ? *text : std::string();
 				const size_t first = line.find_first_not_of(" \t");
 				line = (first == std::string::npos) ? std::string() : line.substr(first);
@@ -874,6 +1035,22 @@ namespace ps2n::host::profile
 		};
 		list_hot(hot_iop, "the IOP's compiled code");
 		list_hot(hot_micro, "the compiled micro code");
+
+		// The runtime's and the core's lines with most of the samples: what the
+		// sixty places below are made of.
+		if (!hot_host.empty())
+		{
+			std::vector<std::pair<std::string, std::pair<Kind, u64>>> host_lines(hot_host.begin(), hot_host.end());
+			std::sort(host_lines.begin(), host_lines.end(), [](const auto& a, const auto& b) { return a.second.second > b.second.second; });
+			std::fputs("\nThe lines of PS2Native's runtime and PCSX2's core with most of the samples (share of the run, samples, function, "
+					   "file and line; where a function was put into another, the inner one's line):\n",
+				fp);
+			for (size_t i = 0; i < host_lines.size() && i < 80; i++)
+			{
+				std::fprintf(fp, "  %6.2f%%  %7llu  %s  [%s]\n", 100.0 * static_cast<double>(host_lines[i].second.second) / total,
+					static_cast<unsigned long long>(host_lines[i].second.second), host_lines[i].first.c_str(), kKindNames[host_lines[i].second.first]);
+			}
+		}
 
 		// Within each kind, the functions that had most of the samples.
 		std::vector<std::pair<std::string, std::pair<Kind, u64>>> names(by_name.begin(), by_name.end());

@@ -1,9 +1,9 @@
 # ADR 0074: After a session, only what it met is compiled
 
 - Date: 2026-12-02
-- Status: accepted (the maintainer's words, below). Built and checked; committed
-  and pushed at their word. Their game folders get it after the commit, at their
-  word. In no release.
+- Status: accepted (the maintainer's words, below). Built, checked, committed and
+  pushed (`a64e89a`), and given to the maintainer's game folders, at their word;
+  in no release.
 
 ## Context
 
@@ -88,7 +88,7 @@ word, as was recommended.)
 
 ## What it costs
 
-- **The update that brings it compiles every game once in full:** the code of
+- **The update that brings it compiles every game once:** the code of nearly
   every file changes, and so does what a module and the runtime share (version 8).
   On copies of their eight folders that update took 745 s of compiling, where
   `dd09308`'s took their own folders 780; a whole compile takes less than before
@@ -169,13 +169,22 @@ Their answers, on 2026-12-03:
 
 How they were read:
 
-- **Committed and pushed,** with the records of their answers to ADR 0073.
-- **Their game folders** are given these programs after the commit, as
-  docs/development.md says ("The maintainer's game folders brought up to date"):
-  every game compiled once in full.
-- **The trial copies go after the commit:** `kit74` and `kit74-old` of
+- **Committed and pushed** (`a64e89a`), with the records of their answers to ADR
+  0073.
+- **Their game folders** were given these programs on 2026-12-03 from that commit,
+  as docs/development.md says ("The maintainer's game folders brought up to
+  date"): the eight on Windows in 15 minutes, the PS2Native folder made again and
+  the checks included. Each compiled its game's code once: 1,056 of their 1,298
+  files came to other code and were compiled, in 768 s, where the rehearsal on
+  copies, in another folder, compiled all 1,298 in 745; the start of a session of
+  each of the six that have one, run again, is the session at 18 of 18
+  fingerprints; the wizard, asked again, changed nothing; the memory cards are as
+  they were. Inside WSL the PS2Native folder alone, which has no game.
+- **The trial copies were deleted** after the commit: `kit74` and `kit74-old` of
   `build\measure`, and of `build\measure\parts74` the folders `games`, `stable-*`,
   `translate-*`, `times`, `times2`, `jak-translate`, `subdir-gt3`, `objects`,
-  `counts-check` and `update-games`; inside WSL `build/parts74-gt3`. The scripts
-  and the logs stay.
+  `counts-check` and `update-games` (12.8 GB; 426.2 GB free before, 439.1 after),
+  and inside WSL `build/parts74-gt3` (37 MB), whose log and lists are kept in
+  `build\wsl\parts74-logs`. Every session, memory card and count in them was found
+  elsewhere, byte for byte, and no list named one. The scripts and the logs stay.
 - **The fourth they did not answer:** what comes next is still theirs to say.
