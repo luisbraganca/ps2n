@@ -148,6 +148,19 @@ PCSX2 with PS2Native's changes: a change that would alter a result of a
 run is not one to carry this way without the maintainer's word on that
 too.
 
+Whatever `-BuildDir` it is given, `build.ps1` first builds the tools tree
+every other tree shares, `build\tools-windows` (`build/tools-linux`: the
+recompiler and its unit tests), from the sources as they stand. A trial
+tree built from other sources, an older version's files checked out for it,
+so rebuilds the recompiler that every tree, `build\kit` and the maintainer's
+game folders take from there. Once the sources are given back, build the
+tools again at once (`build.ps1 -ToolsOnly`, `build.sh --tools-only`): on
+2026-12-04 a recompiler built from 0.6's files went into the maintainer's
+PS2Native folder, and was found by comparing that folder with the download
+before any game compiled with it (docs/app-log.md, 0.7). The link stamps
+its time into a program: built again from the same sources, the recompiler
+differs from the one before in those bytes alone.
+
 ## Test
 
 Test: `scripts\windows\test.ps1 -Bios <BIOS image>`, optionally
@@ -1183,7 +1196,16 @@ What has gone wrong before:
   4, "the game's patches need PCSX2's archive of them" (2026-12-04).
 - **A session run again whole from a freshly made folder is a first session:**
   most of its code is interpreted, and it is slow. It is a check, not a
-  timing.
+  timing. To compare a first session with the release before, run both
+  versions' check folders alone on the computer, in turns
+  (`build\measure\release-07-first2.ps1`): 0.7's took 5% longer on Windows
+  than 0.6's, the vector units' interpreter the same code at another address
+  (docs/app-log.md, 0.7).
+- **The PS2Native folders made from the release are compared with the
+  downloads,** file for file, their games and PCSX2's patches aside: the
+  zip's entries hashed against `build\kit`, the tarball unpacked against
+  `build/PS2Native` inside WSL. On 2026-12-04 that found a recompiler a
+  trial build had made in the shared tools tree ("Build", above).
 - **`build\release\PS2Native` is 0.1's own folder,** kept to try updates on. A
   version's files are in `build\release\<version>`. Only the last release's
   are kept: the game its download made, in `check`, is the next release's

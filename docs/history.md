@@ -1052,3 +1052,19 @@ their folders were given it, each of the eight compiling its game's code once,
 thirteen minutes in all, as a rehearsal on copies had it; a release, 0.7, is made
 next (ADR 0076). docs/app-log.md, "Speed again: no compiled game slower than stock
 PCSX2 (ADR 0075)".
+
+0.7 was made as 0.6 had been (ADR 0076), with ADR 0072 to ADR 0075 for users. Every
+test passed in the trees its downloads come from, and its runtime, timed against stock
+PCSX2 v2.9.198 with its VU thread on, took 0.95 (Jak and Daxter), 1.01 (Gran Turismo
+3), 0.78 (Agent Under Fire) and 0.94 (Killzone) of its time, Jak and Daxter 0.98 under
+WSL 2. Its downloads' checks showed what the timings could not: on Windows a first
+session, most of its code interpreted, took about 5% longer than with 0.6. Run in
+turns, profiled and taken apart, the extra time was all in the vector units'
+interpreter, whose machine code was 0.6's instruction for instruction, at another
+address. Told so, the maintainer had it published on 2026-12-04, the 5% among the
+notes' limits, and a step to make the interpreter's speed not depend on where it lies
+put after it. Their PS2Native folders were made again from the release. Compared with
+the downloads file for file, the Windows one held a recompiler that the trial build of
+0.6's runtime had rebuilt, from 0.6's sources, in the tools every tree shares; it was
+found before any game compiled with it, and replaced. Their eight game folders took
+0.7's programs without compiling anything. docs/app-log.md, "0.7 (ADR 0076)".

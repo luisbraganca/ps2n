@@ -1340,3 +1340,15 @@ The numbers are the records' own; each is in the list below.
     website and their game folders put to them then; the profile made again
     from the tree released; the games timed on the copies ADR 0075 counted
     anew with this code.
+  - **Made and timed:** every test passing in both release trees, none
+    skipped; against stock PCSX2 v2.9.198 with its VU thread on, Jak and
+    Daxter 0.95, Gran Turismo 3 1.01, Agent Under Fire 0.78, Killzone 0.94,
+    under WSL 2 Jak and Daxter 0.98. On Windows a first session takes about 5%
+    longer than with 0.6: the vector units' interpreter, the same code, lies at
+    another address.
+  - **The maintainer's answers** ("1. Yes 2. Yes 3. Yes 4. Ok."): published by
+    the session, the notes as drafted; their PS2Native folders made again from
+    the release and their game folders given its programs, the website and the
+    README moved to it; after the release, ADR 0075's fifth answer and a step
+    that keeps the interpreter's speed from depending on its address, both
+    measured first.

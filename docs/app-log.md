@@ -9708,3 +9708,263 @@ by the scripts in the repository:
 The copies it is timed on are 0.6's, counted anew in ADR 0075's step with this
 code (on Windows `kit75`'s four, inside WSL `jak-vut`): they are not counted
 again.
+
+### Made and tried (2026-12-04)
+
+The version committed and pushed as `80cd63a`. The parts before the downloads
+ran on the same files, begun before the commit (at `54d64c8` with the six files
+the commit holds): `release.ps1 -Parts first,training,profile,build,test` on the
+hidden desktop, 11:39 to 12:03 UTC; inside WSL `release.sh` with the same
+parts, 11:39 to 12:10. The downloads were made from the commit and tried:
+Windows 12:03 to 12:09, Linux 12:11 to 12:15. The logs are in
+`build\release\0.7` (`release-a.log`, `release-b.log`, `logs`), in `build\wsl`
+(`release-0.7a.log`, `release-0.7b.log`) and, inside WSL, in
+`build/release/0.7/logs`.
+
+**The training folders,** seven on each system (on Windows `kit75`'s four and
+`kit15`'s `primal`, `jakfirst` and `gt3first`; inside WSL `build/kit-measure`'s
+seven), were brought up to date by the wizard of a first PS2Native folder made
+from the tree. Their own `ps2n-remake --before-play` had nothing to compile, in
+1 to 2 s each: ADR 0075's measurement had compiled them that morning with this
+code, and counted `kit75`'s four and `jak-vut` anew.
+
+**The runtime's profile of play.**
+- **Windows:** 332 s; its counting tree, built that morning from this code,
+  had little to build.
+- **Linux:** 644 s.
+- **Every training run of a session** was the session at every fingerprint
+  compared, on both systems: 216 over 10,800 frames, 186 over Killzone's whole
+  session, and 60 over 3,000 frames of the first sessions. Primal's boot ran its
+  3,000 frames.
+- **The release trees** were built with the new profiles: 88 s on Windows, 83 s
+  on Linux.
+
+**The tests,** none skipped:
+- Windows' release tree, 1,357 of 1,357;
+- Linux's release tree, 1,356 of 1,356; its development tree, 1,367 of 1,367;
+- the tools' unit tests, 4 of 4 on each;
+- with the runtime built with link-time optimization, the eleven comparisons
+  of `dma/vif/stcycl` are disabled and did not run.
+
+**The downloads.**
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `PS2Native-0.7-windows-x64.zip` | 115,498,767 | `7177cbe59ffd9256b00fd1a581de5f874467faa2c354906ca5c28d1146e29cd0` |
+| `PS2Native-0.7-linux-x64.tar.xz` | 144,766,604 | `a2d63bb1c08d2ff205427541f11abc1a9a0943c8b9cbf628a96ed2eac522bd96` |
+
+- **Their licences** name PS2Native 0.7, commit `80cd63a`, and PCSX2 v2.9.198
+  with PS2Native's two changes, whose patches are in `licences\PCSX2-changes`.
+- **The folders:** 492 files on Windows, 597 on Linux, each one more than
+  0.6's: `toolchain\include\ps2n\asm.h`, the header inline assembly goes into
+  (ADR 0073). Neither holds a game or PCSX2's patches. The Linux folder's texts
+  name no path of this computer.
+
+**Each download, unpacked elsewhere:**
+- **Its runtime** read Primal's `.chd` with nothing but the system on `PATH`.
+- **Its wizard** made Jak and Daxter from the disc image (23 s on Windows, 14 s
+  on Linux, the executable alone; 0.6's: 15 and 13 s), and then found that
+  folder up to date. On Windows it ran while the Linux development tree's tests
+  did (12:03:44 to 12:10:53).
+- **The maintainer's session `20261119-110909`,** run again whole from that
+  folder, was the session at every one of its 167 fingerprints on both systems:
+  - 302 s on Windows, beside the Linux tests; 210 s on Linux (0.6's: 206 and
+    215 s);
+  - the same 41,554,654,904 EE cycles on both, 24,338,482,237 of them (58.6%)
+    interpreted, as in a first session: to the cycle what 0.6's downloads ran.
+- **The pace record on Linux:** that run wrote down its pace, 27 stretches.
+- **The update path:** a copy of the Jak and Daxter folder 0.6's own download
+  made was brought up to date by 0.7's wizard ("Made with PS2Native 0.6.
+  Brought up to date (PS2Native 0.7).") and its 77 files compiled again (16 s on
+  Windows, beside the Linux tests, where all 77 came to other code; 10 s on
+  Linux). The start of the session run again from it was the session at every
+  fingerprint compared (18 over 900 frames, 12 over 600), and the wizard, asked
+  again, found it up to date.
+
+**The maintainer's own folders** were not touched: they hold `54d64c8`'s
+programs.
+
+**The release's runtime, timed** alone on the computer: `time-games.ps1 -Rounds
+10` on the hidden desktop (12:30 to 13:11 UTC), then inside WSL `release.sh
+--parts stock,time --rounds 10` (14:16 to 14:29).
+
+- **Stock PCSX2's trees** were built as PCSX2's releases are, at v2.9.198:
+  link-time optimization, no profile, none of PS2Native's changes but the one
+  that only lets PCSX2's source compile here.
+- **On Windows:** copies of `kit75`'s four folders, counted anew that morning
+  with this code (ADR 0075), ran on the release's runtime and on stock
+  PCSX2's. **Inside WSL** both took `jak-vut`'s modules, counted anew the same
+  way.
+- **How:** ten rounds in turns, both sides with VU1 on PCSX2's VU thread, the
+  maintainer's timed sessions.
+
+| Game | Stock PCSX2 v2.9.198 | 0.7 | Ratio | Round by round (standard error) | 0.6's |
+|---|---:|---:|---:|---:|---:|
+| Jak and Daxter | 33.94 s | 32.30 s | 0.95 | −4.82% (0.34) | 0.97 |
+| Gran Turismo 3 | 18.34 s | 18.59 s | 1.01 | +1.36% (0.14) | 1.02 |
+| Agent Under Fire | 26.92 s | 21.00 s | 0.78 | −21.99% (0.16) | 0.97 |
+| Killzone | 33.18 s | 31.25 s | 0.94 | −5.82% (0.27) | 0.94 |
+| Jak and Daxter, under WSL 2 | 36.22 s | 35.58 s | 0.98 | −1.76% (0.19) | 0.98 |
+
+- **The means of ten rounds;** each round's times are in
+  `build\measure\results.txt` (`R07`) and `build\wsl\release-0.7-time.log`.
+- **Agent Under Fire's runs,** on both sides, part from the session, as before:
+  its runs with the thread on do not repeat (ADR 0051). Every other run was the
+  session at every fingerprint. The compiled Jak and Daxter interpreted
+  2,281,429 of its 41,554,654,904 EE cycles, as in ADR 0075's timing.
+- **Against ADR 0075's last timing** (`S75f`, 03:50 to 05:08, the same copies,
+  the runtime that step kept, `build\measure\runtimes\round2`, of the same code
+  but for the profiler's, with a profile of play its rehearsal made from the
+  same seven runs): both sides took longer in the afternoon, stock PCSX2 1.6 to
+  2.2%, the compiled games 2.2 to 3.5%. Against stock PCSX2 the release's
+  runtime stands 0.5 to 1.6 points behind that one: Jak and Daxter 0.952 where
+  0.936, Gran Turismo 3 1.014 where 1.000, Agent Under Fire 0.780 where 0.773,
+  Killzone 0.942 where 0.937. Two builds of one source have differed by as much
+  before (0.6's, above); this one is not looked into.
+
+### A first session 5% slower on Windows: where the code lies (2026-12-04)
+
+The Windows download's check ran the maintainer's session whole, as a first
+session, in 302 s, where 0.6's took 206 s, with the same work to the cycle. 0.7's
+check had the Linux tests beside it and 0.6's the Linux profile, so both were
+run again, alone on the computer and in turns, from the folders their own
+downloads' wizards had made. 0.7 is still the slower, and its profile of play is
+not why:
+
+| Jak and Daxter's session `20261119-110909`, whole, as a first session | Seconds |
+|---|---|
+| 0.6's folder and runtime, as its download made them | 197.4, 198.0; 199.3, 200.0 |
+| 0.7's, the same | 208.2, 206.3; 209.5, 209.6 |
+| 0.7's folder, a runtime of 0.7's code built with 0.6's profile | 208.6, 208.0 |
+| 0.7's folder, a runtime of 0.7's code built again with 0.7's profile | 206.1, 207.3 |
+
+The two pairs of rounds are `build\measure\release-07-first.ps1` (12:16 to 12:29
+UTC) and `release-07-first2.ps1` (14:42 to 15:10). The two trial runtimes were
+built in trees of their own, `build\measure\tree-p06` and `tree-p07`; the second,
+with the release's own profile, is the released runtime's size to the byte, with
+149,860 of its bytes differing.
+
+- **The runtime's report,** each version run once more with its whole output
+  kept (`release-07-first3.ps1`): the same counts, line for line. Among them
+  8,457,377 entries into the dispatcher, 323,980,577 blocks of the IOP's code
+  begun, 17,151,756,017 of the EE's instructions interpreted, and 15.0 billion
+  instruction pairs of VU1's micro code and 2.7 billion of VU0's interpreted
+  (the folder has none of either compiled yet). The same work, done more slowly.
+- **Where the time goes,** both profiled (`release-07-first4.ps1`, `game.ps1
+  -TimeProfile`): 0.6's code from a runtime built with 0.6's profile in a tree
+  of its own (`build\measure\tree-s06`), 0.7's from `tree-p07`. For that build
+  the fifteen files that differ between the two were checked out from
+  `70e1701`, and given back once it had linked, so that every source had the
+  path the profile names its functions by; that runtime is 0.6's released one's
+  size to the byte.
+
+  | Samples of the CPU thread, about 650 a second | 0.6's code | 0.7's code |
+  |---|---:|---:|
+  | The vector units' interpreter (`InterpretBlock`) | 66,814 | 72,622 |
+  | The EE's interpreter (`ProviderExecute`) | 40,354 | 40,386 |
+  | The IOP's (`Interpret` and `ExecuteBlock`) | 6,875 | 6,908 |
+  | All | 131,499 | 136,720 |
+
+  The difference is the vector units' interpreter's alone: 8.7% more of it.
+- **Its code is the same.** `InterpretBlock`, with the interpreter's loop over a
+  block's steps put into it, is 22,373 bytes in 0.6's runtime and 22,371 in
+  0.7's, and their disassemblies, their addresses taken out, do not differ in
+  one instruction. Its source has not changed since 0.6; the headers whose
+  assembly ADR 0073 moved give it the same instructions. What differs is where
+  it lies: 16 bytes past a 64-byte boundary in 0.6's runtime, at one in 0.7's,
+  25,200 bytes further on, as the runtime's code before it grew (ADR 0074, ADR
+  0075). There the processor carries the same loop out 8.7% more slowly, and
+  that loop is almost half of a first session's time.
+- **On Linux** the release's own checks took 215 s with 0.6 and 210 s with 0.7;
+  they were not run in turns, as on Windows.
+- **What it means:** on Windows a game's first sessions take about 5% longer
+  than with 0.6. Compiled play does not use this interpreter: there the micro
+  code is compiled. Where a build of the runtime puts the loop decides it, so a
+  later build can gain it back or lose more; to make it not depend on that is a
+  change of its own, to measure first.
+- **A first try with a worktree** (`git worktree`, 0.6's sources at another
+  path) built a runtime 780 KB smaller than 0.6's: the profile names a function
+  of an anonymous namespace by its source's path, and the interpreters, which
+  are such functions, got no counts. It was not used, and the worktree was
+  removed, its two links to `deps` and the tools taken away first.
+
+### The notes and the draft (2026-12-04)
+
+The notes, `build\release\notes-0.7.md`, were written from 0.6's and this
+record; the first sessions' 5% is among their known limits. The draft, a
+pre-release on `80cd63a`, was made by `release.ps1 -Parts draft` (15:42 UTC):
+GitHub gives both files their sizes and the SHA-256 above. Nothing is public,
+and there is no tag.
+
+### The maintainer's answers, and 0.7 published (2026-12-04)
+
+Put to them with the draft and the first sessions' 5%: publish 0.7 as drafted;
+keep that sentence in the notes; once it is published, as with 0.6, make their
+PS2Native folders on both systems again from the release, give their eight game
+folders its programs, move the website and the README to it, and commit and push
+the records; and make the vector units' interpreter's speed not depend on where
+it lies, a step after the release, measured first, beside ADR 0075's fifth
+answer. Their words: "1. Yes 2. Yes 3. Yes 4. Ok." (ADR 0076).
+
+- **Published** at 16:13:31 UTC by the session (`gh release edit v0.7
+  --draft=false`), a pre-release, the tag `v0.7` on `80cd63a`. GitHub gives the
+  files' sizes as 110 MB and 138 MB. Fetched without signing in, each comes
+  whole: 115,498,767 and 144,766,604 bytes, their SHA-256 those above.
+- **Their PS2Native folders** made again from `80cd63a` (`release.ps1 -Parts
+  theirs`, 3 s; `release.sh --parts theirs`, 4 s). On Windows the two records
+  written since the commit were set aside while the part ran
+  (`build\measure\release-07-theirs.ps1`) and put back the same bytes. Each was
+  then compared with its download file for file, its games and PCSX2's patches
+  aside: `build\kit` holds the zip's 492 files and `build/PS2Native` inside WSL
+  the tarball's 597, the same bytes (and modes, on Linux). The licences in each
+  name 0.7 and the commit. Inside WSL the folder has no games.
+- **A recompiler built from the wrong sources, found by that comparison.**
+  `build\kit`, made a first time at 16:14 UTC, matched the zip in 491 files:
+  its `toolchain\bin\ps2n-recomp.exe` was another.
+  - `build.ps1` builds the tools tree every tree shares, `build\tools-windows`,
+    before the tree it is given. Building `tree-s06` (above) with 0.6's fifteen
+    files checked out had recompiled ten of the recompiler's sources from them
+    at 15:27 and relinked it and both unit-test programs. Giving the files back
+    rebuilt nothing, and `kit.ps1` takes the recompiler from there.
+  - No game was compiled with it: nothing compiled a game between 15:27 and
+    16:14.
+  - `build.ps1 -ToolsOnly` built the tools again from `80cd63a` (17 steps). The
+    recompiler it linked differs from the released one in 2 bytes, the link's
+    time stamp in the COFF header (00:48:01 against 16:17:10 UTC), and nowhere
+    else. The released file was put back in its place in `build\tools-windows`,
+    and `build\kit` made again: the zip's 492 files to the byte.
+  - docs/development.md, "Build", now says to build the tools again after such
+    a trial, and "A release" to compare the folders with the downloads.
+- **Their game folders** given its programs by that folder's wizard and
+  checked (`update-games.ps1 -Parts saves,update,remake,check,again`, 16:19 to
+  16:20 UTC). Each had `54d64c8`'s programs (its `programs.txt` said 0.6, which
+  `version.txt` said then), and its own `ps2n-remake --before-play` had nothing
+  to compile: "nothing new: the modules have all the sessions met", 1 s each.
+  Each folder's recompiler is the released file.
+
+| Folder | Compiled | Its start run again |
+|---|---|---|
+| 007 - Agent Under Fire (nine executables) | nothing | 900 frames of its session of 2026-11-17 22:44, 18 of 18 fingerprints |
+| Agent Under Fire | nothing | 900 frames of 2026-11-17 18:57, 18 of 18 |
+| Gran Turismo 3 | nothing | 900 frames of 2026-11-18 10:27, 18 of 18 |
+| Killzone | nothing | 900 frames of 2026-11-17 22:18, 18 of 18 |
+| Primal | nothing | 900 frames of 2026-12-02 14:35, 18 of 18 |
+| Resident Evil – Code: Veronica X | nothing | no session yet |
+| Secret Agent Clank | nothing | no session yet |
+| SSX Tricky | nothing | 900 frames of 2026-11-27 15:42, 18 of 18 |
+
+- **What each run interpreted** is what the update of 2026-11-30 found: 54,009,560
+  and 117 EE cycles in the two Agent Under Fire folders, 111 in the other four.
+- **Asked again,** the wizard found every folder up to date and changed nothing.
+- **Memory cards and sessions** are as they were: two cards in each folder that
+  has been played, none changed; the two never played have none.
+- **Counting once more:** no game's code was compiled again, so this update
+  makes no folder count anew. Primal's and SSX Tricky's still count once more
+  after their next session of 3 minutes, as they were waiting to before it.
+- **The website and the README** moved to 0.7: the downloads, the descriptions,
+  the hero, the platforms' lines, Phase 5's paragraph with 0.7's figures and its
+  first sessions' 5%, the roadmap's lead (seven releases), the tests' tile
+  (1,367; 1,357 and 1,356) and the date at the foot. The charts are dated
+  measurements and stay as they were. The page was looked at in headless Brave:
+  the parts changed read as intended, and its three links to the release name
+  `v0.7`.

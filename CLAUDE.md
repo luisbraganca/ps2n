@@ -43,43 +43,35 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
-- **Released:** 0.6, a pre-release, on 2026-11-30: the tag `v0.6` on
-  `70e1701` (ADR 0071), with PCSX2 v2.9.198 and, since 0.5: a second
-  controller, for a second player (ADR 0064); the wizard's windows carrying
-  PS2Native's icon (ADR 0066); the pointer hidden over a game in full screen
-  while it is still (ADR 0068); and settings of PCSX2's the wizard had held
-  fixed made changeable, each found followed and checked against stock PCSX2
-  (ADR 0069), among them the VU XGKick sync fix, carried out as microVU
-  carries it out, and, compiled into a game's folder by the setting it is
-  played with, the mVU flag hack off (`make.txt`'s `cop2-flag-hack=off`) and
-  the EE FPU's clamping mode Full (`fpu-full=on`).
-- **In `main`, in no release:** an update of a game's folder compiles again only
-  what its newer programs change of its game (ADR 0072), and a file of it only
-  where its code changes (ADR 0073: inline assembly goes into `ps2n/asm.h` and no
-  other header); after a session, only the files of the code it met (ADR 0074:
-  each file of a game's code holds what the runtime says of its own functions'
-  blocks, and declares what it names; the code outside an executable is in a
-  file for each 64 KB of addresses); and a speed step (ADR 0075): loops a
-  program only waits in let pass, of several blocks or with a count
-  (`PS2N_BLOCK_END_WAIT`, `waitLoopRounds`), a read of the GS's own registers
-  counted as one that changes nothing, the IOP's idle loop carried out by its
-  provider, a device's access straight to the core's function once its first
-  is done, blocks compared with memory four words at a time. With it, against
-  stock PCSX2 as below: Jak and Daxter 0.93, Gran Turismo 3 1.00, Agent Under
-  Fire 0.78, Killzone 0.93 (twice ten rounds); under WSL 2 Jak and Daxter 0.98.
-  Gran Turismo 3 is still 6% behind PCSX2's own recompilers on the same
-  runtime. What measures: the three threads' processor time in a run's report,
-  `scripts\windows\time-turns.ps1`, line tables in a folder's own compile
-  (`PS2N_LINE_TABLES`), the profile's lines of the runtime and the core.
-- **Under way,** at the maintainer's word of 2026-12-04: release 0.7 (ADR
-  0076), as far as a draft; publishing it, the website and their game folders
-  wait for their word. Then, measured first, where Gran Turismo 3's system
-  instructions and dispatcher take 0.6 s more than under PCSX2's recompilers
-  (ADR 0075). The build tree has `main`'s trees and measurement folders
-  (`build\measure\kit75\games\*-asis`; inside WSL `build/kit-measure/games`);
-  0.6's profiles of play are `build\pgo\runtime-windows-0.6.profdata` and,
-  inside WSL, `runtime-linux-0.6.profdata`; ADR 0075's baseline counts and
-  profile are kept in `build\measure\kept75`.
+- **Released:** 0.7, a pre-release, on 2026-12-04: the tag `v0.7` on
+  `80cd63a` (ADR 0076), with PCSX2 v2.9.198 and, since 0.6: an update of a
+  game's folder compiles again only what its newer programs change of its
+  game (ADR 0072), and a file of it only where its code changes (ADR 0073:
+  inline assembly goes into `ps2n/asm.h` and no other header); after a
+  session, only the files of the code it met (ADR 0074: each file of a game's
+  code holds what the runtime says of its own functions' blocks, and declares
+  what it names; the code outside an executable is in a file for each 64 KB
+  of addresses); and a speed step (ADR 0075): loops a program only waits in
+  let pass, of several blocks or with a count (`PS2N_BLOCK_END_WAIT`,
+  `waitLoopRounds`), a read of the GS's own registers counted as one that
+  changes nothing, the IOP's idle loop carried out by its provider, a
+  device's access straight to the core's function once its first is done,
+  blocks compared with memory four words at a time.
+- **In `main`, in no release:** documents only.
+- **Next,** at the maintainer's word of 2026-12-04 (ADR 0075's fifth answer,
+  ADR 0076's fourth), each measured first and put to them before it goes into
+  a folder or a release: where Gran Turismo 3's system instructions and
+  dispatcher take 0.6 s more than under PCSX2's recompilers, changed only
+  where that gains more than 1%; and the vector units' interpreter's speed
+  made not to depend on where it lies (on Windows 0.7's first sessions take 5%
+  longer than 0.6's from that alone: `docs/app-log.md`, 0.7). Kept for it: the
+  trial trees `build\measure\tree-p06` (0.7's code with 0.6's profile),
+  `tree-p07` (0.7's) and `tree-s06` (0.6's code and profile), twins of the
+  check folders in `build\measure\first07`, ADR 0075's baseline counts and
+  profile in `build\measure\kept75`, the measurement folders
+  `build\measure\kit75\games\*-asis` (inside WSL `build/kit-measure/games`),
+  and 0.6's profiles of play, `build\pgo\runtime-windows-0.6.profdata` and,
+  inside WSL, `runtime-linux-0.6.profdata` (0.7's are the default ones).
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -90,13 +82,13 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have the programs of `54d64c8` since 2026-12-04
-  (0.6's, with ADR 0072 to ADR 0075).
+  their eight game folders have 0.7's programs since 2026-12-04; `build\kit`
+  and `build/PS2Native` are the downloads' files to the byte.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too and which PCSX2 itself
   has since v2.9.201. The newest on 2026-11-30, v2.9.206, is not looked into, at
-  the maintainer's word. The module version is 7 in 0.6, 9 in `main` (ADR 0074,
+  the maintainer's word. The module version is 7 in 0.6, 9 in 0.7 (ADR 0074,
   ADR 0075).
 - **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
@@ -113,17 +105,20 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
 - **Tests:** 1,367 in the development trees on both systems; 1,357 (Windows)
   and 1,356 (Linux) in the trees a release is made from, where eleven
   comparisons are disabled; none skipped.
-- **Speed, as 0.6 has it,** on the maintainer's sessions, against stock PCSX2
+- **Speed, as 0.7 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
-  compiled with counts of play made anew: Jak and Daxter 0.97 times its time,
-  Gran Turismo 3 1.02, Agent Under Fire 0.97, Killzone 0.94; under WSL 2, Jak
-  and Daxter 0.98. 0.5's 0.98, 1.01, 0.98 and 0.95 had older counts; on the
-  same modules 0.6's runtime takes as long as 0.5's. Why Jak and Daxter's
-  compiled run on Windows took about 3% more with 0.5 than with 0.4 is not
-  known, and at the maintainer's word it is not looked into for now (ADR
-  0063).
+  compiled with counts of play made anew: Jak and Daxter 0.95 times its time,
+  Gran Turismo 3 1.01, Agent Under Fire 0.78, Killzone 0.94; under WSL 2, Jak
+  and Daxter 0.98 (0.6: 0.97, 1.02, 0.97, 0.94; 0.98). Gran Turismo 3 is still
+  6% behind PCSX2's own recompilers on the same runtime (ADR 0075). What
+  measures: the three threads' processor time in a run's report,
+  `scripts\windows\time-turns.ps1`, line tables in a folder's own compile
+  (`PS2N_LINE_TABLES`), the profile's lines of the runtime and the core. Why
+  Jak and Daxter's compiled run on Windows took about 3% more with 0.5 than
+  with 0.4 is not known, and at the maintainer's word it is not looked into
+  for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), used for 0.5 and 0.6; this file cut.
+  (`b542370`), used for 0.5 to 0.7; this file cut.
 - **Dates:** from 2026-12-11, read whether PCSX2's issue 15185 has a reply,
   and tell the maintainer (ADR 0010); issue 15223, opened on 2026-11-22,
   likewise from 2026-12-22.
