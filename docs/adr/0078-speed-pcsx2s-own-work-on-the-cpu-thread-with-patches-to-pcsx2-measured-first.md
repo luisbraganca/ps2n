@@ -122,6 +122,10 @@ the CPU thread (ADR 0078)".
   (runs crashed); the VU thread kicked once for the data before an execute (no
   gain), its ring asked for ahead of the writer (slower); and, of PS2Native's
   own, the IOP provider's last block remembered (no gain).
+- **PCSX2's own thread pinning** (`EmuCore/EnableThreadPinning`), timed on
+  both sides after the answers below: every game takes longer pinned, stock
+  PCSX2 2.8 to 5.5%, the compiled games 2.5 to 7.6%. PS2Native keeps PCSX2's
+  default, off; it is not put to the maintainer as a setting.
 - **A defect of PCSX2's:** the VU thread's ring cannot tell a full ring from an
   empty one when the VU thread's published read position is the start of the
   ring the EE thread has just wrapped to, which a smaller ring showed as runs

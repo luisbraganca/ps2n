@@ -1404,3 +1404,11 @@ The numbers are the records' own; each is in the list below.
     changes, the VU interpreter at one place; made as 0.7 was, by the
     release's scripts, its notes read by the maintainer first and published at
     their word; then their folders, the website and the README.
+  - **Made and timed:** every test passing in both release trees, none
+    skipped; against stock PCSX2 v2.9.198 with its VU thread on, Jak and
+    Daxter 0.91, Gran Turismo 3 0.99, Agent Under Fire 0.77, Killzone 0.92,
+    every timed game less; under WSL 2 Jak and Daxter 0.96.
+  - **The maintainer's answer** ("Publish it"): published by the session, the
+    notes as drafted; their PS2Native folders made again from the release and
+    their game folders given its programs, nothing compiled; the website and
+    the README moved to it.

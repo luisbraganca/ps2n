@@ -1,7 +1,8 @@
 # ADR 0079: 0.8 is released
 
 - Date: 2026-12-05
-- Status: accepted (the maintainer's words, below); in the making.
+- Status: accepted (the maintainer's words, below); published on 2026-12-05,
+  at their word.
 
 ## Context
 
@@ -60,3 +61,26 @@ The session's choices, for the maintainer to decide otherwise:
 - **0.8 is a pre-release,** as 0.1 to 0.7 are.
 - **The games are timed on the copies ADR 0075 counted anew**
   (`build\measure\kit75\games\<game>-asis`; inside WSL `jak-vut`), as for 0.7.
+
+## Made, timed and published
+
+`docs/app-log.md`, "0.8 (ADR 0079)", has every number. Made from `d410161`,
+every test passing in the trees the downloads come from, none skipped. Against
+stock PCSX2 v2.9.198 built as its releases are, its VU thread on, ten rounds in
+turns: Jak and Daxter 0.91 of its time, Gran Turismo 3 0.99, Agent Under Fire
+0.77, Killzone 0.92, every timed game less; under WSL 2, Jak and Daxter 0.96.
+
+The draft on GitHub and its notes were put to the maintainer on 2026-12-05.
+Their answer:
+
+> Publish it
+
+How it was read:
+
+- **The session publishes the draft as it stands** (`gh release edit v0.8
+  --draft=false`): done at 22:51:27 UTC, a pre-release, the tag `v0.8` on
+  `d410161`.
+- **Then, without another question** (ADR 0078's third and fourth answers):
+  their PS2Native folders on both systems made again from that commit, their
+  eight game folders given its programs (nothing was compiled), and the website
+  and the README moved to 0.8, in a commit of their own with the records.

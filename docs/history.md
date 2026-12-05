@@ -1106,3 +1106,13 @@ a smaller ring for the VU thread made runs crash, through a weakness of PCSX2's
 own in telling a full ring from an empty one. At the maintainer's word the two
 became `patches/pcsx2`'s third and fourth changes, and 0.8 is made with them
 (ADR 0079). docs/app-log.md, "PCSX2's own work on the CPU thread (ADR 0078)".
+
+0.8 was made and tried as 0.7 was, and published on 2026-12-05 at the
+maintainer's word ("Publish it", ADR 0079). Timed against stock PCSX2 v2.9.198
+built as its releases are, its VU thread on, a compiled game takes 0.91 of its
+time in Jak and Daxter, 0.99 in Gran Turismo 3, 0.77 in Agent Under Fire and
+0.92 in Killzone, every timed game less; under WSL 2, Jak and Daxter 0.96.
+PCSX2's own thread pinning, timed on both sides beside it, made every game
+slower and stays off. The maintainer's folders took its programs without
+compiling anything, and the website and the README moved to it.
+docs/app-log.md, "0.8 (ADR 0079)".

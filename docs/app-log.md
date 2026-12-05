@@ -10657,6 +10657,26 @@ processor 0 (0x1)", the VU thread on 2, the GS thread on 4. Timed in
 `build\measure\m78-p.ps1` (S78p): stock PCSX2 without and with it, and kept1's
 runtime without and with it.
 
+The four sides in turns, 19:39 to 21:00 UTC, ten rounds, the maintainer's four
+timed sessions, every side with VU1 on PCSX2's VU thread: stock PCSX2 v2.9.198
+built as its releases are, and the pair's `kept1` runtime on the `kit75`
+copies. Seconds, the means of ten rounds:
+
+| Game | Stock PCSX2 | Stock, pinned | Compiled | Compiled, pinned | Pinning, stock PCSX2 | Pinning, compiled |
+|---|---:|---:|---:|---:|---:|---:|
+| Jak and Daxter | 33.95 | 34.90 | 31.04 | 32.32 | +2.82%, 5.0 standard errors | +4.13%, 7.4 |
+| Gran Turismo 3 | 18.34 | 19.33 | 18.12 | 19.50 | +5.45%, 7.1 | +7.64%, 13.1 |
+| Agent Under Fire | 26.86 | 27.73 | 20.47 | 20.99 | +3.20%, 10.9 | +2.54%, 5.3 |
+| Killzone | 33.16 | 34.95 | 30.61 | 32.02 | +5.41%, 14.7 | +4.59%, 9.9 |
+
+- **Pinned, every game takes longer, on both sides.** The three threads'
+  processor time does not rise with it (Jak and Daxter's CPU thread 33.21 and
+  32.51 s on stock PCSX2, 30.35 and 29.93 s compiled): what is added is time
+  the threads spend not running. Why is not looked into.
+- **Not put to the maintainer as a setting:** PS2Native keeps PCSX2's default,
+  off. Every run was the session at every fingerprint, but Agent Under Fire's,
+  whose runs with the thread on do not repeat (ADR 0051).
+
 ### The maintainer's answers (2026-12-05)
 
 "1. Yes 2. Yes 3. Yes 4. Yes, we need to update README and website" (ADR
@@ -10670,3 +10690,180 @@ its programs and the website and the README moved to it.
 
 0.8 is ADR 0077 and ADR 0078 for users. Made as docs/development.md has it ("A
 release"); its notes go to the maintainer before it is published.
+
+### Made and tried (2026-12-05)
+
+The version was committed and pushed with ADR 0078's two changes and records as
+`d410161` (20:27 UTC). Every part ran from that commit, the tree differing from
+it in no file:
+
+- **Windows:** `release.ps1 -Parts
+  first,training,profile,build,test,kit,unpacked,earlier` on the hidden desktop,
+  21:00 to 21:34 UTC, once the pinning timing above was done
+  (`build\measure\release-08-a.ps1`).
+- **Linux:** inside WSL `release.sh` with the same parts, 21:01 to 21:38
+  (`release-08-linux.ps1`). Its clone had first to be given back to its commit
+  (`build\measure\wsl-clone-clean.sh`): ADR 0078's tests had carried the
+  Windows tree's files into it with `-Sync tree`, all of them in `d410161`
+  since, and a stray `t.ll` with them, and the sync of a commit refuses a clone
+  with changes of its own.
+- **The logs** are in `build\release` (`release-0.8a.log`),
+  `build\release\0.8\logs`, `build\wsl` (`release-0.8.log`) and, inside WSL,
+  `build/release/0.8/logs`.
+
+**The training folders,** seven on each system (on Windows `kit75`'s four and
+`kit15`'s `primal`, `jakfirst` and `gt3first`; inside WSL `build/kit-measure`'s
+seven), were brought up to date by the wizard of a first PS2Native folder made
+from the tree, and their own `ps2n-remake --before-play` compiled nothing.
+Inside WSL each found "nothing new" (1 to 6 s). On Windows each said "new code
+met", translated its code again, found every file as it was ("Nothing to
+compile: the 185 files are as they were", Jak and Daxter's) and linked its four
+modules again, of the same sizes (3 to 9 s); the copy of 0.7's folder below did
+the same. What the Windows copies' captures had gained since 0.7's release is
+not looked into: it compiled nothing.
+
+**The runtime's profile of play,** PCSX2's code counted with its four changes,
+from the same seven training runs as before:
+- **Windows:** 501 s; 5,239 functions.
+- **Linux:** 648 s; 4,898 functions.
+- **Every training run of a session** was the session at every fingerprint
+  compared, on both systems: 216 over 10,800 frames, 186 over Killzone's whole
+  session, and 60 over 3,000 frames of the first sessions. Primal's boot ran its
+  3,000 frames.
+- **The release trees** were built with the new profiles: 89 s on Windows, 90 s
+  on Linux. The profiles before are kept beside them
+  (`build\pgo\runtime-windows-before-0.8.profdata`,
+  `build/pgo/runtime-linux-before-0.8.profdata`).
+
+**The tests,** none skipped:
+- Windows' release tree, 1,357 of 1,357;
+- Linux's release tree, 1,356 of 1,356; its development tree, 1,367 of 1,367;
+- the tools' unit tests, 4 of 4 on each;
+- in the release trees the eleven comparisons of `dma/vif/stcycl` are disabled
+  and did not run, as before. Windows' development tree ran its 1,367 with the
+  two changes as trials (ADR 0078, "The tests with 0003 and 0004").
+
+**The downloads.**
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `PS2Native-0.8-windows-x64.zip` | 115,515,479 | `37fca8291e2818a5037a44ecbc82fb7d6451b8b8cc029f7465e24a221ed4346d` |
+| `PS2Native-0.8-linux-x64.tar.xz` | 144,774,736 | `f1fdfe9f8ba565382d10eaca779e1df4714c1bcb25fa16692e27022bff7b35d8` |
+
+- **Their licences** name PS2Native 0.8, commit `d410161`, and PCSX2 v2.9.198
+  with PS2Native's four changes, whose patches are in `licences\PCSX2-changes`.
+- **The folders:** 494 files on Windows, 599 on Linux, each two more than
+  0.7's: the two new patches (on Windows, held to 0.7's list of files: nothing
+  else came or went). Neither holds a game or PCSX2's patches. The Linux
+  folder's texts name no path of this computer.
+
+**Each download, unpacked elsewhere:**
+- **Its runtime** read Primal's `.chd` with nothing but the system on `PATH`.
+- **Its wizard** made Jak and Daxter from the disc image (26 s on Windows, 15 s
+  on Linux, the executable alone; 0.7's: 23 and 14 s), and then found that
+  folder up to date.
+- **The maintainer's session `20261119-110909`,** run again whole from that
+  folder, was the session at every one of its 167 fingerprints on both systems:
+  - 280 s on Windows, beside the Linux development tree's tests, as 0.7's 302 s
+    was; 209 s on Linux (0.7's: 210 s);
+  - the same 41,554,654,904 EE cycles on both, 24,338,482,237 of them (58.6%)
+    interpreted, as in a first session: to the cycle what 0.7's downloads ran.
+- **The pace record on Linux:** that run wrote down its pace, 27 stretches.
+- **The update path:** a copy of the Jak and Daxter folder 0.7's own download
+  made was brought up to date by 0.8's wizard ("Made with PS2Native 0.7.
+  Brought up to date (PS2Native 0.8), what its game is made with as it was.")
+  and compiled nothing: 4 s on Windows, its modules linked again as above; 2 s
+  on Linux, "nothing new". The start of the session run again from it was the
+  session at every fingerprint compared (18 over 900 frames on Windows, 12 over
+  600 on Linux), and the wizard, asked again, found it up to date.
+
+**The release's runtime, timed** with nothing else of the session's running:
+`time-games.ps1 -Rounds 10` on the hidden desktop (21:38 to 22:21 UTC), then
+inside WSL `release.sh --parts stock,time --rounds 10` (22:21 to 22:33), from
+`build\measure\release-08-time.ps1`.
+
+- **Stock PCSX2's trees** were built as PCSX2's releases are, at v2.9.198:
+  link-time optimization, no profile, none of PS2Native's changes but the one
+  that only lets PCSX2's source compile here.
+- **The copies:** on Windows `kit75`'s four folders, brought up to 0.8 above,
+  ran on the release's runtime and on stock PCSX2's; inside WSL both took
+  `jak-vut`'s modules. They are the compiled games 0.7 was timed on.
+- **How:** ten rounds in turns, both sides with VU1 on PCSX2's VU thread, the
+  maintainer's timed sessions.
+
+| Game | Stock PCSX2 v2.9.198 | 0.8 | Ratio | Round by round (standard error) | 0.7's |
+|---|---:|---:|---:|---:|---:|
+| Jak and Daxter | 33.87 s | 30.66 s | 0.91 | −9.48% (0.44) | 0.95 |
+| Gran Turismo 3 | 18.34 s | 18.11 s | 0.99 | −1.27% (0.16) | 1.01 |
+| Agent Under Fire | 26.80 s | 20.58 s | 0.77 | −23.19% (0.18) | 0.78 |
+| Killzone | 33.08 s | 30.56 s | 0.92 | −7.61% (0.14) | 0.94 |
+| Jak and Daxter, under WSL 2 | 35.97 s | 34.55 s | 0.96 | −3.93% (0.34) | 0.98 |
+
+- **The means of ten rounds;** each round's times are in
+  `build\measure\results.txt` (`R08`) and `build\wsl\release-0.8-time.log`.
+- **Agent Under Fire's runs,** on both sides, part from the session, as before:
+  its runs with the thread on do not repeat (ADR 0051). Every other run was the
+  session at every fingerprint. The compiled Jak and Daxter interpreted
+  2,281,429 of its 41,554,654,904 EE cycles, as in 0.7's timing.
+- **Against ADR 0078's pair** (`S78dkept1`, the same sources built the same way,
+  their profiles counted in the measurement's own tree): Jak and Daxter 0.905
+  where 0.909, Gran Turismo 3 0.987 where 0.987, Agent Under Fire 0.768 where
+  0.760, Killzone 0.924 where 0.926. The release's profile of play keeps what
+  the pair gave.
+
+### The notes and the draft (2026-12-05)
+
+The notes, `build\release\notes-0.8.md`, were written from 0.7's and this
+record. The draft, a pre-release on `d410161`, was made by `release.ps1 -Parts
+draft` (22:34 UTC): GitHub gave both files their sizes and the SHA-256 above.
+Nothing was public, and there was no tag.
+
+### Published, and the maintainer's folders (2026-12-05)
+
+The draft and its notes were put to the maintainer. Their word: "Publish it"
+(ADR 0079).
+
+- **Published** at 22:51:27 UTC by the session (`gh release edit v0.8
+  --draft=false`), a pre-release, the tag `v0.8` on `d410161`. GitHub gives the
+  files' sizes as 110 MB and 138 MB. Fetched without signing in, each comes
+  whole: 115,515,479 and 144,774,736 bytes, their SHA-256 those above.
+- **Their PS2Native folders** made again from `d410161` (`release.ps1 -Parts
+  theirs`, 3 s; `release.sh --parts theirs`, 4 s), their game folders as they
+  were. Each was then compared with its download file for file, its games and
+  PCSX2's patches aside: `build\kit` holds the zip's 494 files and
+  `build/PS2Native` inside WSL the tarball's 599
+  (`build\measure\compare-08-linux.sh`), the same bytes (and modes, on Linux).
+  The licences in each name 0.8 and the commit.
+- **Their game folders** given its programs by that folder's wizard and checked
+  (`update-games.ps1 -Parts saves,update,remake,check,again`, 22:52 to 22:54
+  UTC). Each had `a8b2479`'s programs (its `programs.txt` said 0.7), and its
+  own `ps2n-remake --before-play` had nothing to compile: "nothing new: the
+  modules have all the sessions met", 1 s each.
+
+| Folder | Compiled | Its start run again |
+|---|---|---|
+| 007 - Agent Under Fire (nine executables) | nothing | 900 frames of its session of 2026-11-17 22:44, 18 of 18 fingerprints |
+| Agent Under Fire | nothing | 900 frames of 2026-11-17 18:57, 18 of 18 |
+| Gran Turismo 3 | nothing | 900 frames of 2026-11-18 10:27, 18 of 18 |
+| Killzone | nothing | 900 frames of 2026-11-17 22:18, 18 of 18 |
+| Primal | nothing: the modules it had compiled for how it is played at 11:22 that day put in place | 900 frames of 2026-12-05 11:01, 18 of 18 |
+| Resident Evil – Code: Veronica X | nothing | no session yet |
+| Secret Agent Clank | nothing | no session yet |
+| SSX Tricky | nothing | 900 frames of 2026-11-27 15:42, 18 of 18 |
+
+- **What each run interpreted:** 54,009,560 and 117 EE cycles in the two Agent
+  Under Fire folders, 111 in the other four.
+- **Asked again,** the wizard found every folder up to date and changed nothing.
+- **Memory cards and sessions** are as they were: two cards in each folder that
+  has been played, none changed; the two never played have none.
+- **Counting once more:** no game's code was compiled again, so this update
+  makes no folder count anew. Primal counted after the maintainer's session of
+  that morning (11:01 to 11:19), and its modules of 11:22 waited for its next
+  start; SSX
+  Tricky's still counts once more after its next session of 3 minutes, as it was
+  waiting to before.
+- **The website and the README** moved to 0.8: the downloads, the descriptions,
+  the hero, the platforms' lines, Phase 5's paragraph with 0.8's figures, the
+  roadmap's lead (eight releases), PS2Native's changes to PCSX2's code (four),
+  the tests' tile and the date at the foot. The charts are dated measurements
+  and stay as they were.
