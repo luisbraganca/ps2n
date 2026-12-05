@@ -885,8 +885,18 @@ namespace ps2n::host::profile
 		// module has line tables (a game's folder made with -LineTables).
 		std::vector<Hot> hot_micro, hot_iop;
 		// And the lines of the runtime and PCSX2's core, by function and source
-		// line, its instructions together (docs/adr/0075).
+		// line, its instructions together (docs/adr/0075); and their
+		// instructions one by one, where in a function its time goes
+		// (docs/adr/0077).
 		std::unordered_map<std::string, std::pair<Kind, u64>> hot_host;
+		struct HotHost
+		{
+			u64 count;
+			std::string where;
+			std::string line;
+			Kind kind;
+		};
+		std::vector<HotHost> hot_host_instructions;
 		for (const auto& [address, count] : by_address)
 		{
 			const Place place = symbols ? Identify(process, address) : Place{kUnknown, "(no symbols)"};
@@ -927,6 +937,9 @@ namespace ps2n::host::profile
 				auto& entry = hot_host[place.name + "  " + file + ":" + std::to_string(place.line)];
 				entry.first = place.kind;
 				entry.second += count;
+				char where[320];
+				std::snprintf(where, sizeof(where), "%s+0x%llx", place.name.c_str(), static_cast<unsigned long long>(place.offset));
+				hot_host_instructions.push_back({count, where, file + ":" + std::to_string(place.line), place.kind});
 			}
 			if (place.kind == kGame)
 			{
@@ -1045,10 +1058,23 @@ namespace ps2n::host::profile
 			std::fputs("\nThe lines of PS2Native's runtime and PCSX2's core with most of the samples (share of the run, samples, function, "
 					   "file and line; where a function was put into another, the inner one's line):\n",
 				fp);
-			for (size_t i = 0; i < host_lines.size() && i < 80; i++)
+			for (size_t i = 0; i < host_lines.size() && i < 200; i++)
 			{
 				std::fprintf(fp, "  %6.2f%%  %7llu  %s  [%s]\n", 100.0 * static_cast<double>(host_lines[i].second.second) / total,
 					static_cast<unsigned long long>(host_lines[i].second.second), host_lines[i].first.c_str(), kKindNames[host_lines[i].second.first]);
+			}
+
+			std::sort(hot_host_instructions.begin(), hot_host_instructions.end(),
+				[](const HotHost& a, const HotHost& b) { return a.count > b.count; });
+			std::fputs("\nThe instructions of PS2Native's runtime and PCSX2's core with most of the samples (share of the run, samples, "
+					   "function and offset, file and line; the instruction a sample found next to run, which can be the one after where "
+					   "the time went):\n",
+				fp);
+			for (size_t i = 0; i < hot_host_instructions.size() && i < 60; i++)
+			{
+				const HotHost& h = hot_host_instructions[i];
+				std::fprintf(fp, "  %6.2f%%  %7llu  %s  %s  [%s]\n", 100.0 * static_cast<double>(h.count) / total,
+					static_cast<unsigned long long>(h.count), h.where.c_str(), h.line.c_str(), kKindNames[h.kind]);
 			}
 		}
 

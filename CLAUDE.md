@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-04. This section is replaced when it changes, never added to.
+As of 2026-12-05. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -56,22 +56,23 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
   `waitLoopRounds`), a read of the GS's own registers counted as one that
   changes nothing, the IOP's idle loop carried out by its provider, a
   device's access straight to the core's function once its first is done,
-  blocks compared with memory four words at a time.
-- **In `main`, in no release:** documents only.
-- **Next,** at the maintainer's word of 2026-12-04 (ADR 0075's fifth answer,
-  ADR 0076's fourth), each measured first and put to them before it goes into
-  a folder or a release: where Gran Turismo 3's system instructions and
-  dispatcher take 0.6 s more than under PCSX2's recompilers, changed only
-  where that gains more than 1%; and the vector units' interpreter's speed
-  made not to depend on where it lies (on Windows 0.7's first sessions take 5%
-  longer than 0.6's from that alone: `docs/app-log.md`, 0.7). Kept for it: the
-  trial trees `build\measure\tree-p06` (0.7's code with 0.6's profile),
-  `tree-p07` (0.7's) and `tree-s06` (0.6's code and profile), twins of the
-  check folders in `build\measure\first07`, ADR 0075's baseline counts and
-  profile in `build\measure\kept75`, the measurement folders
-  `build\measure\kit75\games\*-asis` (inside WSL `build/kit-measure/games`),
-  and 0.6's profiles of play, `build\pgo\runtime-windows-0.6.profdata` and,
-  inside WSL, `runtime-linux-0.6.profdata` (0.7's are the default ones).
+  blocks compared with memory four words at a time. Its notes were corrected
+  once, at the maintainer's word (ADR 0076).
+- **In `main`, in no release** (ADR 0077; "3. No" to a release of its own):
+  the vector units' interpreter pinned 48 bytes past a 64-byte boundary in
+  every build, its loop's head aligned to 32 bytes (`runtime/vu_interp.cpp`,
+  `PS2N_VU_INTERP_PREFIX` to measure another place). Jak and Daxter's first
+  session, profiled: on Windows 201 s, where 0.7's runtime takes 210 to 212 s
+  and 0.6's 202 s; on Linux 204 s, where 205 and 212. Compiled play as with
+  0.7. And the profile lists the runtime's and the core's 200 hottest lines and
+  60 hottest instructions.
+- **The speed work stops here for now** (ADR 0077, "4. For now, yes"): Gran
+  Turismo 3's system instructions and dispatcher have nothing worth 1% of its
+  time; like for like its EE side is about a second behind PCSX2's recompilers,
+  in three parts of a few tenths. Left open: the IOP provider's `ExecuteBlock`,
+  323 and 429 samples in two builds of the same code. The measurement folders
+  are `build\measure\kit75\games\*-asis` (inside WSL `build/kit-measure/games`);
+  ADR 0075's baseline counts and profile are in `build\measure\kept75`.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -82,8 +83,8 @@ As of 2026-12-04. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have 0.7's programs since 2026-12-04; `build\kit`
-  and `build/PS2Native` are the downloads' files to the byte.
+  their eight game folders have 0.7's programs since 2026-12-04; at the
+  maintainer's word (ADR 0077) they get this commit's next, nothing to compile.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too and which PCSX2 itself

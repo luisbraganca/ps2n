@@ -29,7 +29,7 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
@@ -1352,3 +1352,22 @@ The numbers are the records' own; each is in the list below.
     README moved to it; after the release, ADR 0075's fifth answer and a step
     that keeps the interpreter's speed from depending on its address, both
     measured first.
+  - **The notes corrected** ("1. Ok"): a session's compile "in seconds where
+    it took up to a minute and a half", where they said "a minute or more",
+    marked as a correction.
+- [ADR 0077](0077-the-vu-interpreters-speed-and-gran-turismo-3s-system-instructions-measured-first.md):
+  the maintainer's words of 2026-12-04, "5. Good idea, I agree." (ADR 0075's
+  fifth question) and "4. Ok." (ADR 0076's fourth).
+  - **Measured first:** whether where the vector units' interpreter lies is
+    what makes 0.7's first sessions 5% slower on Windows, by the same runtime
+    built with the function at four places within 64 bytes; then a build whose
+    interpreter does not change speed with the code before it. And where
+    Gran Turismo 3's system instructions and dispatcher take 0.6 s more than
+    under PCSX2's recompilers, a change only where it gains more than 1%.
+  - **The session's choices:** a measurement's switch,
+    `PS2N_VU_INTERP_PREFIX`, given to trial builds only; the trials are 0.7's
+    runtime, its code and its profile of play.
+  - **The maintainer's answers** ("1. Yes 2. Yes 3. No 4. For now, yes 5.
+    Yes"): committed and pushed; their folders given its programs; no release
+    of its own; the speed work stopped for now; the trial copies and 0.6's
+    release files deleted, 12.5 GB.

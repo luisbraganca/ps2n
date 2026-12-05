@@ -180,7 +180,22 @@ the compiled code also by kind of generated line, its FPU's lines by
 instruction, and its hottest
 instructions by function and offset, to read beside the function's
 disassembly (`llvm-objdump --disassemble-symbols`, in the Visual Studio
-install's `VC\Tools\Llvm\x64\bin`). On Linux `ps2n-host -profile` (through
+install's `VC\Tools\Llvm\x64\bin`); for the runtime and PCSX2's core, their
+200 lines with most of the samples and their 60 instructions with most, as
+function and offset (ADR 0077). Where a hot function lies can decide its
+speed: the vector units' interpreter took 5% longer on a first session at one
+place than at another, the same code (ADR 0077), and it is now pinned (48
+bytes past a 64-byte boundary, its loop's head aligned). After a change to
+the interpreter, a first session is timed with it at the four places within
+64 bytes (`PS2N_VU_INTERP_PREFIX`, given to a trial tree's build through
+clang-cl's `CL` variable, the file touched so that it alone compiles again:
+`build\measure\vuplace-a.ps1`), to see that the place kept is still a fast
+one. A trial tree is the release's runtime alone: `build.ps1 -BuildDir
+build\measure\<tree> -Module on -RuntimeLto on -RuntimePgo use
+-RuntimePgoData build\pgo\runtime-windows.profdata -Game none -GameMore
+none -GameCapture none -Bios none -BiosCapture none -VuCapture none
+-VuSelftestCapture none -IopCapture none -IopSelftestCapture none -Wizard
+off` (ADR 0077's, `tree-p07`, was deleted after it). On Linux `ps2n-host -profile` (through
 `tests/guest_test.cmake -DPROFILE=1`) says it by kind of code and by
 function, without lines, a sample for every millisecond the thread ran,
 and names what called each of the system's functions, with where in the
@@ -917,6 +932,12 @@ runs for more than a moment keeps out of a game's way:
 - **Inside WSL: half the processors, at a lower priority**
   (`scripts/linux/common.sh`: `half`, `quiet`). `wsl.ps1` waits for a game
   played on Windows before it starts anything there.
+- **A batch that builds** calls `build.ps1` in a process of its own, its output
+  caught by `cmd` (`cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File
+  scripts\windows\build.ps1 -BuildDir build\measure\<tree> > <log> 2>&1"`),
+  never with PowerShell's `*>`: under that, a warning CMake writes to stderr
+  stops `build.ps1`. `-BuildDir` is relative to the repository's root, which
+  the script joins it onto.
 - **One batch at a time** on each system, and a timing alone on the computer.
 - **A window that has to be looked at** is opened muted (`window-check.ps1`),
   or on the hidden desktop: the sound comes out of the maintainer's speakers.

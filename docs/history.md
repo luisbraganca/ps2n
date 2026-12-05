@@ -1068,3 +1068,18 @@ the downloads file for file, the Windows one held a recompiler that the trial bu
 0.6's runtime had rebuilt, from 0.6's sources, in the tools every tree shares; it was
 found before any game compiled with it, and replaced. Their eight game folders took
 0.7's programs without compiling anything. docs/app-log.md, "0.7 (ADR 0076)".
+
+The maintainer's next words asked for 0.7's notes to be corrected, for the
+interpreter's speed to be made not to depend on where it lies, and, as agreed
+before, for Gran Turismo 3's system instructions to be measured (ADR 0077). Built
+at four places within 64 bytes, the same interpreter took a first session from
+200 to 211 s: on a 64-byte boundary, where 0.7 had it, the block at the head of
+its loop, where every step is dispatched, crossed a cache line. With that loop's
+head aligned and the function pinned 48 bytes past a boundary in every build, a
+first session takes 201 s on Windows, where 0.7's took 210 to 212 s, and on Linux
+204 s, where 0.7's took 205; compiled play takes as long as before. Gran Turismo
+3's 0.6 s turned out to set the runtime's share of the event test and dispatch
+against parts PCSX2 counts elsewhere: like for like the EE's side is a second
+behind in three parts of a few tenths, none worth 1% of the game, and nothing was
+changed for it. docs/app-log.md, "The vector units' interpreter where it lies,
+and Gran Turismo 3's system instructions (ADR 0077)".

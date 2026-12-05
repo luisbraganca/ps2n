@@ -9968,3 +9968,260 @@ answer. Their words: "1. Yes 2. Yes 3. Yes 4. Ok." (ADR 0076).
   measurements and stay as they were. The page was looked at in headless Brave:
   the parts changed read as intended, and its three links to the release name
   `v0.7`.
+
+### The notes corrected (2026-12-04)
+
+The notes said that after a session the code it met is compiled "in seconds where
+it took a minute or more", where one of their examples is 52 s (ADR 0074's
+measurement: 11.1 to 89.2 s before, 3.1 to 11.7 s after). Put to the maintainer:
+"1. Ok" (ADR 0076). Corrected at 16:47 UTC by `gh release edit v0.7 --notes-file`,
+that phrase alone, marked as 0.2's corrections were: "in seconds where it took up
+to a minute and a half (corrected on 2026-12-04, where it said "a minute or
+more")". Read back from GitHub: still published, a pre-release, the tag on
+`80cd63a`, both files with their sizes and SHA-256, the body the corrected text.
+Both texts are in `build\release` (`notes-0.7.md`, `notes-0.7-corrected.md`).
+
+## The vector units' interpreter where it lies, and Gran Turismo 3's system instructions (ADR 0077)
+
+The maintainer's words of 2026-12-04: "5. Good idea, I agree." (ADR 0075's fifth
+question) and "4. Ok." (ADR 0076's fourth). Measured first: whether where the
+vector units' interpreter lies is what makes 0.7's first sessions 5% slower on
+Windows, and a build in which its speed does not change with the code before it;
+and where Gran Turismo 3's system instructions and dispatcher take 0.6 s more
+than under PCSX2's recompilers, a change only where it gains more than 1%.
+
+### Where the interpreter lies, and how fast it runs there (2026-12-04)
+
+`build\measure\vuplace-a.ps1`, 20:49 to 21:40 UTC, on the hidden desktop, alone
+on the computer. A measurement's switch in `runtime/vu_interp.cpp`,
+`PS2N_VU_INTERP_PREFIX`: given, `InterpretBlock` lies at a 64-byte boundary with
+that many bytes before its entry (`aligned(64)` and `patchable_function_entry`,
+whose bytes before the entry are never run); not given, nothing changes. The
+trial tree `build\measure\tree-p07` (0.7's code and its profile of play) was built
+four times, the switch given through clang-cl's `CL` variable and the file
+touched, so that it alone was compiled again (36 s a build; the first took 126 s,
+CMake run again). Each runtime's PDB put the function where it was meant to be:
+`.text`+12,002,240, +12,002,256, +12,002,272 and +12,002,288, 22,371 bytes each
+time. Jak and Daxter's session `20261119-110909` whole, as a first session,
+profiled, from twins of 0.7's check folder with each runtime, beside the twins of
+0.6's and 0.7's runtimes of the first look; two rounds in turns, the second in the
+other order:
+
+| Runtime | `InterpretBlock` | Round 1 | Round 2 | Its samples |
+|---|---|---:|---:|---:|
+| 0.6's code and profile (`tree-s06`) | 16 past a 64-byte boundary | 202.6 s | 201.7 s | 64,797; 64,778 |
+| 0.7's (`tree-p07`, as released) | on the boundary | 211.0 s | 209.9 s | 68,577; 67,929 |
+| 0.7's, the switch 0 | on the boundary | 210.9 s | 210.7 s | 69,787; 70,133 |
+| 0.7's, the switch 16 | 16 past | 201.9 s | 202.2 s | 62,968; 63,795 |
+| 0.7's, the switch 32 | 32 past | 204.1 s | 203.2 s | 65,885; 64,551 |
+| 0.7's, the switch 48 | 48 past | 200.5 s | 200.1 s | 62,879; 63,102 |
+
+- **Where it lies is the whole of it.** 0.7's code 16 bytes past a boundary, as
+  0.6's lies, takes 0.6's time (202.05 s against 202.15 s, the means), though it
+  lies 25 KB from where 0.6's does. On the boundary it takes 4 to 5% more than at
+  any of the other three places; 48 past is the fastest.
+- **Every run was the session** at every one of its 167 fingerprints.
+- **The switch not given changes nothing:** the tree built again without it at the
+  end put the function at `.text`+12,002,240 again, the runtime the same size.
+- **What went wrong on the way:** the batch's first start gave `build.ps1` the
+  trial tree by its full path, which the script joins onto the repository's
+  root; and its second caught `build.ps1`'s output with PowerShell's own
+  redirection, under which a warning CMake writes to stderr stops the script.
+  Both stopped before a runtime was built. The batch now runs `build.ps1` in a
+  process of its own, its output caught by `cmd` (docs/development.md, "Batches
+  on a computer someone is playing on").
+
+### Where in the interpreter: the step dispatch across a boundary (2026-12-04)
+
+The profile now lists the runtime's and the core's instructions one by one, as
+function and offset (`host/profile.cpp`; and their lines, 200 where there were
+80). `build\measure\vuplace-b.ps1` (21:41 to 21:54 UTC) built the trial tree with
+the function on a 64-byte boundary and 48 bytes past one, and profiled the first
+session once on each: 212.3 s and 200.9 s. The hottest instructions are the same
+in both, each with 5 to 17% more samples on the boundary: the block at offset
+0x3b0 to 0x3cf, the loop's head, where each step goes on to the next and is
+dispatched:
+
+    add  rsi, 0x18            ; the next step
+    cmp  rsi, r15             ; the block's end?
+    je   ...
+    movzx eax, word [rsi]     ; its operation
+    cmp  rax, 0x56
+    ja   ...                  ; (none: on to the next)
+    movsxd rax, [r12+rax*4]   ; the switch's table
+    add  rax, r12
+    jmp  rax                  ; the step
+
+31 bytes, which the compiler starts on a 16-byte boundary. Where the function lies
+decides where they fall: on the boundary (0.7, the slow place) they cross a
+64-byte cache line, 16 or 48 past it (the fast places) they fit in one 32-byte
+window, 32 past it (between the two) they cross a 32-byte window within one line.
+
+- **A change of the code before the function moves it:** the profile's own
+  change, in the host, took the trial tree's plain build from the boundary to 32
+  past it.
+
+### Gran Turismo 3's system instructions and dispatcher (2026-12-04)
+
+The same batch profiled Gran Turismo 3's timed session on the trial tree built
+plain, once with PCSX2's recompilers and once compiled, the VU thread on (as
+`speed-75e.ps1` did for ADR 0075): 17.73 s and 19.31 s, 11,808 and 12,811
+samples, both runs the session at every fingerprint. Profiles in
+`build\measure\profiles-77a`.
+
+- **ADR 0075's 0.6 s against 0.04 s compared unlike parts.**
+  - The runtime carries out ERET and EI in `systemInstruction` through PCSX2's own
+    functions, and the event test the two force, which the compiler puts inside
+    it: two of its lines are in PCSX2's event test (`R5900.cpp`:438, :200). Under
+    PCSX2's recompiler the same forced tests run in `recEventTest`, counted apart.
+  - PCSX2's dispatcher is code it generates, among its blocks: the profile cannot
+    tell it from the game's code there.
+- **Like for like, the EE's side:**
+
+  | Samples of the CPU thread | Compiled | PCSX2's recompilers |
+  |---|---:|---:|
+  | The EE's code (compiled: the game 2,648, the BIOS 377; PCSX2's: generated, its dispatcher inside) | 3,025 | 2,815 |
+  | The event test (`eventTest`, `iopEventTest`; `recEventTest`, `iopEventTest`) | 1,224 | 1,107 |
+  | System instructions and dispatch in C++ (`systemInstruction` 185, `ProviderExecute` 124, `jump` 62, `syscallInstruction` 59, `SYSCALL` 4; `recExecuteBlock` 55, `SYSCALL` 16, `ERET` 8, `EI` 5) | 434 | 84 |
+  | All three | 4,683 (7.0 s) | 4,006 (6.0 s) |
+
+  The compiled game's EE side is about 1.0 s behind in these two profiled runs,
+  in three parts of a few tenths each; the run as a whole 1.5 s.
+- **No one place is worth 1% of the game (0.19 s):**
+  - `systemInstruction`'s 185 samples are spread over the code each call runs:
+    no line of it has more than 18 (PCSX2's table walk, `R5900OpcodeImpl.cpp`:78),
+    and 136 of them are in lines of fewer than 7.
+  - The dispatcher's lookup, its last load (`ee_provider.cpp`:619), has 91: a
+    lookup that kept the function itself, and not its image and index, would
+    save part of that, a few hundredths of a second.
+  - The event tests are level, line for line: the same lines of PCSX2's
+    `_cpuEventTest_Shared` on both sides, and each side's own entry and exit
+    (`eventTest`'s, 85 samples; `recEventTest`'s, 97).
+  - So, as the maintainer's answer has it, no change is made for it.
+- **Seen on the way, not followed:** the IOP provider's `ExecuteBlock` had 323
+  samples in ADR 0075's last profile and 429 in this one, the same code (233 in
+  its first, before its second round put the IOP's idle loop into it). Its hot
+  lines are the block lookup and the load of the found block's flags. One
+  profile a build cannot tell where a function lies from noise there.
+
+### The loop's head aligned, and the function pinned (2026-12-04)
+
+`[[clang::code_align(32)]]` on the interpreter's loop (`Exec`, `runtime/vu_interp.cpp`)
+starts its head on a 32-byte boundary, so that the dispatch block fits in one
+32-byte window however the function lies and however a profile lays it out.
+`build\measure\vuplace-c.ps1` (21:55 to 22:34 UTC) built the trial tree with it
+three times: the function pinned on a 64-byte boundary (the slow place), pinned
+48 past one, and where it falls (32 past one, since the profile's change). In
+the first the dispatch block then starts on the boundary, 16 bytes of padding
+before it; in the second it already did. The first session, profiled, two rounds
+in turns, beside the two pinned builds without the alignment:
+
+| The function | The loop's head | Round 1 | Round 2 | Mean |
+|---|---|---:|---:|---:|
+| pinned on the boundary | as the compiler had it: across a cache line | 211.8 s | 211.5 s | 211.7 s |
+| pinned on the boundary | aligned | 204.6 s | 203.7 s | 204.2 s |
+| where it falls, 32 past | aligned | 201.7 s | 201.3 s | 201.5 s |
+| pinned 48 past | aligned (no padding needed) | 201.0 s | 201.5 s | 201.3 s |
+| pinned 48 past | as the compiler had it: in one window | 201.0 s | 200.5 s | 200.8 s |
+
+Every run was the session at every fingerprint.
+
+- **The alignment alone takes the worst place from 211.7 s to 204.2 s,** 3.5%.
+  The rest, 1.4% at that place, is the function's other hot parts: its entry,
+  which counts the block's run, and its end, `PS2N_VU_LEAVE`, which goes on to
+  the next block through another indirect jump. They lie wherever the function
+  lies.
+- **What is kept, the session's choice:** both. The function lies 48 bytes past a
+  64-byte boundary in every build (the switch, `PS2N_VU_INTERP_PREFIX`, now
+  defaults to 48, and a build may still be given another, to measure), so that
+  none of its parts moves with the code before it; and its loop's head is
+  aligned, so that its hottest block stays in one window when a profile of play
+  lays the function out anew. Its bytes before the entry are never run.
+- **Built as it is kept** (`vuplace-d.ps1`): the function at `.text`+12,015,408,
+  48 past a boundary, its `.text` byte for byte the runtime pinned 48 past with
+  the alignment given through `CL` above, its `.data` too (`.rdata` differs, where
+  the link writes the debug record). Its first session is that runtime's: 201.0
+  and 201.5 s, where 0.7's takes 210 to 212.
+
+### On Linux (2026-12-04)
+
+`build\measure\vuplace-linux.ps1` carried the working tree into the WSL clone
+and built `build/linux-clang-module` with it (only `vu_interp.cpp` and
+`profile.cpp` compiled again); `vuplace-linux.sh` there (22:39 to 23:01 UTC, half
+the processors) ran the first session whole from 0.7's Linux check folder as
+released, from a twin of it with that runtime, and from 0.6's check folder, two
+rounds in turns. Its first start ran no session: started by `wsl.exe` itself, the
+script had no `PS2N_BIOS`, which `wsl.ps1 -Bios` sets; it now sets it.
+
+| Runtime | Round 1 | Round 2 |
+|---|---:|---:|
+| 0.7's, as released | 205 s | 205 s |
+| 0.7's with the change | 204 s | 204 s |
+| 0.6's, as released | 212 s | 212 s |
+
+- **Every run was the session** at every fingerprint, with the same 41,554,654,904
+  EE cycles, 58.57% of them interpreted.
+- **On Linux 0.7 was not the slower:** its first session took 3% less than
+  0.6's. The change leaves it so, a second less.
+- **The function lies where it is pinned** there too, 48 bytes past a 64-byte
+  boundary. Its loop is laid out otherwise than on Windows: the block the
+  alignment puts on a 32-byte boundary is the dispatch (`cmp $0x56` onwards),
+  and the step to the next comes just before it, so that the hot 32 bytes lie
+  in two windows of one cache line. A plain compile of the file there (no
+  profile, no link-time optimization) has `.p2align 5` before the dispatch:
+  the attribute holds; which block it falls on is the layout's.
+
+### Compiled play, with the change and without (2026-12-04)
+
+The change moves no code that compiled play runs, but it moves code after the
+interpreter, as any change does, and with the profile's change it is a runtime
+of other places. `time-turns.ps1 -Rounds 6 -Mark T77` (23:01 to 23:24 UTC,
+alone on the computer): 0.7's released runtime (`rel07`, put aside from the
+release tree, the download's to the byte) against the trial tree's final build
+(`fin`), on the four measurement copies of `kit75`, the VU thread on, in turns:
+
+| Game | 0.7's | With the change | The change against 0.7's (standard error) |
+|---|---:|---:|---:|
+| Jak and Daxter | 32.23 s | 32.31 s | +0.27% (0.79) |
+| Gran Turismo 3 | 18.77 s | 18.81 s | +0.21% (0.35) |
+| Agent Under Fire | 21.04 s | 21.08 s | +0.18% (0.14) |
+| Killzone | 31.43 s | 31.32 s | −0.35% (0.26) |
+
+- **No difference beyond the spread** in any game: compiled play takes as long
+  with the change as without it.
+- **Every run was the session** at every fingerprint, but Agent Under Fire's,
+  which part from it with the VU thread on, as they always have (ADR 0051).
+
+### The tests (2026-12-04 and 2026-12-05)
+
+With the change and the profile's lists, built and tested (`build\measure\tests-77.ps1`,
+`tests-77-linux.ps1`, 23:24 to 00:02 UTC), none skipped:
+
+| | Tools | Release tree | Development tree |
+|---|---|---|---|
+| Windows | 4 passed | 1,357 passed, 11 disabled | 1,367 passed |
+| Linux (WSL 2, Ubuntu 22.04) | 4 passed | 1,356 passed, 11 disabled | 1,367 passed |
+
+The eleven disabled are the comparisons of `dma/vif/stcycl`, disabled with a
+runtime built with link-time optimization, as before.
+
+### The maintainer's answers (2026-12-05)
+
+"1. Yes 2. Yes 3. No 4. For now, yes 5. Yes" (ADR 0077): the change committed and
+pushed, the date asked first; their folders given its programs after the commit;
+no release of its own; the speed work stopped here for now; the trial copies and
+0.6's release files deleted.
+
+**Deleted** (09:26 UTC), after a look at what each held:
+- **On Windows,** 9.2 GB: the trial trees `build\measure\tree-p06`, `tree-p07` and
+  `tree-s06`; `build\measure\first07` and `gt3sys`; in `build\measure\vuplace` the
+  runtimes and twins, its logs and the runs' outputs kept; the nine twins of this
+  step in `kit75` (`*-t-rel07`, `*-t-fin`, `gt3-asis-p-gt3sys`), the folders they
+  were linked from found whole afterwards; the 43 run folders of the first look
+  and of this step (`first07*`, `vuplace-*`, `p77a-*`), the 27 profiles that were
+  only there kept first in `build\measure\profiles-77a`; and of
+  `build\release\0.6` all but its logs, which held no session and no memory card.
+- **Inside WSL,** 3.3 GB: this step's twin and its six run folders, and of
+  `build/release/0.6` all but its logs and its pace record, as 0.5's were kept.
+- **Kept:** the scripts, the logs, the profiles; 0.6's profiles of play; the
+  timing twins of 0.7's release in `kit75` (`*-release`, `*-stock`).

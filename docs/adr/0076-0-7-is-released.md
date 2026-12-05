@@ -176,3 +176,19 @@ published (2026-12-04)", has the detail:
   again, its start was the session at every fingerprint compared; asked again,
   the wizard changed nothing; their memory cards are unchanged.
 - **The website and the README** moved to 0.7.
+
+## The notes corrected
+
+Put to them once 0.7 was out: its notes say that after a session the code it met
+is compiled "in seconds where it took a minute or more", where one of their two
+examples is 52 s; correct it to "up to a minute and a half", marked as a
+correction. Their answer, on 2026-12-04:
+
+> 1. Ok
+
+How it was read: that phrase alone, on GitHub, marked as 0.2's corrections were;
+the release's tag, its files and the rest of its notes as published. Done at
+16:47 UTC (`gh release edit v0.7 --notes-file`): "in seconds where it took up to
+a minute and a half (corrected on 2026-12-04, where it said "a minute or
+more")". Both texts are kept: `build\release\notes-0.7.md` as published,
+`notes-0.7-corrected.md` as it is now.

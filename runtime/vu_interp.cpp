@@ -3037,7 +3037,12 @@ ShadowBlock* Compile(Vu& V, uint32_t startPC, const PipeState& pState, bool from
 uint32_t Exec(Ctx& c, const Step* s, const Step* end)
 {
 	step::Mem a{c};
-	for (; s != end; ++s)
+	// The loop's head, where every step goes on to the next and is dispatched
+	// (the switch's indirect jump), is a block of about 30 bytes, the hottest of
+	// a first session. Across a cache line it made one 3.5% slower
+	// (docs/adr/0077): aligned, it fits in one 32-byte window however a profile
+	// lays the function out.
+	[[clang::code_align(32)]] for (; s != end; ++s)
 	{
 		const uint32_t* o = s->o;
 		switch (s->op)
@@ -3074,9 +3079,26 @@ uint32_t Exec(Ctx& c, const Step* s, const Step* end)
 	return 0;
 }
 
+// Where the function below lies: 48 bytes past a 64-byte boundary, whatever
+// code comes before it, with those 48 bytes before its entry, never run. Its
+// speed on a first session depended on where its hottest parts fell against
+// the processor's 32- and 64-byte windows, 5% between two builds of the same
+// code (docs/adr/0077). Of the four places it was measured at on Windows, 0, 16,
+// 32 and 48 past a boundary, 48 was the fastest. To measure another, a build
+// can be given PS2N_VU_INTERP_PREFIX (0 to 63).
+#if !defined(PS2N_VU_INTERP_PREFIX)
+#define PS2N_VU_INTERP_PREFIX 48
+#endif
+#if PS2N_VU_INTERP_PREFIX > 0
+#define PS2N_VU_INTERP_PLACE \
+	__attribute__((aligned(64), patchable_function_entry(PS2N_VU_INTERP_PREFIX, PS2N_VU_INTERP_PREFIX)))
+#else
+#define PS2N_VU_INTERP_PLACE __attribute__((aligned(64)))
+#endif
+
 // A block whose plan no build has compiled: its steps interpreted, and then
 // on to the next block as a compiled one goes.
-const Link* PS2N_VU_CC InterpretBlock(Ctx& c, const Link* b)
+PS2N_VU_INTERP_PLACE const Link* PS2N_VU_CC InterpretBlock(Ctx& c, const Link* b)
 {
 	const ShadowBlock& block = *static_cast<const ShadowBlock*>(b);
 	PlanRecord& plan = *block.plan;
