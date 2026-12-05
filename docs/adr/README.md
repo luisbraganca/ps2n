@@ -1412,3 +1412,5 @@ The numbers are the records' own; each is in the list below.
     notes as drafted; their PS2Native folders made again from the release and
     their game folders given its programs, nothing compiled; the website and
     the README moved to it.
+  - **0.7's release files** ("Yes"): deleted on both systems as 0.6's were,
+    their logs kept, 5 GB.

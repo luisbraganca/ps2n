@@ -10719,8 +10719,14 @@ Inside WSL each found "nothing new" (1 to 6 s). On Windows each said "new code
 met", translated its code again, found every file as it was ("Nothing to
 compile: the 185 files are as they were", Jak and Daxter's) and linked its four
 modules again, of the same sizes (3 to 9 s); the copy of 0.7's folder below did
-the same. What the Windows copies' captures had gained since 0.7's release is
-not looked into: it compiled nothing.
+the same. They looked again because 0.8's recompiler differs from 0.7's in its
+link's time stamp alone, three bytes of its header: ADR 0077's trial builds
+linked it anew in the shared tools tree on 2026-12-04 (20:44 UTC), and a
+folder's own compile looks again whenever its tools' bytes change
+(`wizard/pipeline.cpp`, `work\compiled-from.txt`), as the maintainer's folders
+did at ADR 0077's update. Inside WSL 0.8's recompiler is 0.7's, byte for byte.
+A game made with 0.7 on Windows does the same when brought up to 0.8: a few
+seconds, nothing compiled.
 
 **The runtime's profile of play,** PCSX2's code counted with its four changes,
 from the same seven training runs as before:
@@ -10867,3 +10873,21 @@ The draft and its notes were put to the maintainer. Their word: "Publish it"
   roadmap's lead (eight releases), PS2Native's changes to PCSX2's code (four),
   the tests' tile and the date at the foot. The charts are dated measurements
   and stay as they were.
+
+### 0.7's release files deleted (2026-12-05)
+
+Asked whether to delete them, only the last release's being kept
+(docs/development.md, "A release"), the maintainer said "Yes" (ADR 0079).
+Deleted at 23:30 UTC, after a look at what they held: on Windows no link, memory
+card or session; inside WSL no memory card or session, and eight links of the
+toolchain's, removed as links.
+
+- **On Windows,** 1.83 GB: of `build\release\0.7` the folder for others, both
+  downloads, the folders `check`, `first-kit`, `from-earlier` and `shots`, and
+  the records set aside on 2026-12-04 (`records-aside`, committed since). Its
+  logs are kept.
+- **Inside WSL,** 3.12 GB: of `build/release/0.7` the folder for others, the
+  tarball, `check`, `first-kit` and `from-earlier`. Its logs and its pace record
+  are kept, as 0.6's were.
+- **The next release's `-Earlier`** is the game in 0.8's `check` folder, on
+  each system.

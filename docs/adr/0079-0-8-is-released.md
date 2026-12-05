@@ -84,3 +84,14 @@ How it was read:
   their PS2Native folders on both systems made again from that commit, their
   eight game folders given its programs (nothing was compiled), and the website
   and the README moved to 0.8, in a commit of their own with the records.
+
+## 0.7's release files
+
+Asked on 2026-12-05, after 0.8 was published, whether to delete 0.7's release
+files, the practice being to keep only the last release's. Their answer:
+
+> Yes
+
+Read as for 0.6's (ADR 0077): on both systems, all but their logs, and inside
+WSL its pace record. Done at 23:30 UTC: 1.83 GB on Windows, 3.12 GB inside WSL
+(`docs/app-log.md`, "0.7's release files deleted (2026-12-05)").
