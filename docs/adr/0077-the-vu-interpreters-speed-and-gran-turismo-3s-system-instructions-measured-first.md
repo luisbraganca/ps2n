@@ -149,3 +149,8 @@ How they were read:
 Done the same morning (docs/app-log.md, "The maintainer's answers (2026-12-05)"):
 the trial copies and 0.6's release files deleted, 9.2 GB freed on Windows and
 3.3 GB inside WSL.
+
+Committed and pushed as `a8b2479`. Their PS2Native folders were then made again
+from it on both systems, and their eight game folders given its programs:
+nothing compiled, each start of a session run again the session at every
+fingerprint, their memory cards unchanged.

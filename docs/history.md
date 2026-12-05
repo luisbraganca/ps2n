@@ -1081,5 +1081,7 @@ first session takes 201 s on Windows, where 0.7's took 210 to 212 s, and on Linu
 3's 0.6 s turned out to set the runtime's share of the event test and dispatch
 against parts PCSX2 counts elsewhere: like for like the EE's side is a second
 behind in three parts of a few tenths, none worth 1% of the game, and nothing was
-changed for it. docs/app-log.md, "The vector units' interpreter where it lies,
-and Gran Turismo 3's system instructions (ADR 0077)".
+changed for it. At their word the change was committed and pushed, without a
+release of its own, their folders were given it, and the trial copies deleted;
+the speed work stops there for now. docs/app-log.md, "The vector units'
+interpreter where it lies, and Gran Turismo 3's system instructions (ADR 0077)".

@@ -83,8 +83,8 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have 0.7's programs since 2026-12-04; at the
-  maintainer's word (ADR 0077) they get this commit's next, nothing to compile.
+  their eight game folders have the programs of `a8b2479` since 2026-12-05
+  (0.7's, with ADR 0077), at the maintainer's word.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
   include, which stock PCSX2's trees are built with too and which PCSX2 itself

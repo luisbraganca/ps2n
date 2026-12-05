@@ -10225,3 +10225,28 @@ no release of its own; the speed work stopped here for now; the trial copies and
   `build/release/0.6` all but its logs and its pace record, as 0.5's were kept.
 - **Kept:** the scripts, the logs, the profiles; 0.6's profiles of play; the
   timing twins of 0.7's release in `kit75` (`*-release`, `*-stock`).
+
+### Committed, and the maintainer's folders given its programs (2026-12-05)
+
+- **Committed and pushed** as `a8b2479`, 09:55 UTC.
+- **Their PS2Native folders** made again from it: on Windows by
+  `update-games.ps1` (its `build` and `kit` parts, 09:56 UTC), inside WSL by
+  `update-games.sh` (09:58), their licences naming `a8b2479`. Inside WSL the
+  clone first had copies the session's own syncs had written into it (`wsl.ps1
+  -Sync tree`), all of them committed since: given back, so that `-Sync commit`
+  could move it. `build/PS2Native` holds no games.
+- **Their eight game folders** given its programs by that folder's wizard and
+  checked (`saves,update,remake,check,again`, 09:56 to 09:58 UTC). Each folder's own
+  compile translated its code again, found nothing to compile ("the 139 files
+  are as they were", Gran Turismo 3's) and linked its four modules again, in 3 to
+  13 s: the recompiler is 0.7's code, but the trial builds had linked it anew,
+  and the folders take the programs' bytes as what tells them to look.
+  - **The start of a session,** run again with the new programs, was the
+    session at every fingerprint compared (18 of 18) in the six folders that
+    have one, each interpreting what it interpreted at 0.7's update (54,009,560
+    and 117 EE cycles in the two Agent Under Fire folders, 111 in the other four).
+  - **Asked again,** the wizard found every folder up to date and changed
+    nothing; the memory cards are the bytes they were.
+  - **Counting once more:** no game's code was compiled again: Primal's and SSX
+    Tricky's still count once more after their next session of 3 minutes, as
+    before.
