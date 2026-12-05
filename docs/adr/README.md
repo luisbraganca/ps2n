@@ -29,9 +29,9 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1371,3 +1371,36 @@ The numbers are the records' own; each is in the list below.
     Yes"): committed and pushed; their folders given its programs; no release
     of its own; the speed work stopped for now; the trial copies and 0.6's
     release files deleted, 12.5 GB.
+- [ADR 0078](0078-speed-pcsx2s-own-work-on-the-cpu-thread-with-patches-to-pcsx2-measured-first.md):
+  the maintainer's words of 2026-12-05, "We need to improve gameplay speed,
+  since the games are compiled it's supposed to run faster than PCSX2. See how
+  can we improve. If needed, create patches to improve PCSX2 logic.", and the
+  step's plan, which they approved.
+  - **Read as:** ADR 0075's measure, against stock PCSX2 as released; changes
+    to PCSX2's code for speed in ADR 0050's way, each changing no result of a
+    run, timed and kept only where it gains, and put to the maintainer with its
+    numbers before it goes into `patches/pcsx2`, a folder or a release. It
+    reopens ADR 0077's "for now".
+  - **The session's choices:** trial changes from a folder of their own
+    (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`), refused by the kit
+    scripts and never counted into a release's profile; the profile names what
+    called the system's functions on Windows too.
+  - **Found:** two changes to PCSX2's code kept, neither changing a result of a
+    run: the hand-off to the VU and GS threads without cache lines both threads
+    write, and the films' colour conversion two rows at a time in AVX2; built
+    as a release is, Jak and Daxter 5.2% faster, Gran Turismo 3 2.8%, Agent
+    Under Fire 2.4%, Killzone 1.4%, and against stock PCSX2 with its VU thread
+    on 0.91, 0.99, 0.76 and 0.93 of its time. Seven other candidates measured
+    and not kept; a defect of PCSX2's in the VU thread's ring, for the
+    maintainer to report if they wish.
+  - **The maintainer's answers** ("1. Yes 2. Yes 3. Yes 4. Yes, we need to
+    update README and website"): the two changes carried as `patches/pcsx2`'s
+    0003 and 0004; committed and pushed with version 0.8; their folders given
+    0.8's programs after it is published; 0.8 released, its notes read by them
+    first, then the website and the README moved to it.
+- [ADR 0079](0079-0-8-is-released.md): the maintainer's words of 2026-12-05,
+  "4. Yes, we need to update README and website" (ADR 0078's fourth question).
+  - **0.8** is ADR 0077 and ADR 0078 for users: PCSX2's code with its four
+    changes, the VU interpreter at one place; made as 0.7 was, by the
+    release's scripts, its notes read by the maintainer first and published at
+    their word; then their folders, the website and the README.

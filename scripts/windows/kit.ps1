@@ -69,6 +69,11 @@ if (Test-Path $pcsx2ChangesFile) {
     $pcsx2Changes = @("$(Get-Content -LiteralPath $pcsx2ChangesFile -TotalCount 1)" -split ',\s*' | Where-Object { $_ })
 }
 $pcsx2Patches = @(Get-ChildItem -LiteralPath (Join-Path $root 'patches\pcsx2') -Filter *.patch -ErrorAction SilentlyContinue | ForEach-Object BaseName)
+# Trial changes are for measurements (docs\adr\0078): no folder is made from a tree that has them.
+$pcsx2Trials = @($pcsx2Changes | Where-Object { $_ -like 'trial:*' })
+if ($pcsx2Trials.Count) {
+    throw "$BuildDir is built with trial changes to PCSX2's code ($($pcsx2Trials -join ', ')): a PS2Native folder is never made from such a tree (docs\adr\0078; build.ps1 -BuildDir $BuildDir -Pcsx2Trial none)."
+}
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

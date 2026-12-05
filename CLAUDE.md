@@ -58,21 +58,34 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   device's access straight to the core's function once its first is done,
   blocks compared with memory four words at a time. Its notes were corrected
   once, at the maintainer's word (ADR 0076).
-- **In `main`, in no release** (ADR 0077; "3. No" to a release of its own):
-  the vector units' interpreter pinned 48 bytes past a 64-byte boundary in
-  every build, its loop's head aligned to 32 bytes (`runtime/vu_interp.cpp`,
-  `PS2N_VU_INTERP_PREFIX` to measure another place). Jak and Daxter's first
-  session, profiled: on Windows 201 s, where 0.7's runtime takes 210 to 212 s
-  and 0.6's 202 s; on Linux 204 s, where 205 and 212. Compiled play as with
-  0.7. And the profile lists the runtime's and the core's 200 hottest lines and
-  60 hottest instructions.
-- **The speed work stops here for now** (ADR 0077, "4. For now, yes"): Gran
-  Turismo 3's system instructions and dispatcher have nothing worth 1% of its
-  time; like for like its EE side is about a second behind PCSX2's recompilers,
-  in three parts of a few tenths. Left open: the IOP provider's `ExecuteBlock`,
-  323 and 429 samples in two builds of the same code. The measurement folders
-  are `build\measure\kit75\games\*-asis` (inside WSL `build/kit-measure/games`);
-  ADR 0075's baseline counts and profile are in `build\measure\kept75`.
+- **0.8 in the making** (ADR 0079, at the maintainer's word; `version.txt` is
+  0.8): its notes go to the maintainer, who publishes or has it published;
+  then their folders get its programs and the website and the README move to
+  it. In it, since 0.7:
+  - the vector units' interpreter pinned 48 bytes past a 64-byte boundary in
+    every build, its loop's head aligned to 32 bytes (ADR 0077;
+    `runtime/vu_interp.cpp`, `PS2N_VU_INTERP_PREFIX` to measure another
+    place): Jak and Daxter's first session on Windows 201 s, where 0.7's
+    runtime takes 210 to 212 s;
+  - two changes to PCSX2's code (ADR 0078, `patches/pcsx2` 0003 and 0004),
+    neither changing a result of a run: the VU thread's ring cursors on cache
+    lines of their own, the read positions of the VU and GS threads' rings
+    kept where they show the room; the films' colour conversion two rows at a
+    time in AVX2. Built as a release is, against the same without them: Jak
+    and Daxter −5.2%, Gran Turismo 3 −2.8%, Agent Under Fire −2.4%, Killzone
+    −1.4%.
+- **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
+  slower: the event test in integers, the mixer's reverb and IRQ tests, its
+  voices prefetched, the VU thread kicked less often or its ring asked for
+  ahead, the IOP provider's last block remembered. A smaller VU thread ring
+  made runs crash, through a defect of PCSX2's (the ring's room test takes a
+  full ring for an empty one when the VU thread sits at its start), for the
+  maintainer to report if they wish. Agent Under Fire's CPU thread waits a
+  fifth of its run at the vsync: its GS thread and the GPU set its pace. The
+  mixer's time is the bookkeeping of the voices that are off. Changes to
+  PCSX2's code are tried from a folder of their own (`build.ps1 -Pcsx2Trial`,
+  `build.sh --pcsx2-trial`; docs/development.md, "Build") and held to the tree
+  without them by `build\measure\same-78.ps1`.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -84,13 +97,14 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
   their eight game folders have the programs of `a8b2479` since 2026-12-05
-  (0.7's, with ADR 0077), at the maintainer's word.
-- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with two
-  changes of PS2Native's own (`patches/pcsx2`): ADR 0050's, and a missing
-  include, which stock PCSX2's trees are built with too and which PCSX2 itself
-  has since v2.9.201. The newest on 2026-11-30, v2.9.206, is not looked into, at
-  the maintainer's word. The module version is 7 in 0.6, 9 in 0.7 (ADR 0074,
-  ADR 0075).
+  (0.7's, with ADR 0077), at the maintainer's word; 0.8's after it is
+  published.
+- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
+  changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
+  which stock PCSX2's trees are built with too and which PCSX2 itself has since
+  v2.9.201; and ADR 0078's two. The newest on 2026-11-30, v2.9.206, is not
+  looked into, at the maintainer's word. The module version is 9 since 0.7
+  (ADR 0074, ADR 0075).
 - **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
   Veronica X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's
@@ -110,12 +124,13 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play made anew: Jak and Daxter 0.95 times its time,
   Gran Turismo 3 1.01, Agent Under Fire 0.78, Killzone 0.94; under WSL 2, Jak
-  and Daxter 0.98 (0.6: 0.97, 1.02, 0.97, 0.94; 0.98). Gran Turismo 3 is still
-  6% behind PCSX2's own recompilers on the same runtime (ADR 0075). What
-  measures: the three threads' processor time in a run's report,
-  `scripts\windows\time-turns.ps1`, line tables in a folder's own compile
-  (`PS2N_LINE_TABLES`), the profile's lines of the runtime and the core. Why
-  Jak and Daxter's compiled run on Windows took about 3% more with 0.5 than
+  and Daxter 0.98 (0.6: 0.97, 1.02, 0.97, 0.94; 0.98). With ADR 0078's two
+  changes, in its pair: 0.91, 0.99, 0.76 and 0.93, every game less than stock
+  PCSX2's time; 0.8's own timing replaces these. What measures: the three
+  threads' processor time in a run's report, `scripts\windows\time-turns.ps1`,
+  line tables in a folder's own compile (`PS2N_LINE_TABLES`), the profile's
+  lines of the runtime and the core, and what called the system's functions.
+  Why Jak and Daxter's compiled run on Windows took about 3% more with 0.5 than
   with 0.4 is not known, and at the maintainer's word it is not looked into
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository

@@ -45,6 +45,9 @@
 #   --patch-archive <zip> PCSX2's archive of patches, for a session that was not played from a game's folder
 #   --resume              keep the counts of the runs already made, and make only the others
 #   --skip-build          the runtime to count with is there already
+#   --pcsx2-trial <dir>   trial changes to PCSX2's code the runtime is counted with (build.sh --pcsx2-trial;
+#                         docs/adr/0078), the same as the tree the profile is for. Always given to the count
+#                         tree, "none" by default, since a tree remembers it
 
 set -uo pipefail
 
@@ -56,6 +59,7 @@ renderer=opengl
 patch_archive=""
 resume=0
 skip_build=0
+pcsx2_trial=none
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--training) training="$(realpath "$2")"; shift 2 ;;
@@ -65,6 +69,7 @@ while [ "$#" -gt 0 ]; do
 		--patch-archive) patch_archive="$(realpath "$2")"; shift 2 ;;
 		--resume) resume=1; shift ;;
 		--skip-build) skip_build=1; shift ;;
+		--pcsx2-trial) pcsx2_trial="$2"; shift 2 ;;
 		*) echo "Unknown option: $1" >&2; exit 1 ;;
 	esac
 done
@@ -78,10 +83,12 @@ trim() { sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$1"; }
 # 1. The runtime built to count.
 if [ "$skip_build" = 0 ]; then
 	echo "The runtime built to count what it runs, in $count"
-	bash "$root/scripts/linux/build.sh" --build-dir "$count" --module on --wizard off --runtime-lto off --runtime-pgo generate ||
+	bash "$root/scripts/linux/build.sh" --build-dir "$count" --module on --wizard off --runtime-lto off --runtime-pgo generate --pcsx2-trial "$pcsx2_trial" ||
 		{ echo "The runtime could not be built to count." >&2; exit 1; }
 fi
 host="$count/ps2n/bin/ps2n-host"
+# Which of PS2Native's changes to PCSX2's code the profile is counted with: a tree it is used for should have the same.
+echo "Counted with PS2Native's changes to PCSX2's code: $(head -1 "$count/ps2n-pcsx2/changes.txt" 2>/dev/null || echo unknown)"
 if [ ! -x "$host" ]; then echo "No runtime in $count: leave --skip-build out." >&2; exit 1; fi
 
 # 2. The training runs.

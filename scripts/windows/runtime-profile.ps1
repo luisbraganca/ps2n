@@ -57,7 +57,11 @@ param(
     # The runs already made (their counts in <CountDir>\counts) are kept, and only the others made: after one failed.
     [switch]$Resume,
     # The runtime to count with is there already: not built again.
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # Trial changes to PCSX2's code the runtime is counted with (build.ps1 -Pcsx2Trial; docs\adr\0078), the same as the tree
+    # the profile is for. Always given to the count tree, "none" by default, since a tree remembers it: a release's profile is
+    # never counted with a trial's changes.
+    [string]$Pcsx2Trial = 'none'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -109,9 +113,12 @@ if (-not (Get-Command llvm-profdata.exe -ErrorAction SilentlyContinue)) { throw 
 # 1. The runtime built to count.
 if (-not $SkipBuild) {
     Write-Host "The runtime built to count what it runs, in $CountDir"
-    & (Join-Path $PSScriptRoot 'build.ps1') -BuildDir $CountDir -Module on -Wizard off -RuntimeLto off -RuntimePgo generate
+    & (Join-Path $PSScriptRoot 'build.ps1') -BuildDir $CountDir -Module on -Wizard off -RuntimeLto off -RuntimePgo generate -Pcsx2Trial $Pcsx2Trial
     if ($LASTEXITCODE -ne 0) { throw "The runtime could not be built to count." }
 }
+# Which of PS2Native's changes to PCSX2's code the profile is counted with: a tree it is used for should have the same.
+$countChanges = Join-Path $count 'ps2n-pcsx2\changes.txt'
+Write-Host "Counted with PS2Native's changes to PCSX2's code: $(if (Test-Path -LiteralPath $countChanges) { "$(Get-Content -LiteralPath $countChanges -TotalCount 1)" } else { 'unknown' })"
 if (-not (Test-Path -LiteralPath (Join-Path $count 'ps2n\bin\ps2n-host.exe'))) { throw "No runtime in ${count}: leave -SkipBuild out." }
 
 # 2. The training runs.

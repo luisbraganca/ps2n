@@ -148,6 +148,22 @@ PCSX2 with PS2Native's changes: a change that would alter a result of a
 run is not one to carry this way without the maintainer's word on that
 too.
 
+A change the session is trying, not yet decided, is a patch in a folder of
+its own in the build tree (`build\measure\pcsx2-trial\<set>`), given to a
+tree by `build.ps1 -Pcsx2Trial <folder>` (`build.sh --pcsx2-trial`; `none`
+takes it away, and the tree remembers it). Its patches are applied after
+`patches\pcsx2`'s, exactly as they would be if they were kept, and named
+`trial:<name>` among the runtime's changes (`ps2n-host -help`, second line).
+The configuration refuses one in a tree without PS2Native's changes, one
+named as a kept patch, and one whose header says stock PCSX2's tree is built
+with it; `kit.ps1` and `kit.sh` refuse a tree that has one, and
+`runtime-profile.ps1 -Pcsx2Trial` (`runtime-profile.sh --pcsx2-trial`) gives
+the count tree the folder explicitly, `none` unless it is asked for, so a
+release's profile of play is never counted with a trial's changes (ADR
+0078). A patch is made from two copies of the files with LF line endings,
+the original and the changed: the submodule's checkout on Windows has CRLF,
+and the patches in `patches\pcsx2` have LF.
+
 Whatever `-BuildDir` it is given, `build.ps1` first builds the tools tree
 every other tree shares, `build\tools-windows` (`build/tools-linux`: the
 recompiler and its unit tests), from the sources as they stand. A trial
@@ -699,7 +715,13 @@ the session at every fingerprint of its registers (ADR 0024, step G13).
 `-Pcsx2Setting` gives a run, and both runs of a comparison, one of PCSX2's
 settings by its name in PCSX2's settings file
 (`EmuCore/Speedhacks/WaitLoop=false`; `ps2n-host -pcsx2-setting`, ADR 0069):
-a setting the wizard lets be changed is checked so on a game. In a
+a setting the wizard lets be changed is checked so on a game.
+`game.ps1 -Replay <session> -Sync` also writes the run's sync points
+(`sync.txt` among its files, about 110 bytes a sync point: some 3.7 million
+in Gran Turismo 3's first 600 frames), and a run with `-SyncAgainst
+<sync.txt>` is held to them at every one, VU1 on the CPU thread: two
+runtimes, one with a change to PCSX2's code and one without, compared so
+(`build\measure\same-78.ps1`, ADR 0078). In a
 window the console's clock starts at this computer's time of day; every
 other run starts it at one fixed time (`ps2n-host -clock fixed`), or at
 the replayed session's, so that two runs are the same machine. Windows

@@ -125,6 +125,11 @@ param(
     [string]$Marks = '',
     # Also fingerprint and save the frame on display every so many frames (0: only the last).
     [int]$FrameEvery = 0,
+    # Also write the run's sync points (ps2n-host -sync: sync.txt among the run's files), for another run to be held to
+    # with -SyncAgainst: two builds compared at every sync point (docs\adr\0078). About 110 bytes a sync point.
+    [switch]$Sync,
+    # The sync.txt of an earlier run made with -Sync: this run's sync points compared with it (ps2n-host -sync-against).
+    [string]$SyncAgainst = '',
     # A script of controller input for port 1 (ps2n-host -help has the format; tests\games has some).
     [string]$Pad = '',
     # A file for the pace the run keeps, every 300 frames (ps2n-host -pace; docs\adr\0055): run again without a window,
@@ -354,6 +359,8 @@ $arguments = @(
 if ($Renderer -ne 'null') { $arguments += @("-DRENDERER=$Renderer", "-DUPSCALE=$Upscale", "-DFRAME_EVERY=$FrameEvery") }
 if ($Pad) { $arguments += "-DPAD=$(ForCMake (Resolve-Path -LiteralPath $Pad).Path)" }
 if ($Pace) { $arguments += "-DPACE=$(ForCMake ([IO.Path]::GetFullPath($Pace)))" }
+if ($Sync) { $arguments += '-DSYNC=1' }
+if ($SyncAgainst) { $arguments += "-DSYNC_AGAINST=$(ForCMake ([IO.Path]::GetFullPath($SyncAgainst)))" }
 if ($Patches) { $arguments += "-DPATCHES=$Patches" }
 # The archive the game's patch file is taken from: for -Patches, and for a session run again, which has
 # the patches it was played with.

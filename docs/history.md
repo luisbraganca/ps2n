@@ -1085,3 +1085,24 @@ changed for it. At their word the change was committed and pushed, without a
 release of its own, their folders were given it, and the trial copies deleted;
 the speed work stops there for now. docs/app-log.md, "The vector units'
 interpreter where it lies, and Gran Turismo 3's system instructions (ADR 0077)".
+
+The maintainer then took the speed work up again: "since the games are compiled
+it's supposed to run faster than PCSX2", with leave to change PCSX2's own code
+(ADR 0078). Half of the CPU thread's time turned out to be PCSX2's own code, the
+same with compiled games as without: the event test, the sound mixer, the
+hand-off to the VU thread, films. Each candidate change was written as a patch
+tried from a folder of its own, held to the build without it at every sync
+point and in every fingerprint, sound and pictures included, and timed in turns.
+Of nine, two were kept. The VU thread's ring kept its two cursors on the cache
+line both threads signal on, so that the line crossed between their cores at
+every word read and every item written: given a line each, Jak and Daxter took
+5% less time. The films' colour conversion, done two rows at a time in AVX2's
+halves, gave about a percent where films play. Together, built as a release is,
+the four timed games took 0.91, 0.99, 0.76 and 0.93 of stock PCSX2's time, Gran
+Turismo 3 for the first time less; every test passed with them on both systems.
+The rest gained under a percent, or lost: the sound mixer's time turned out to be
+the bookkeeping of the voices that are off, which PCSX2 does at every sample, and
+a smaller ring for the VU thread made runs crash, through a weakness of PCSX2's
+own in telling a full ring from an empty one. At the maintainer's word the two
+became `patches/pcsx2`'s third and fourth changes, and 0.8 is made with them
+(ADR 0079). docs/app-log.md, "PCSX2's own work on the CPU thread (ADR 0078)".

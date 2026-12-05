@@ -54,6 +54,9 @@
 #                              never edited), as by default, or as it is: "off" for the tree
 #                              stock PCSX2 is timed on (but for a change that only lets its
 #                              source compile here and whose header says so)
+#   --pcsx2-trial <dir|none>   a folder of trial changes to PCSX2's code (docs/adr/0078): its
+#                              patches applied after those of patches/pcsx2, exactly as they would
+#                              be, in a build tree of its own; kit.sh refuses such a tree
 #
 # The default target is ps2n-host (with the modules, and the wizard, where the
 # tree builds them). Each game, BIOS and capture option is remembered by the
@@ -89,7 +92,7 @@ while [ "$#" -gt 0 ]; do
 		--tools-only) tools_only=1 ;;
 		--build-dir|--game|--game-more|--game-capture|--bios|--bios-capture|--vu-capture|--vu-selftest-capture|\
 		--iop-capture|--iop-selftest-capture|--pgo|--pgo-data|--lto|--module|--wizard|\
-		--runtime-lto|--runtime-pgo|--runtime-pgo-data|--pcsx2-source|--pcsx2-patches)
+		--runtime-lto|--runtime-pgo|--runtime-pgo-data|--pcsx2-source|--pcsx2-patches|--pcsx2-trial)
 			if [ "$#" -lt 2 ]; then
 				echo "$1 needs a value" >&2
 				exit 1
@@ -174,6 +177,13 @@ while [ "$#" -gt 0 ]; do
 						off) settings+=("-DPS2N_PCSX2_PATCHES=OFF") ;;
 						*) echo "--pcsx2-patches is on or off" >&2; exit 1 ;;
 					esac
+					;;
+				--pcsx2-trial)
+					if [ "$2" != "none" ] && [ ! -d "$2" ]; then
+						echo "--pcsx2-trial: no folder at $2" >&2
+						exit 1
+					fi
+					settings+=("-DPS2N_PCSX2_TRIAL_PATCHES=$(path_of "$2")")
 					;;
 			esac
 			shift

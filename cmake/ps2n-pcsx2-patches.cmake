@@ -55,6 +55,35 @@ if(NOT PS2N_PCSX2_PATCHES)
 	set(ps2n_pcsx2_patches "${ps2n_pcsx2_kept}")
 endif()
 
+# Trial changes (docs/adr/0078): the patches of the folder
+# PS2N_PCSX2_TRIAL_PATCHES names, applied after the kept ones and exactly as
+# they would be, to a trial tree only. Their names are "trial:<name>" among the
+# changes, so that ps2n-host -help says so, and kit.ps1 and kit.sh refuse such
+# a tree.
+set(ps2n_pcsx2_trial_patches "")
+if(PS2N_PCSX2_TRIAL_PATCHES)
+	if(NOT PS2N_PCSX2_PATCHES)
+		message(FATAL_ERROR "PS2Native: trial changes to PCSX2 (PS2N_PCSX2_TRIAL_PATCHES) in a tree built with none of PS2Native's (PS2N_PCSX2_PATCHES=OFF): the tree stock PCSX2 is timed on takes none.")
+	endif()
+	if(NOT IS_DIRECTORY "${PS2N_PCSX2_TRIAL_PATCHES}")
+		message(FATAL_ERROR "PS2Native: the folder of trial changes to PCSX2 is not there: ${PS2N_PCSX2_TRIAL_PATCHES}")
+	endif()
+	file(GLOB ps2n_pcsx2_trial_patches CONFIGURE_DEPENDS "${PS2N_PCSX2_TRIAL_PATCHES}/*.patch")
+	list(SORT ps2n_pcsx2_trial_patches)
+	foreach(ps2n_patch IN LISTS ps2n_pcsx2_trial_patches)
+		get_filename_component(ps2n_patch_name "${ps2n_patch}" NAME)
+		if(EXISTS "${PS2N_ROOT}/patches/pcsx2/${ps2n_patch_name}")
+			message(FATAL_ERROR "PS2Native: the trial change ${ps2n_patch} has the name of a change of patches/pcsx2.")
+		endif()
+		file(READ "${ps2n_patch}" ps2n_text)
+		string(REPLACE "\r\n" "\n" ps2n_text "${ps2n_text}")
+		if(ps2n_text MATCHES "(^|\n)Stock PCSX2's tree is built with it too\\.(\n|$)")
+			message(FATAL_ERROR "PS2Native: the trial change ${ps2n_patch} says that stock PCSX2's tree is built with it: a trial is never.")
+		endif()
+	endforeach()
+	list(APPEND ps2n_pcsx2_patches ${ps2n_pcsx2_trial_patches})
+endif()
+
 if(ps2n_pcsx2_patches)
 	find_package(Git REQUIRED)
 
@@ -123,7 +152,11 @@ if(ps2n_pcsx2_patches)
 				"PS2Native's change to PCSX2 ${ps2n_patch_name} does not apply to PCSX2's source in ${CMAKE_SOURCE_DIR}:\n${ps2n_error}\n"
 				"PS2N_PCSX2_PATCHES=OFF (build.ps1 -Pcsx2Patches off, build.sh --pcsx2-patches off) builds PCSX2 as it is.")
 		endif()
-		list(APPEND PS2N_PCSX2_CHANGES "${ps2n_patch_name}")
+		if(ps2n_patch IN_LIST ps2n_pcsx2_trial_patches)
+			list(APPEND PS2N_PCSX2_CHANGES "trial:${ps2n_patch_name}")
+		else()
+			list(APPEND PS2N_PCSX2_CHANGES "${ps2n_patch_name}")
+		endif()
 	endforeach()
 
 	# The copies the targets compile: written only where their text changed, so

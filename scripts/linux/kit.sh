@@ -85,6 +85,13 @@ if [ -f "$build/ps2n-pcsx2/changes.txt" ]; then
 	done
 fi
 pcsx2_changes_text="$(printf '%s, ' ${pcsx2_changes[@]+"${pcsx2_changes[@]}"} | sed 's/, $//')"
+# Trial changes are for measurements (docs/adr/0078): no folder is made from a tree that has them.
+for change in ${pcsx2_changes[@]+"${pcsx2_changes[@]}"}; do
+	if [[ "$change" == trial:* ]]; then
+		echo "$build is built with trial changes to PCSX2's code ($pcsx2_changes_text): a PS2Native folder is never made from such a tree (docs/adr/0078; build.sh --build-dir $build --pcsx2-trial none)." >&2
+		exit 1
+	fi
+done
 pcsx2_patches_text="$(for p in "$root"/patches/pcsx2/*.patch; do if [ -f "$p" ]; then basename "$p" .patch; fi; done | sort | paste -sd, - | sed 's/,/, /g')"
 for tool in patchelf ldd readelf strip dpkg-query curl sha256sum xz; do
 	if ! command -v "$tool" >/dev/null 2>&1; then

@@ -62,6 +62,13 @@ source compile here and whose header says so: that is how the tree stock
 PCSX2 is timed on is built. "on", the default, with them. Remembered like
 -Game.
 
+-Pcsx2Trial <folder> adds trial changes to PCSX2's code (docs\adr\0078): the
+patches of that folder, applied after those of patches\pcsx2 exactly as they
+would be, to measure a change before it is put to the maintainer. Give it a
+build tree of its own with -BuildDir; kit.ps1 refuses such a tree, and the
+tree stock PCSX2 is timed on takes none. "none" takes the folder away.
+Remembered like -Game.
+
 .EXAMPLE
 scripts\windows\build.ps1
 scripts\windows\build.ps1 -Target ps2n-host, pcsx2-gsrunner
@@ -77,6 +84,8 @@ param(
     # PCSX2's code built with PS2Native's changes to it (patches\pcsx2; docs\adr\0050): "on", as by default, or "off",
     # PCSX2 as it is but for a change that only lets its source compile here, for the tree stock PCSX2 is timed on. Remembered by the build tree, as -Game is.
     [ValidateSet('', 'on', 'off')][string]$Pcsx2Patches = '',
+    # A folder of trial changes to PCSX2's code (docs\adr\0078), applied after patches\pcsx2's, or "none". Remembered by the build tree.
+    [string]$Pcsx2Trial = '',
     [switch]$Reconfigure,
     # Build only the build-time tools (core/, recompiler/) and their unit tests.
     [switch]$ToolsOnly,
@@ -251,6 +260,15 @@ if ($Wizard) {
 }
 if ($Pcsx2Patches) {
     $gameSettings += "-DPS2N_PCSX2_PATCHES=$(if ($Pcsx2Patches -eq 'on') { 'ON' } else { 'OFF' })"
+}
+if ($Pcsx2Trial) {
+    $trialPath = ''
+    if ($Pcsx2Trial -ne 'none') {
+        $trialFolder = if ([IO.Path]::IsPathRooted($Pcsx2Trial)) { $Pcsx2Trial } else { Join-Path $root $Pcsx2Trial }
+        if (-not (Test-Path -LiteralPath $trialFolder -PathType Container)) { throw "-Pcsx2Trial: no folder at $trialFolder" }
+        $trialPath = ForCMake (Resolve-Path -LiteralPath $trialFolder).Path
+    }
+    $gameSettings += "-DPS2N_PCSX2_TRIAL_PATCHES=$trialPath"
 }
 
 if ($Reconfigure -or $gameSettings -or -not (Test-Path (Join-Path $build 'build.ninja'))) {

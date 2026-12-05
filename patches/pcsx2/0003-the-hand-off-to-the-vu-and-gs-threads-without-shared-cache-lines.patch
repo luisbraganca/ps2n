@@ -1,0 +1,291 @@
+PS2Native's change to PCSX2 number 3: the hand-off to the VU and GS threads
+without cache lines both threads write.
+
+Made on 2026-12-05 for PCSX2 v2.9.198 (docs/adr/0078 in PS2Native's
+repository). It is PS2Native's own, not PCSX2's: PCSX2's source as PCSX2
+released it is the submodule third_party/pcsx2, which this is applied to a
+copy of when PS2Native's runtime is built. Licence: PCSX2's, GPL-3.0-or-later.
+
+What it changes.
+- pcsx2/MTVU.cpp: the VU thread's ring has two private cursors, the VU
+  thread's read position and the EE thread's write position, which VU_Thread
+  keeps as members on one cache line with the work semaphore both threads
+  signal (MTVU.h). Every word the VU thread read and every item the EE thread
+  wrote moved that line between their cores. They are now file-scope
+  variables, each on a cache line of its own; vu1Thread is the only VU_Thread,
+  and the members, which are private, are left unused. And the EE thread keeps
+  the read position it loaded last (WaitOnSize): where that shows the room, it
+  does not load the VU thread's line again.
+- pcsx2/MTGS.cpp: GenericStall keeps the GS thread's read position it loaded
+  last in the same way.
+
+Why. In compiled play with the VU thread on, the CPU thread spent an eighth of
+Jak and Daxter's session handing work to the VU thread, most of it waiting for
+cache lines the other thread had just written. With this change, timed as a
+release's runtime is built, each side with its own profile of play: Jak and
+Daxter 5.2% faster, Gran Turismo 3 2.8%, Agent Under Fire 2.4%, Killzone 1.4%,
+with change number 4 (docs/app-log.md, ADR 0078).
+
+What it does not change: what the rings hold, in what order, and every
+decision the EE thread makes from them. The VU and GS threads only ever move
+their read positions on, and never past the writer, so a read position loaded
+earlier can only show less room than there is: where it shows enough, a fresh
+load would too, and where it does not, the position is loaded afresh as
+before. It is forgotten when the writer wraps to the start of the VU thread's
+ring, and at a reset of the GS thread's. Every test, and the timed sessions at
+every fingerprint and sync point, the same with it and without.
+--- a/pcsx2/MTGS.cpp
++++ b/pcsx2/MTGS.cpp
+@@ -89,6 +89,13 @@
+ 	// has more than one command in it when the thread is kicked.
+ 	static int s_CopyDataTally;
+ 
++	// PS2Native's change (docs/adr/0078 in its repository): the GS thread's read
++	// position as GenericStall loaded it last, so that a packet that fits by it
++	// needs no load of the cache line the GS thread writes after every packet.
++	// The reader only goes on, and the writer never passes it, so the room this
++	// shows is never more than there is. ~0u: none.
++	static unsigned int s_seen_ReadPos = ~0u;
++
+ #ifdef RINGBUF_DEBUG_STACK
+ 	static std::mutex s_lock_Stack;
+ 	static std::list<uint> ringposStack;
+@@ -208,6 +215,7 @@
+ 	if (hardware_reset)
+ 	{
+ 		s_ReadPos = s_WritePos.load();
++		s_seen_ReadPos = ~0u;
+ 		s_QueuedFrameCount = 0;
+ 		s_VsyncSignalListener = 0;
+ 	}
+@@ -718,13 +726,28 @@
+ 	// But if not then we need to make sure the readpos is outside the scope of
+ 	// the block about to be written (writepos + size)
+ 
+-	uint readpos = s_ReadPos.load(std::memory_order_acquire);
+-	uint freeroom;
++	// The read position loaded last, where it shows the room; else a fresh load
++	// (PS2Native's change, above).
++	uint readpos = s_seen_ReadPos;
++	uint freeroom = 0;
+ 
+-	if (writepos < readpos)
+-		freeroom = readpos - writepos;
+-	else
+-		freeroom = RingBufferSize - (writepos - readpos);
++	if (readpos != ~0u)
++	{
++		if (writepos < readpos)
++			freeroom = readpos - writepos;
++		else
++			freeroom = RingBufferSize - (writepos - readpos);
++	}
++	if (readpos == ~0u || freeroom <= size)
++	{
++		readpos = s_ReadPos.load(std::memory_order_acquire);
++		s_seen_ReadPos = readpos;
++
++		if (writepos < readpos)
++			freeroom = readpos - writepos;
++		else
++			freeroom = RingBufferSize - (writepos - readpos);
++	}
+ 
+ 	if (freeroom <= size)
+ 	{
+@@ -788,6 +811,7 @@
+ 					break;
+ 			}
+ 		}
++		s_seen_ReadPos = readpos;
+ 	}
+ }
+ 
+--- a/pcsx2/MTVU.cpp
++++ b/pcsx2/MTVU.cpp
+@@ -11,6 +11,32 @@
+ 
+ VU_Thread vu1Thread;
+ 
++// PS2Native's change (docs/adr/0078 in its repository): the ring's two private
++// cursors, the VU thread's read position and the EE thread's write position,
++// each on a cache line of its own. VU_Thread has them as members beside the
++// work semaphore both threads signal (MTVU.h), so that every word the VU thread
++// read and every item the EE thread wrote moved that one line between their
++// cores. vu1Thread is the only VU_Thread, and the members are private: they
++// are left unused. Also the read position the EE thread loaded last, which
++// spares it a load of the VU thread's cache line where it shows the room.
++namespace
++{
++	struct alignas(64) RingCursor
++	{
++		s32 value;
++	};
++	RingCursor s_read_line{0};
++	RingCursor s_write_line{0};
++	RingCursor s_seen_read_line{-1};
++	s32& s_read_pos = s_read_line.value; // VU_Thread::m_read_pos: the VU thread's alone
++	s32& s_write_pos = s_write_line.value; // VU_Thread::m_write_pos: the EE thread's alone
++	// The read position as the EE thread last loaded it (GetReadPos), -1 for
++	// none. The VU thread only goes on from where it was, and never past the
++	// writer, so where this shows the room a fresh load would show it too.
++	// Forgotten when the writer wraps to the ring's start.
++	s32& s_seen_read_pos = s_seen_read_line.value;
++}
++
+ #define MTVU_ALWAYS_KICK 0
+ #define MTVU_SYNC_MODE 0
+ 
+@@ -115,9 +141,10 @@
+ {
+ 	vuCycleIdx = 0;
+ 	m_ato_write_pos = 0;
+-	m_write_pos = 0;
++	s_write_pos = 0;
++	s_seen_read_pos = -1;
+ 	m_ato_read_pos = 0;
+-	m_read_pos = 0;
++	s_read_pos = 0;
+ 	std::memset(&vif, 0, sizeof(vif));
+ 	std::memset(&vifRegs, 0, sizeof(vifRegs));
+ 	for (size_t i = 0; i < 4; ++i)
+@@ -190,12 +217,12 @@
+ 					Read(&vif.tag, vif_copy_size);
+ 					ReadRegs(&vifRegs);
+ 					u32 size = Read();
+-					MTVU_Unpack(&buffer[m_read_pos], vifRegs);
+-					m_read_pos += size_u32(size);
++					MTVU_Unpack(&buffer[s_read_pos], vifRegs);
++					s_read_pos += size_u32(size);
+ 					break;
+ 				}
+ 				case MTVU_NULL_PACKET:
+-					m_read_pos = 0;
++					s_read_pos = 0;
+ 					break;
+ 					jNO_DEFAULT;
+ 			}
+@@ -213,15 +240,19 @@
+ {
+ 	for (;;)
+ 	{
+-		s32 readPos = GetReadPos();
+-		if (readPos <= m_write_pos)
++		// The read position loaded last, where it shows the room; else a fresh
++		// load (PS2Native's change, above).
++		s32 readPos = s_seen_read_pos;
++		if (readPos < 0 || !(readPos <= s_write_pos || readPos > s_write_pos + size + _4kb))
++			readPos = s_seen_read_pos = GetReadPos();
++		if (readPos <= s_write_pos)
+ 			break; // MTVU is reading in back of write_pos
+ 		// FIXME greg: there is a bug somewhere in the queue pointer
+ 		// management. It creates a deadlock/corruption in SotC intro (before
+ 		// the first menu). I added a 4KB safety net which seem to avoid to
+ 		// trigger the bug.
+ 		// Note: a wait lock instead of a yield also helps to avoid the bug.
+-		if (readPos > m_write_pos + size + _4kb)
++		if (readPos > s_write_pos + size + _4kb)
+ 			break; // Enough free front space
+ 		{          // Let MTVU run to free up buffer space
+ 			KickStart();
+@@ -238,16 +269,17 @@
+ // to write a continuous 'size * sizeof(u32)' bytes
+ void VU_Thread::ReserveSpace(s32 size)
+ {
+-	pxAssert(m_write_pos < buffer_size);
++	pxAssert(s_write_pos < buffer_size);
+ 	pxAssert(size < buffer_size);
+ 	pxAssert(size > 0);
+ 
+-	if (m_write_pos + size > (buffer_size - 1))
++	if (s_write_pos + size > (buffer_size - 1))
+ 	{
+ 		WaitOnSize(1); // Size of MTVU_NULL_PACKET
+ 		Write(MTVU_NULL_PACKET);
+ 		// Reset local write pointer/position
+-		m_write_pos = 0;
++		s_write_pos = 0;
++		s_seen_read_pos = -1; // the read position loaded last belongs to the lap before
+ 		CommitWritePos();
+ 	}
+ 
+@@ -269,13 +301,13 @@
+ // Gets the effective write pointer after
+ __fi u32* VU_Thread::GetWritePtr()
+ {
+-	pxAssert(m_write_pos < buffer_size);
+-	return &buffer[m_write_pos];
++	pxAssert(s_write_pos < buffer_size);
++	return &buffer[s_write_pos];
+ }
+ 
+ __fi void VU_Thread::CommitWritePos()
+ {
+-	m_ato_write_pos.store(m_write_pos, std::memory_order_release);
++	m_ato_write_pos.store(s_write_pos, std::memory_order_release);
+ 
+ 	if (MTVU_ALWAYS_KICK)
+ 		KickStart();
+@@ -285,44 +317,44 @@
+ 
+ __fi void VU_Thread::CommitReadPos()
+ {
+-	m_ato_read_pos.store(m_read_pos, std::memory_order_release);
++	m_ato_read_pos.store(s_read_pos, std::memory_order_release);
+ }
+ 
+ __fi u32 VU_Thread::Read()
+ {
+-	u32 ret = buffer[m_read_pos];
+-	m_read_pos++;
++	u32 ret = buffer[s_read_pos];
++	s_read_pos++;
+ 	return ret;
+ }
+ 
+ __fi void VU_Thread::Read(void* dest, u32 size)
+ {
+-	memcpy(dest, &buffer[m_read_pos], size);
+-	m_read_pos += size_u32(size);
++	memcpy(dest, &buffer[s_read_pos], size);
++	s_read_pos += size_u32(size);
+ }
+ 
+ __fi void VU_Thread::ReadRegs(VIFregisters* dest)
+ {
+-	VIFregistersMTVU* src = (VIFregistersMTVU*)&buffer[m_read_pos];
++	VIFregistersMTVU* src = (VIFregistersMTVU*)&buffer[s_read_pos];
+ 	dest->cycle = src->cycle;
+ 	dest->mode = src->mode;
+ 	dest->num = src->num;
+ 	dest->mask = src->mask;
+ 	dest->itop = src->itop;
+ 	dest->top = src->top;
+-	m_read_pos += size_u32(sizeof(VIFregistersMTVU));
++	s_read_pos += size_u32(sizeof(VIFregistersMTVU));
+ }
+ 
+ __fi void VU_Thread::Write(u32 val)
+ {
+ 	GetWritePtr()[0] = val;
+-	m_write_pos += 1;
++	s_write_pos += 1;
+ }
+ 
+ __fi void VU_Thread::Write(const void* src, u32 size)
+ {
+ 	memcpy(GetWritePtr(), src, size);
+-	m_write_pos += size_u32(size);
++	s_write_pos += size_u32(size);
+ }
+ 
+ __fi void VU_Thread::WriteRegs(VIFregisters* src)
+@@ -334,7 +366,7 @@
+ 	dest->mask = src->mask;
+ 	dest->top = src->top;
+ 	dest->itop = src->itop;
+-	m_write_pos += size_u32(sizeof(VIFregistersMTVU));
++	s_write_pos += size_u32(sizeof(VIFregistersMTVU));
+ }
+ 
+ // Returns Average number of vu Cycles from last 4 runs

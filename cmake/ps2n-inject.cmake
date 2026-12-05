@@ -127,6 +127,11 @@ endfunction()
 # (cmake/ps2n-pcsx2-patches.cmake). The submodule is never edited. OFF builds
 # PCSX2 as it is: the tree stock PCSX2 is timed on is built so.
 option(PS2N_PCSX2_PATCHES "PCSX2's code built with PS2Native's changes to it (patches/pcsx2)" ON)
+# A folder of trial changes to PCSX2's code (docs/adr/0078): patches applied
+# after those of patches/pcsx2, exactly as they would be, to a trial tree
+# only, to measure a change before it is put to the maintainer. Never with
+# PS2N_PCSX2_PATCHES=OFF; a PS2Native folder is never made from such a tree.
+set(PS2N_PCSX2_TRIAL_PATCHES "" CACHE PATH "A folder of trial changes to PCSX2's code, applied after patches/pcsx2's (measurements only)")
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${PS2N_ROOT}/cmake/ps2n-pcsx2-patches.cmake")
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${PS2N_ROOT}/runtime/targets.cmake")

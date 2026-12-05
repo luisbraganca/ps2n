@@ -26,7 +26,9 @@ A side is  <name>=<configuration>@<runtime>[@<suffix>][+<option>...]
                    vu0-jit, vu1-jit   for that VU alone
                    cpu-thread  VU1 on the main processor thread for this side
                    arg:<Name>:<value>   one of game.ps1's own parameters (arg:CallSites:off):
-                               a switch of the runtime's, so that one build is timed both ways
+                               a switch of the runtime's, so that one build is timed both ways;
+                               or one of PCSX2's settings
+                               (arg:Pcsx2Setting:EmuCore/EnableThreadPinning=true)
 
 Sides are separated by commas. Each runs from a twin of its folder with its
 runtime (<folder>-t-<name>: hard links, no space taken), made again each time.
@@ -113,13 +115,13 @@ foreach ($text in @($Sides -split ',' | ForEach-Object { $_.Trim() } | Where-Obj
             'cpu-thread' { $thread = $false }
             default {
                 # arg:<Name>:<value>: one of game.ps1's own parameters, for a switch of the runtime's that is being tried.
-                if ($option -match '^arg:([A-Za-z0-9]+):([A-Za-z0-9._-]+)$') { $extra += @("-$($Matches[1])", $Matches[2]) }
+                if ($option -match '^arg:([A-Za-z0-9]+):([A-Za-z0-9._/=-]+)$') { $extra += @("-$($Matches[1])", $Matches[2]) }
                 else { throw "A side's options are iop-jit, vu-jit, vu0-jit, vu1-jit, cpu-thread and arg:<Name>:<value>: $text" }
             }
         }
     }
     if ($sideList | Where-Object { $_.Name -eq $name }) { throw "Two sides are called $name." }
-    $sideList += [pscustomobject]@{ Name = $name; Config = $config; HostDir = $hostDir; Suffix = $suffix; Extra = $extra; Thread = $thread; Text = $text }
+    $sideList += [pscustomobject]@{ Name = $name; Config = $config; HostDir = $hostDir; Suffix = $suffix; Extra = $extra; Thread = $thread; Text = $text; Changes = '' }
 }
 if ($sideList.Count -lt 2) { throw "Two sides at least: -Sides <name>=<configuration>@<runtime>,<name>=..." }
 
@@ -160,7 +162,14 @@ foreach ($game in $timed) {
         }
         if (-not (Test-Path -LiteralPath (Join-Path $to 'ps2n-host.exe'))) { throw "The twin $to could not be made." }
         $twins["$($game.Name)/$($side.Name)"] = $to
-        Stamp "$(Split-Path $to -Leaf): $count files; its modules: $((Get-ChildItem -LiteralPath $from -Filter 'ps2n-*.dll' | ForEach-Object { '{0} {1:MM-dd HH:mm}' -f $_.Name, $_.LastWriteTime }) -join ', ')"
+        # Which of PS2Native's changes to PCSX2's code the side's runtime has, trial ones among them (docs\adr\0078):
+        # the second line of its -help, asked in the first twin, which has the folder's DLLs beside it.
+        if (-not $side.Changes) {
+            $help = @(cmd /c "`"$(Join-Path $to 'ps2n-host.exe')`" -help 2>&1")
+            $side.Changes = if ($help.Count -ge 2) { "$($help[1])".Trim() } else { 'unknown' }
+            Stamp "  side $($side.Name)'s runtime: $($side.Changes)"
+        }
+        Stamp "$(Split-Path $to -Leaf): $count files; its modules:$((Get-ChildItem -LiteralPath $from -Filter 'ps2n-*.dll' | ForEach-Object { '{0} {1:MM-dd HH:mm}' -f $_.Name, $_.LastWriteTime }) -join ', ')"
     }
 }
 

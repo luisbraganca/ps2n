@@ -10250,3 +10250,423 @@ no release of its own; the speed work stopped here for now; the trial copies and
   - **Counting once more:** no game's code was compiled again: Primal's and SSX
     Tricky's still count once more after their next session of 3 minutes, as
     before.
+
+## PCSX2's own work on the CPU thread (ADR 0078)
+
+The maintainer's words of 2026-12-05: "We need to improve gameplay speed, since
+the games are compiled it's supposed to run faster than PCSX2. See how can we
+improve. If needed, create patches to improve PCSX2 logic." The session put a
+plan to them, which they approved; ADR 0078 has how the words are read.
+
+### What the research for the plan found (2026-12-05)
+
+- **The CPU thread sets the pace on both sides.** Its processor time in 0.7's
+  timing, stock against compiled: Jak and Daxter 33.0 and 31.4 s, Gran Turismo 3
+  16.8 and 17.0, Agent Under Fire 23.6 and 17.7, Killzone 31.9 and 30.2
+  (`build\measure\logs\t-*-R07-*.log`).
+- **Half of it is PCSX2's own code** (`profiles-75e`, seconds of the compiled
+  runs, Jak and Daxter, Gran Turismo 3, Agent Under Fire, Killzone):
+
+  | Part | Jak | GT3 | AUF | KZ |
+  |---|---:|---:|---:|---:|
+  | The game's compiled code (EE / IOP) | 9.2 / 3.3 | 4.9 / 2.1 | 6.7 / 1.3 | 15.7 / 3.4 |
+  | PCSX2's event test, inlined into `ps2n::ee::eventTest` | 3.0 | 1.8 | 1.2 | 2.0 |
+  | Sound, `isa_avx2::spu2Mix` | 2.3 | 2.6 | 3.3 | 3.4 |
+  | VIF1 and the hand-off to the VU thread | 6.1 | 0.9 | 2.9 | 0.8 |
+  | Films, `isa_avx2::IPUWorker` | – | 2.1 | 0.7 | 1.6 |
+  | The C runtime's copies (`_NLG_Return2` is memcpy's region of vcruntime140) | 2.1 | 0.7 | 0.7 | 1.3 |
+  | Waiting for the VU and GS threads | 0.1 | 1.2 | 2.6 | 0.5 |
+  | All | 33.6 | 19.4 | 21.2 | 32.5 |
+
+- **The hand-off to the VU thread is cross-thread traffic.** `MTVU.h` keeps the
+  VU thread's read cursor, the EE thread's write cursor and the work semaphore
+  on one cache line; the VU thread moves its cursor after every word it reads,
+  the EE thread its own after every item it writes, and signals the semaphore
+  after each (`common/Threading.h:200`, 1.9 s of Jak and Daxter's run on that
+  line). In stock PCSX2's profile, where its parts are apart, the calls that talk
+  to the VU thread are 56% of that work.
+- **The mixer** is scalar but for the reverb's resampler: per voice per sample,
+  IRQ tests (12% of it), voice gates (10-12%), interpolation (8-17%), the block
+  header's read (5-8%); the reverb's 14 `%` a sample (7%).
+- **The event test's hottest block** (`R5900.cpp` 437-452, 12-16% of it) turns
+  the IOP's distance into EE cycles with a float multiplier that is exactly 8.0.
+- **Agent Under Fire waits 12% of its run,** twice what it waits under PCSX2's
+  recompilers.
+
+### Tools (2026-12-05)
+
+- **Trial changes to PCSX2's code from a folder of their own:**
+  `PS2N_PCSX2_TRIAL_PATCHES` (`cmake/ps2n-inject.cmake`), applied by
+  `cmake/ps2n-pcsx2-patches.cmake` after the kept ones and exactly as they would
+  be, named `trial:<name>` among the changes; `build.ps1 -Pcsx2Trial`,
+  `build.sh --pcsx2-trial`; refused with PCSX2's code as it is, for a name of a
+  kept change, or for one that says the stock tree is built with it. `kit.ps1`
+  and `kit.sh` refuse a tree that has one. `runtime-profile.ps1` and
+  `runtime-profile.sh` always give their count tree the folder, "none" by
+  default, since a tree remembers it: a release's profile is never counted with
+  a trial's changes; they say which changes they counted with.
+  `time-turns.ps1` writes down each side's changes (its runtime's `-help`, asked
+  in its first twin, which has the folder's DLLs).
+- **The profile names who waits and who copies, on Windows** (`host/profile.cpp`):
+  for a sample outside the host's own image, the top 24 words of the CPU
+  thread's stack are copied while it is held (`ReadProcessMemory`, which
+  allocates nothing and fails instead of faulting); after the run the first one
+  that is an address in the host's code just after a call names the caller
+  (function, file and line). A new section of `profile.txt`, as Linux's has had.
+- **`game.ps1 -Sync`, `-SyncAgainst`:** a run's sync points written, and another
+  run held to them at every one (`ps2n-host -sync`, `-sync-against`).
+- **The gate** (`build\measure\same-78.ps1`): a candidate runtime held to a
+  baseline on the four timed sessions: the sessions whole, VU1 on the CPU thread,
+  drawn, the sound and the pictures fingerprinted every 300 frames, every line
+  the same; the first 600 frames sync point for sync point; the candidate with
+  the VU thread on the session at every fingerprint (but Agent Under Fire).
+
+### The profile of play and the patched files (2026-12-05)
+
+The profile names a function of internal linkage by the path it was compiled
+from. A patched file is compiled from a copy in its tree (`ps2n-pcsx2/src`), so
+its static functions are named by the count tree's path, which no other tree
+compiles them from: they get no counts, in a release too. In 0.7's profile
+(`build\pgo\runtime-windows.profdata`, 5,239 functions, 1,285 named by path) one
+function is named so: `FullscreenUI_Settings.cpp`'s static initializer. The
+functions of `Vif.cpp` and `Vif_Codes.cpp`, which patch 0001 changes, have
+external linkage, named without a path. So today nothing is lost. A patch to a
+file with hot static functions (the event test's `_cpuTestInterrupts`,
+`_cpuTestTIMR`; the counters' `psxRcntSync`) would lose them: the candidates are
+screened first as stock PCSX2 is built, without a profile, and then timed with
+profiles made anew; if those lose what the screen gained, a path for the copies
+that is the same in every tree goes to the maintainer.
+
+### The first candidates (2026-12-05)
+
+Written as trial patches (`build\measure\pcsx2-trial`), each applied to the
+original file in a repository with `* text eol=lf`, as the build applies them:
+
+- **0003, the hand-off** (`MTVU.cpp`, `MTGS.cpp`): the VU thread's ring cursors as
+  file-scope variables, each on a cache line of its own (`vu1Thread` is the only
+  `VU_Thread`; the private members are left unused); the read position the EE
+  thread loaded last kept, and used where it shows the room. The VU thread only
+  moves its read position on and never past the writer, so an older one shows
+  less room than there is: where it shows enough a fresh load would too. It is
+  forgotten when the writer wraps. The same in `GenericStall` for the GS thread's
+  ring, whose writer only moves on and whose reader a reset only moves up to the
+  writer.
+- **0004, the event test and the counters** (`R5900.cpp`, `R3000A.cpp`,
+  `IopCounters.cpp`, `Counters.cpp`): the IOP's distance in integers where every
+  value of the float expressions is an integer below 2^24 (the PS2's IOP clock, a
+  distance of at most 2^20 IOP cycles, `EEsCycle` within 2^23), the floats
+  elsewhere; a shift for a counter rate that is a power of two.
+  `build\measure\eventtest-check.cpp` holds both paths to the floats.
+
+### The first batch (2026-12-05)
+
+`build\measure\m78-a.ps1`, on the hidden desktop, at below-normal priority; it
+waited from 11:17 to 11:23 while Primal was played.
+
+- **Patch 0004's check:** the integer paths and the float expressions gave the
+  same value at all 11,534,346 points of the domain's edges and at 10^10 random
+  points; the counters' shift and division at 7 x 10^8 points. None differed.
+- **The screen's tree** (`build\measure\tree-s78`, built as stock PCSX2's is:
+  link-time optimization, no profile of play, PCSX2's code with
+  `patches\pcsx2`'s two changes): 224 s from nothing; with a trial set given or
+  taken away, 23 to 25 s, ThinLTO's cache keeping what did not change. Trial
+  runtimes are cheap; their timings are not.
+- **The profiles** (`build\measure\profiles-78a`, the VU thread on, built so):
+  the CPU thread's samples by kind, game's code / IOP's code / runtime / PCSX2's
+  core / the system:
+
+  | Game | Compiled EE | IOP | Runtime | Core | System |
+  |---|---:|---:|---:|---:|---:|
+  | Jak and Daxter (36.8 s) | 26.2% | 8.8% | 17.4% | 35.3% | 7.3% |
+  | Gran Turismo 3 (20.3 s) | 23.0% | 10.1% | 18.3% | 36.7% | 11.8% |
+  | Agent Under Fire (24.2 s) | 27.3% | 5.4% | 9.4% | 34.3% | 23.6% |
+  | Killzone (34.0 s) | 46.8% | 9.9% | 13.3% | 23.1% | 6.0% |
+
+  Agent Under Fire's CPU thread is in `NtWaitForSingleObject` 19.5% of its run
+  (Gran Turismo 3's 6.3%): there it waits for another thread a fifth of the
+  time, and that thread sets its pace. Built without a profile of play the mixer
+  calls `V_VolumeSlide::Update`, `V_ADSR::Calculate` and `DoReverb` instead of
+  having them inline: with them the mixer is 7% of Jak and Daxter's thread,
+  14% of Gran Turismo 3's, 15% of Agent Under Fire's, 11% of Killzone's. The
+  event test (`RunEventTest`, PCSX2's inline) is 6.8% and 8.9% of Jak and
+  Daxter's and Gran Turismo 3's; films (`IPUWorker`) 9.5% of Gran Turismo 3's.
+  In Jak and Daxter the hand-off to the VU thread is 12.7%: the locked add after
+  each item (`common/Threading.h:200`) 4.7% after `VifUnpack` alone, waiting for
+  room (`ReserveSpace`, its two loads of lines the VU thread writes) 3.3%.
+- **The callers' section came out empty:** every place "an address in no
+  module". The symbol handler was released before the section was written
+  (`SymCleanup` in `host/profile.cpp`); it now goes after it. The profiles are
+  made again in the next batch.
+- **The gate, patches 0003 (the hand-off) and 0004 (the event test), each
+  against the tree without it:** the four sessions whole the same in every
+  fingerprint line, sound and pictures included; their first 600 frames the
+  same at every sync point (1,779,893 to 4,923,422 a game); with the VU thread
+  on, Jak and Daxter, Gran Turismo 3 and Killzone the session at every
+  fingerprint. Both passed.
+- **The screen** (S78a, 10 rounds in turns, the VU thread on, the three
+  runtimes built as stock PCSX2's is; seconds from the first frame to the
+  last, the change against the tree without it):
+
+  | Game | Without | 0003, the hand-off | 0004, the event test |
+  |---|---:|---:|---:|
+  | Jak and Daxter | 35.08 | 33.07: −5.72%, 12.7 standard errors | 34.85: −0.67%, 2.5 |
+  | Gran Turismo 3 | 19.77 | 19.46: −1.59%, 13.2 | 19.69: −0.42%, 5.2 |
+  | Agent Under Fire | 23.99 | 23.39: −2.50%, 23.2 | 23.82: −0.70%, 2.4 |
+  | Killzone | 32.86 | 32.97: +0.34%, 1.7 | 32.97: +0.35%, 1.5 |
+
+  The hand-off: the CPU thread's processor time in Jak and Daxter 34.43 s to
+  32.48, the VU thread's 25.87 to 23.50, the GS thread's 21.60 to 21.00: the VU
+  thread is spared the line moves as well. Killzone, where VIF1 is 0.8% of the
+  thread, is no faster: each change +0.3% against the tree without it, under
+  two standard errors, and +0.01% against the other. The event test gains under
+  the 1% that two builds of the same source can differ by (ADR 0077): a second
+  pair of builds, or the lines it changes seen gone from the profile, before it
+  is put to the maintainer.
+
+### The profile of play and local functions (2026-12-05)
+
+Checked on a small file with the toolchain's clang 22.1.3: the runtime is
+counted with IR-level instrumentation (`-fprofile-generate`), and a function of
+internal linkage is named in the profile by the full path its file was compiled
+from (`...\MTGS.cpp;?GenericStall@MTGS@@YAXI@Z`); `-ffile-prefix-map` does not
+change that. A function marked `__forceinline` is put inline before the
+counting, so its counts are its caller's: the mixer's helpers (into
+`isa_avx2::spu2Mix`) and the event test's `TESTINT` family (into
+`_cpuEventTest_Shared`) keep them in a patched copy. What loses them in a tree
+other than the one counted is a patched file's own local function not put
+inline: `MTVU_Unpack` and MTGS's (patch 0003), `IopCounters.cpp`'s
+`psxRcntSync` and its neighbours (patch 0004). LLVM has options that name such
+functions without the path, or without part of it
+(`-static-func-full-module-prefix`, `-static-func-strip-dirname-prefix`, given
+with `-mllvm`); a path for the copies that is the same in every tree is the
+other way. Either changes how a release is built: for the maintainer, if the
+timed pairs show it matters.
+
+### The VU thread's ring used to 1 MB or 256 KB (2026-12-05)
+
+Trial 0008, on top of 0003: `ReserveSpace` wraps the EE thread to the ring's
+start at 1 MB or 256 KB instead of PCSX2's 16 MB (`build\measure\m78-c.ps1`).
+
+- **256 KB failed the gate:** with the VU thread on, Jak and Daxter's run and
+  Killzone's ended in an access violation, after 8 and 17 seconds.
+- **1 MB passed the gate, then one of its ten timed runs of Jak and Daxter
+  ended the same way.** Timed against 0003 alone (S78c, built from the same
+  sources): Jak and Daxter +8.14% (9.7 standard errors, nine runs), its CPU
+  thread waiting for room; Gran Turismo 3 −0.76% (1.4), Agent Under Fire
+  −2.89% (2.4), Killzone +0.35% (2.4). Not kept.
+- **Why it fails: PCSX2's room test, not 0003's.** The VU thread publishes its
+  read position when it has finished an item, so it reads as the start of the
+  ring while it carries out the first item there. If the EE thread writes a
+  whole lap meanwhile, it wraps to the start, finds the read position equal to
+  its write position, which `WaitOnSize` takes for an empty ring, and writes
+  over the items the VU thread has not read. 0003's kept read position takes no
+  other decision than a fresh load would: here the fresh load is the same 0.
+  The smaller the ring, the shorter the item the VU thread need be held up on:
+  at 16 MB it would take the VU thread held up while 16 MB went in. PCSX2's
+  comment over that test ("there is a bug somewhere in the queue pointer
+  management. It creates a deadlock/corruption in SotC intro") may be this.
+  For the maintainer: a defect of PCSX2's to report if they wish (ADR 0010);
+  nothing PS2Native carries makes it likelier.
+- **The profiles of 0003 with the profiler mended** (`build\measure\profiles-78c`):
+  in Jak and Daxter the room test (`ReserveSpace`) fell from 3.3% of the CPU
+  thread to 0.5%; the locked add after each item is still 4.7%, 3.7% after the
+  unpacks alone. Trial 0010 kicks the VU thread once for the data items before
+  an execute instead (`hand-kick`), and all the same after a wrap and every
+  256 KB, so that it never leaves the VU thread asleep at the ring's start for a
+  lap.
+
+### Who waits and who copies (2026-12-05)
+
+The profiles of 0003's runtime with the profiler's callers mended
+(`build\measure\profiles-78c`, the VU thread on):
+
+- **Agent Under Fire** waits 22.7% of its CPU thread in
+  `NtWaitForSingleObject` at the vsync (the caller the stack names is
+  `Patch::ApplyVsyncPatches`, which runs there), and its GS thread is busy 15
+  of its 24 seconds: the GS thread and the GPU hold it back, not the CPU
+  thread's work, which is why it gains least from what the CPU thread is spared.
+- **Jak and Daxter** copies 4.0% of its CPU thread into the VU thread's ring,
+  the unpacks' data (`MTVU.cpp`, `Write(data, size)`); 1.4% in the scratchpad's
+  DMA (`_SPR1chain`), 0.9% into the GS thread's ring (`CopyGSPacketData`, in
+  `Gif_Unit.h`, a header). Trial 0011 asks for the VU thread's ring 4 KB ahead
+  of the writer (`hand-pref`), each line once: every line it writes was last
+  written 16 MB of traffic before.
+
+### The mixer's candidates (2026-12-05)
+
+Written as trial patches 0005 to 0007, and 0099, which measures the mixer and
+is never kept (`build\measure\pcsx2-trial\mix-*`):
+
+- **0005** (`Reverb.cpp`): the reverb's 14 indexes a sample by Lemire, Kaser and
+  Kurz's remainder, a multiplication instead of a 32-bit division, M worked out
+  again only when a core's area changes size. Its check
+  (`build\measure\revb-check.cpp`, inside WSL): the remainder at 2,101,000,909
+  points (every divisor at the edges and powers of two, random ones), the
+  indexes against PCSX2's `RevbGetIndexer` at 999,999,896 points of the whole
+  domain; none differed.
+- **0006** (`Mixer.cpp`): each core's IRQ enable and address read once a mix and
+  passed down, instead of loaded again after every store to a voice. Nothing a
+  mix does writes them: only the IOP's writes to the SPU2's registers do,
+  between mixes.
+- **0007** (`Mixer.cpp`, after 0006): the voice two on prefetched while one is
+  mixed, every cache line of it; `V_VolumeSlide::Update` called only where the
+  slide is on (built without a profile of play it is not put inline: 98 calls a
+  sample).
+- **0009** (`IPU/yuv2rgb.cpp`), the films' colour conversion two rows at a time
+  in AVX2's halves: its check (`build\measure\yuv-check.cpp`) held it to the
+  SSE2 version byte for byte on 2 x 10^7 macroblocks; none differed.
+- **The gate, 0005 to 0007 with 0099** (`mix-all`, against the tree without
+  them): passed in the four games, the sound's fingerprints included.
+- **The mixer's time, measured** (`build\measure\mix-78b.txt`: patch 0099 adds
+  up the time stamp counter's ticks each `spu2Mix` takes, and counts what the
+  mixes had to do; each set on the four sessions, the VU thread on, three rounds
+  in turns; ticks a mix, the change against 0099 alone):
+
+  | Game | 0099 alone | 0005 | 0006 | 0005 and 0006 | 0005 to 0007 |
+  |---|---:|---:|---:|---:|---:|
+  | Jak and Daxter | 1361.9 | −1.4% | −0.2% | −1.2% | +5.4% |
+  | Gran Turismo 3 | 1337.7 | −1.5% | −0.8% | −2.6% | +2.5% |
+  | Agent Under Fire | 1448.9 | −1.3% | −1.2% | −2.9% | +2.5% |
+  | Killzone | 1369.6 | −0.4% | +0.4% | −0.3% | +6.2% |
+
+  The rounds agree within a percent. What the mixes had to do: of the 48 voices,
+  4.8 were on in an average mix in Jak and Daxter, 9.5 in Gran Turismo 3, 25.4
+  in Agent Under Fire, 11.1 in Killzone; every mix ran both cores' reverb, which
+  wrote nothing in Jak and Daxter (its effects off); IRQs were enabled only in
+  Gran Turismo 3, for core 1, in 56% of the mixes. So the mixer's time is the
+  bookkeeping of the voices that are off, which PCSX2 carries out at every
+  sample (their addresses move on, their blocks' headers are read, the IRQ
+  address is tested), more than the arithmetic of those that sound: 0007's
+  prefetches cost more than they save, in every game, and it is dropped. 0005
+  and 0006 save 0.3 to 2.9% of the mixer, a tenth to four tenths of a percent of
+  a run, and go to the screen as one set (`mix-k2`).
+
+### The screen of the candidates left (2026-12-05)
+
+`build\measure\m78-e.ps1`: eight runtimes built from the same sources at the
+same time, as stock PCSX2's is (link-time optimization, no profile of play):
+the base; 0004 again (a second pair of builds for the event test); 0009, the
+films' colour conversion; 0005 and 0006, the mixer; 0003, the hand-off; 0003
+with 0010, the kick deferred; 0003 with 0011, the ring asked for ahead; and the
+IOP provider's last block remembered, a change of PS2Native's own
+(`runtime/iop_provider.cpp`, `build\measure\iop-last-block.diff`: the block
+the provider's loop went on at last is used again while no block has been
+thrown away since, instead of Find's two tables), applied for its build and
+taken back.
+
+- **The gate, 0009 and the IOP's last block, each against the base:** the four
+  sessions whole the same in every fingerprint line, sound and pictures
+  included; the first 600 frames the same at every sync point; with the VU
+  thread on, Jak and Daxter, Gran Turismo 3 and Killzone the session. Both
+  passed.
+- **The first try of the screen left the base out:** the sides went to
+  `m78-e.ps1` through `hidden.ps1 -Arguments` in single quotes, which reached it
+  as part of the value, so that the first side was named `'base` and found no
+  runtime (and the screen's list had shared a name with the `-Sides` parameter,
+  which PowerShell does not tell apart by case: mended). Its ten rounds of Jak
+  and Daxter still held the hand-off's three to each other: 0003 with 0010, the
+  kick deferred, +0.47% against 0003 alone (1.4 standard errors); 0003 with
+  0011, the ring asked for ahead, +2.38% (4.9). Neither is kept. Why the
+  deferral gains nothing was not measured; likely, a VU thread kicked less often
+  finds its ring empty and goes to sleep more, and the kick that wakes it then
+  calls the kernel. The prefetches cost more than they save. The
+  screen was stopped there (its own processes alone) and run again with six
+  sides, the base among them (`build\measure\m78-e-screen.ps1`).
+- **The screen** (S78e, six runtimes, ten rounds in turns, the VU thread on;
+  each change against the base built with it):
+
+  | Game | 0004 again | 0009 | 0005 and 0006 | 0003 | the IOP's last block |
+  |---|---:|---:|---:|---:|---:|
+  | Jak and Daxter | +0.11%, 0.2 | +0.04%, 0.1 | −0.34%, 0.6 | −5.47%, 6.8 | −0.10%, 0.1 |
+  | Gran Turismo 3 | −0.17%, 0.4 | −0.43%, 1.0 | −0.98%, 1.7 | −0.13%, 0.1 | +0.47%, 0.7 |
+  | Agent Under Fire | −0.92%, 1.8 | −1.26%, 2.3 | −0.37%, 0.4 | −0.91%, 0.8 | +1.52%, 1.8 |
+  | Killzone | −0.03%, 0.0 | −1.17%, 4.4 | −1.14%, 3.7 | −1.11%, 3.1 | −0.17%, 0.5 |
+
+  (the second figure: standard errors). Its standard errors are two to four
+  times the first screen's, and in Killzone three unrelated changes (0009, the
+  mixer's, 0003) all came out at −1.1%, the same to within 0.06% of each
+  other, against a base, 0004 and the IOP's change also the same as each other:
+  where the linker put things in each build (ADR 0077) more than what each
+  change does.
+  - **0003, the hand-off:** −5.5% in Jak and Daxter for the second time (S78a:
+    −5.7%); no game slower in either screen. Kept for the pair.
+  - **0004, the event test:** the second pair of builds does not repeat the
+    first's gains (−0.4 to −0.7% then, beyond two standard errors in three
+    games; now none). Not kept.
+  - **0009, the films' colour conversion:** beyond two standard errors in two
+    games, no game slower; byte for byte the SSE2 version's. Kept for the
+    pair; its gain is probably smaller than the screen shows.
+  - **0005 and 0006, the mixer:** measured directly at 0.3 to 2.9% of the
+    mixer, a tenth to four tenths of a percent of a run, under what a screen
+    tells apart. Not kept: not worth carrying.
+  - **The IOP's last block remembered:** no gain anywhere, slower than the
+    others in Agent Under Fire. Not kept.
+- **Next:** the pair built as a release's runtime is, each side with its own
+  profile of play: the base against 0003 and 0009 (`kept1`), with stock PCSX2
+  as a third side (`build\measure\m78-d-kept1.ps1`).
+
+### The pair, built as a release's runtime is (2026-12-05)
+
+`build\measure\m78-d.ps1 -Set kept1`: each side's profile of play made from its
+own sources (`runtime-profile.ps1` with `-Pcsx2Trial`, in a count tree of the
+measurement's own, `build\measure\count78`: 523 s and 309 s), each use tree
+built with its profile (237 s and 68 s); the base, patches\pcsx2's two
+changes alone, against `kept1`, 0003 and 0009; stock PCSX2 v2.9.198 as the
+release's timing has it for a third side (its VU thread on). Ten rounds in
+turns (S78dkept1; the first try stopped at `time-turns.ps1`'s mark, which takes
+letters and digits only):
+
+| Game | Base | kept1 | Stock | kept1 against the base | The base, times stock's time | kept1, times stock's time |
+|---|---:|---:|---:|---:|---:|---:|
+| Jak and Daxter | 32.86 | 31.15 | 34.25 | −5.17%, 9.3 standard errors | 0.959 | 0.909 |
+| Gran Turismo 3 | 18.61 | 18.10 | 18.32 | −2.76%, 9.5 | 1.016 | 0.987 |
+| Agent Under Fire | 20.85 | 20.35 | 26.77 | −2.37%, 9.6 | 0.779 | 0.760 |
+| Killzone | 31.08 | 30.63 | 33.09 | −1.43%, 5.8 | 0.939 | 0.926 |
+
+The base gives 0.7's figures again (0.95, 1.01, 0.78, 0.94). With the two
+changes compiled play is faster than stock PCSX2 in all four games, Gran
+Turismo 3 among them, which was 1% behind. The profile of play keeps what the
+screens gave, and more in three games: the local functions of the patched files
+that lose their counts (`MTVU_Unpack`, MTGS's) cost nothing that shows.
+Processor time of the CPU thread, base and kept1: 32.12 and 30.53 s, 17.08 and
+16.53, 17.55 and 16.32, 29.95 and 29.52; of the VU thread in Jak and Daxter
+26.51 and 24.30.
+
+### The tests with 0003 and 0004 (2026-12-05)
+
+The two changes kept, as trial patches (`kept1`: 0003, and 0009, which would be
+number 4 in `patches\pcsx2`), given to each tree, its tests run, and the tree
+built again without them (`build\measure\tests-78.ps1`, `tests-78-linux.ps1`):
+
+| Tree | Windows | Linux, under WSL 2 (Ubuntu 22.04) on the development computer |
+|---|---|---|
+| Development | 1,367 of 1,367 passed | 1,367 of 1,367 passed |
+| The one a release is made from | 1,357 of 1,357 passed, the eleven comparisons disabled | 1,356 of 1,356 passed, the eleven disabled |
+
+None skipped. The two patches as they would stand in `patches\pcsx2`, numbered
+3 and 4, with their headers: `build\measure\pcsx2-trial\final`.
+
+### PCSX2's thread pinning (2026-12-05)
+
+`EmuCore/EnableThreadPinning`, PCSX2's own setting, which PS2Native never sets:
+PCSX2 puts the EE, VU and GS threads on one processor each, the first of the
+fastest cores in its list. Given to a side by `time-turns.ps1`
+(`+arg:Pcsx2Setting:EmuCore/EnableThreadPinning=true`; its `arg:` values now
+take `/` and `=`). Both sides' runs say so in their log: "EE thread is on
+processor 0 (0x1)", the VU thread on 2, the GS thread on 4. Timed in
+`build\measure\m78-p.ps1` (S78p): stock PCSX2 without and with it, and kept1's
+runtime without and with it.
+
+### The maintainer's answers (2026-12-05)
+
+"1. Yes 2. Yes 3. Yes 4. Yes, we need to update README and website" (ADR
+0078, "The maintainer's answers"): 0003 and 0009 carried as `patches/pcsx2`'s
+0003 and 0004, their headers as drafted in `build\measure\pcsx2-trial\final`
+(the trials' diffs, byte for byte); committed and pushed with version 0.8;
+0.8 made as 0.7 was (ADR 0079), and after it is published their folders given
+its programs and the website and the README moved to it.
+
+## 0.8 (ADR 0079)
+
+0.8 is ADR 0077 and ADR 0078 for users. Made as docs/development.md has it ("A
+release"); its notes go to the maintainer before it is published.

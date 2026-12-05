@@ -1,0 +1,128 @@
+PS2Native's change to PCSX2 number 4: the IPU's colour space conversion two
+rows at a time where the processor has AVX2.
+
+Made on 2026-12-05 for PCSX2 v2.9.198 (docs/adr/0078 in PS2Native's
+repository). It is PS2Native's own, not PCSX2's: PCSX2's source as PCSX2
+released it is the submodule third_party/pcsx2, which this is applied to a
+copy of when PS2Native's runtime is built. Licence: PCSX2's, GPL-3.0-or-later.
+
+What it changes.
+- pcsx2/IPU/yuv2rgb.cpp, yuv2rgb_sse2, in the AVX2 build of the file (PCSX2
+  builds it once for each instruction set and picks one when it starts): the
+  same steps on two luma rows at once, row 2n in the low 128-bit half of each
+  register and row 2n + 1 in the high half, the chroma row they share in
+  both. Every AVX2 operation used works within each half, so each half
+  computes exactly what the SSE2 steps compute for its row; the stores put
+  the halves where those put them. The SSE4 and AVX builds keep PCSX2's.
+
+Why. Films are 3 to 10% of the CPU thread in three of the four games timed
+here, and this conversion a fifth to a third of that. Timed with change number
+3 (docs/app-log.md, ADR 0078). Alone, built without a profile of play, -1.2%
+in Killzone and Agent Under Fire, beyond two standard errors, and -0.4% in
+Gran Turismo 3, within them; in a screen where builds of the same sources
+differed by about a percent, so that its own share is probably smaller.
+
+What it does not change: any value. Its check (build\measure\yuv-check.cpp in
+PS2Native's build tree) held both to each other byte for byte on 2 x 10^7
+macroblocks, random and of edge values; every test, and the timed sessions at
+every fingerprint and sync point, the same with it and without.
+--- a/pcsx2/IPU/yuv2rgb.cpp
++++ b/pcsx2/IPU/yuv2rgb.cpp
+@@ -48,6 +48,89 @@ void yuv2rgb_reference(void)
+ // An AVX2 version is only slightly faster than an SSE2 version (+2-3fps)
+ // (or I'm a poor optimiser), though it might be worth attempting again
+ // once we've ported to 64 bits (the extra registers should help).
++#if _M_SSE >= 0x501
++// PS2Native (a trial, docs/adr/0078): the SSE2 version's steps on two luma rows at once, row 2n in the low
++// 128-bit half of each register and row 2n + 1 in the high half, the chroma row they share in both. Every
++// AVX2 operation below works within each half, so each half computes exactly what the SSE2 version computes
++// for its row, and the stores put the halves where it puts them.
++__ri void yuv2rgb_sse2()
++{
++	const __m256i c_bias = _mm256_set1_epi8(s8(IPU_C_BIAS));
++	const __m256i y_bias = _mm256_set1_epi8(IPU_Y_BIAS);
++	const __m256i y_mask = _mm256_set1_epi16(s16(0xFF00));
++	const __m256i round_1bit = _mm256_set1_epi16(0x0001);
++
++	const __m256i y_coefficient = _mm256_set1_epi16(s16(IPU_Y_COEFF << 2));
++	const __m256i gcr_coefficient = _mm256_set1_epi16(s16(u16(IPU_GCR_COEFF) << 2));
++	const __m256i gcb_coefficient = _mm256_set1_epi16(s16(u16(IPU_GCB_COEFF) << 2));
++	const __m256i rcr_coefficient = _mm256_set1_epi16(s16(IPU_RCR_COEFF << 2));
++	const __m256i bcb_coefficient = _mm256_set1_epi16(s16(IPU_BCB_COEFF << 2));
++
++	const __m256i& alpha = c_bias;
++
++	for (int n = 0; n < 8; ++n) {
++		// The SSE2 version's 8 bytes in the low quadword of each half (the bytes above them are not used).
++		__m256i cb = _mm256_broadcastq_epi64(_mm_loadl_epi64(reinterpret_cast<__m128i*>(&decoder.mb8.Cb[n][0])));
++		__m256i cr = _mm256_broadcastq_epi64(_mm_loadl_epi64(reinterpret_cast<__m128i*>(&decoder.mb8.Cr[n][0])));
++
++		cb = _mm256_xor_si256(cb, c_bias);
++		cr = _mm256_xor_si256(cr, c_bias);
++		cb = _mm256_unpacklo_epi8(_mm256_setzero_si256(), cb);
++		cr = _mm256_unpacklo_epi8(_mm256_setzero_si256(), cr);
++
++		const __m256i rc = _mm256_mulhi_epi16(cr, rcr_coefficient);
++		const __m256i gc = _mm256_adds_epi16(_mm256_mulhi_epi16(cr, gcr_coefficient), _mm256_mulhi_epi16(cb, gcb_coefficient));
++		const __m256i bc = _mm256_mulhi_epi16(cb, bcb_coefficient);
++
++		// Rows 2n and 2n + 1 lie one after the other.
++		__m256i y = _mm256_loadu_si256(reinterpret_cast<__m256i*>(&decoder.mb8.Y[n * 2][0]));
++		y = _mm256_subs_epu8(y, y_bias);
++		__m256i y_even = _mm256_slli_epi16(y, 8);
++		__m256i y_odd  = _mm256_and_si256(y, y_mask);
++
++		y_even = _mm256_mulhi_epu16(y_even, y_coefficient);
++		y_odd  = _mm256_mulhi_epu16(y_odd,  y_coefficient);
++
++		__m256i r_even = _mm256_adds_epi16(rc, y_even);
++		__m256i r_odd  = _mm256_adds_epi16(rc, y_odd);
++		__m256i g_even = _mm256_adds_epi16(gc, y_even);
++		__m256i g_odd  = _mm256_adds_epi16(gc, y_odd);
++		__m256i b_even = _mm256_adds_epi16(bc, y_even);
++		__m256i b_odd  = _mm256_adds_epi16(bc, y_odd);
++
++		r_even = _mm256_srai_epi16(_mm256_add_epi16(r_even, round_1bit), 1);
++		r_odd  = _mm256_srai_epi16(_mm256_add_epi16(r_odd,  round_1bit), 1);
++		g_even = _mm256_srai_epi16(_mm256_add_epi16(g_even, round_1bit), 1);
++		g_odd  = _mm256_srai_epi16(_mm256_add_epi16(g_odd,  round_1bit), 1);
++		b_even = _mm256_srai_epi16(_mm256_add_epi16(b_even, round_1bit), 1);
++		b_odd  = _mm256_srai_epi16(_mm256_add_epi16(b_odd,  round_1bit), 1);
++
++		__m256i r = _mm256_packus_epi16(r_even, r_odd);
++		__m256i g = _mm256_packus_epi16(g_even, g_odd);
++		__m256i b = _mm256_packus_epi16(b_even, b_odd);
++
++		r = _mm256_unpacklo_epi8(r, _mm256_shuffle_epi32(r, _MM_SHUFFLE(3, 2, 3, 2)));
++		g = _mm256_unpacklo_epi8(g, _mm256_shuffle_epi32(g, _MM_SHUFFLE(3, 2, 3, 2)));
++		b = _mm256_unpacklo_epi8(b, _mm256_shuffle_epi32(b, _MM_SHUFFLE(3, 2, 3, 2)));
++
++		const __m256i rg_l = _mm256_unpacklo_epi8(r, g);
++		const __m256i ba_l = _mm256_unpacklo_epi8(b, alpha);
++		const __m256i rgba_ll = _mm256_unpacklo_epi16(rg_l, ba_l);
++		const __m256i rgba_lh = _mm256_unpackhi_epi16(rg_l, ba_l);
++
++		const __m256i rg_h = _mm256_unpackhi_epi8(r, g);
++		const __m256i ba_h = _mm256_unpackhi_epi8(b, alpha);
++		const __m256i rgba_hl = _mm256_unpacklo_epi16(rg_h, ba_h);
++		const __m256i rgba_hh = _mm256_unpackhi_epi16(rg_h, ba_h);
++
++		// Row 2n from the low halves, row 2n + 1 from the high halves.
++		_mm256_storeu_si256(reinterpret_cast<__m256i*>(&decoder.rgb32.c[n * 2][0]), _mm256_permute2x128_si256(rgba_ll, rgba_lh, 0x20));
++		_mm256_storeu_si256(reinterpret_cast<__m256i*>(&decoder.rgb32.c[n * 2][8]), _mm256_permute2x128_si256(rgba_hl, rgba_hh, 0x20));
++		_mm256_storeu_si256(reinterpret_cast<__m256i*>(&decoder.rgb32.c[n * 2 + 1][0]), _mm256_permute2x128_si256(rgba_ll, rgba_lh, 0x31));
++		_mm256_storeu_si256(reinterpret_cast<__m256i*>(&decoder.rgb32.c[n * 2 + 1][8]), _mm256_permute2x128_si256(rgba_hl, rgba_hh, 0x31));
++	}
++}
++#else
+ __ri void yuv2rgb_sse2()
+ {
+ 	const __m128i c_bias = _mm_set1_epi8(s8(IPU_C_BIAS));
+@@ -135,6 +218,7 @@ __ri void yuv2rgb_sse2()
+ 		}
+ 	}
+ }
++#endif
+ 
+ #elif defined(ARCH_ARM64)
+ 

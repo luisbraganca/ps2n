@@ -56,6 +56,25 @@ namespace ps2n::host::profile
 		std::vector<u64> s_samples;
 		u64 s_dropped = 0;
 
+		// For a sample outside the host's own image (Windows, the C runtime),
+		// the words on top of the CPU thread's stack, copied while it is held:
+		// what called the system there is named from them after the run
+		// (docs/adr/0078). The room is taken up front as well.
+		constexpr size_t kMaxStacks = 250 * 1000;
+		constexpr int kStackWords = 24;
+		struct StackTop
+		{
+			u64 sample; // the sample's index in s_samples
+			u64 words[kStackWords];
+		};
+		std::vector<StackTop> s_stacks;
+		// The host's own image, and the part of it that is code (PCSX2's core is
+		// linked into it).
+		u64 s_host_begin = 0;
+		u64 s_host_end = 0;
+		u64 s_code_begin = 0;
+		u64 s_code_end = 0;
+
 		// The areas PCSX2's recompilers generate host code into. They belong to
 		// no module, so they are told apart by address.
 		struct Area
@@ -124,9 +143,29 @@ namespace ps2n::host::profile
 				if (SuspendThread(s_thread) == static_cast<DWORD>(-1))
 					continue;
 				const BOOL ok = GetThreadContext(s_thread, &context);
+				// Outside the host's own image, the top of its stack as well,
+				// while the thread is still held. ReadProcessMemory allocates
+				// nothing, and answers with an error where a plain read would
+				// fault.
+				u64 words[kStackWords];
+				bool have_words = false;
+				if (ok && (context.Rip < s_host_begin || context.Rip >= s_host_end) && context.Rsp && s_stacks.size() < kMaxStacks)
+				{
+					SIZE_T read = 0;
+					have_words = ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(context.Rsp), words, sizeof(words), &read) &&
+								 read == sizeof(words);
+				}
 				ResumeThread(s_thread);
 				if (ok)
+				{
+					if (have_words)
+					{
+						StackTop& top = s_stacks.emplace_back();
+						top.sample = s_samples.size();
+						std::memcpy(top.words, words, sizeof(words));
+					}
 					s_samples.push_back(context.Rip);
+				}
 			}
 
 			if (timer)
@@ -157,6 +196,24 @@ namespace ps2n::host::profile
 			// the instruction stands in, which `offset` is counted from.
 			std::string within;
 		};
+
+		// Whether the host's code just before `address` ends with a call, so that
+		// `address` can be what a call returns to: E8 and four bytes, or FF with
+		// a ModRM byte of /2 and what that takes (a register, an address in one,
+		// a displacement, a SIB byte), two to seven bytes in all. The caller sees
+		// to it that the seven bytes before are the host's code.
+		bool AfterCall(u64 address)
+		{
+			const u8* const p = reinterpret_cast<const u8*>(address);
+			if (p[-5] == 0xE8)
+				return true;
+			for (int back = 2; back <= 7; back++)
+			{
+				if (p[-back] == 0xFF && ((p[-back + 1] >> 3) & 7) == 2)
+					return true;
+			}
+			return false;
+		}
 
 		// Whether `name` is a compiled function of a game's or the BIOS's EE
 		// code, as the recompiler names them: fn_ and eight hexadecimal digits
@@ -565,7 +622,26 @@ namespace ps2n::host::profile
 
 		s_samples.clear();
 		s_samples.reserve(kMaxSamples);
+		s_stacks.clear();
+		s_stacks.reserve(kMaxStacks);
 		s_dropped = 0;
+
+		// The host's own image and its code, from its headers.
+		const u8* const base = reinterpret_cast<const u8*>(GetModuleHandleW(nullptr));
+		const IMAGE_NT_HEADERS64* const nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+		s_host_begin = reinterpret_cast<u64>(base);
+		s_host_end = s_host_begin + nt->OptionalHeader.SizeOfImage;
+		s_code_begin = s_host_end;
+		s_code_end = s_host_begin;
+		const IMAGE_SECTION_HEADER* const sections = IMAGE_FIRST_SECTION(nt);
+		for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++)
+		{
+			if (!(sections[i].Characteristics & IMAGE_SCN_MEM_EXECUTE))
+				continue;
+			s_code_begin = std::min<u64>(s_code_begin, s_host_begin + sections[i].VirtualAddress);
+			s_code_end = std::max<u64>(s_code_end, s_host_begin + sections[i].VirtualAddress + sections[i].Misc.VirtualSize);
+		}
+
 		s_running.store(true);
 		s_sampler = std::thread(SamplerMain);
 		return true;
@@ -966,8 +1042,6 @@ namespace ps2n::host::profile
 			}
 		}
 		s_sources.clear();
-		if (initialized)
-			SymCleanup(process);
 
 		const double total = s_samples.empty() ? 1.0 : static_cast<double>(s_samples.size());
 		std::fprintf(fp,
@@ -1105,6 +1179,72 @@ namespace ps2n::host::profile
 			}
 		}
 
+		// The system's functions and the places not identified, by what called
+		// them: the first word on top of the stack that is an address in the
+		// host's own code just after a call (docs/adr/0078). A guess, right for a
+		// function called from there, and for most called a few frames down.
+		if (!s_stacks.empty())
+		{
+			// A file named from the source tree's root, or PCSX2's.
+			const auto short_file = [](std::string file) {
+				for (char& c : file)
+					c = (c == '\\') ? '/' : c;
+				std::string lower = file;
+				for (char& c : lower)
+					c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+				for (const char* from : {"/third_party/pcsx2/", "/runtime/", "/host/", "/core/", "/common/"})
+				{
+					const size_t at = lower.find(from);
+					if (at != std::string::npos)
+						return file.substr(at + (from[1] == 't' ? 19 : 1));
+				}
+				return file;
+			};
+			std::unordered_map<u64, Place> sampled;
+			std::unordered_map<u64, std::string> callers;
+			std::unordered_map<std::string, u64> by_call;
+			for (const StackTop& top : s_stacks)
+			{
+				const u64 at = s_samples[top.sample];
+				auto place = sampled.find(at);
+				if (place == sampled.end())
+					place = sampled.emplace(at, symbols ? Identify(process, at) : Place{kUnknown, "(no symbols)"}).first;
+				if (place->second.kind != kSystem && place->second.kind != kUnknown)
+					continue;
+				std::string from = "(nothing of the host's on top of the stack)";
+				for (const u64 word : top.words)
+				{
+					if (word < s_code_begin + 8 || word >= s_code_end || !AfterCall(word))
+						continue;
+					auto it = callers.find(word);
+					if (it == callers.end())
+					{
+						const Place caller = symbols ? Identify(process, word) : Place{kUnknown, "(no symbols)"};
+						std::string name = caller.name;
+						if (!caller.file.empty())
+							name += "  " + short_file(caller.file) + ":" + std::to_string(caller.line);
+						it = callers.emplace(word, std::move(name)).first;
+					}
+					from = it->second;
+					break;
+				}
+				by_call[place->second.name + "  <-  " + from]++;
+			}
+			std::vector<std::pair<std::string, u64>> calls(by_call.begin(), by_call.end());
+			std::sort(calls.begin(), calls.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+			std::fputs("\nThe system's functions and the places not identified, by what called them (share of the run, samples, the function  <-  "
+					   "the first address in the host's code on top of the stack that follows a call, its function, file and line):\n",
+				fp);
+			for (size_t i = 0; i < calls.size() && i < 50; i++)
+			{
+				std::fprintf(fp, "  %6.2f%%  %7llu  %s\n", 100.0 * static_cast<double>(calls[i].second) / total,
+					static_cast<unsigned long long>(calls[i].second), calls[i].first.c_str());
+			}
+		}
+
+		// Only now: the section above names its places with the handler too.
+		if (initialized)
+			SymCleanup(process);
 		std::fclose(fp);
 		return true;
 	}
