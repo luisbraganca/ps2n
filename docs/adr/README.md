@@ -1391,8 +1391,9 @@ The numbers are the records' own; each is in the list below.
     as a release is, Jak and Daxter 5.2% faster, Gran Turismo 3 2.8%, Agent
     Under Fire 2.4%, Killzone 1.4%, and against stock PCSX2 with its VU thread
     on 0.91, 0.99, 0.76 and 0.93 of its time. Seven other candidates measured
-    and not kept; a defect of PCSX2's in the VU thread's ring, for the
-    maintainer to report if they wish.
+    and not kept; a defect of PCSX2's in the VU thread's ring, which the
+    maintainer reported (PCSX2's issue 15292) and which crashes PCSX2's own
+    code with the ring made smaller.
   - **The maintainer's answers** ("1. Yes 2. Yes 3. Yes 4. Yes, we need to
     update README and website"): the two changes carried as `patches/pcsx2`'s
     0003 and 0004; committed and pushed with version 0.8; their folders given

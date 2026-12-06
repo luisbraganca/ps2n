@@ -74,8 +74,9 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   voices prefetched, the VU thread kicked less often or its ring asked for
   ahead, the IOP provider's last block remembered. A smaller VU thread ring
   made runs crash, through a defect of PCSX2's (the ring's room test takes a
-  full ring for an empty one when the VU thread sits at its start), for the
-  maintainer to report if they wish. Agent Under Fire's CPU thread waits a
+  full ring for an empty one when the VU thread sits at its start), which the
+  maintainer reported to PCSX2 themselves on 2026-12-06 (its issue 15292):
+  PCSX2's own code with the ring at 256 KB crashes the same way. Agent Under Fire's CPU thread waits a
   fifth of its run at the vsync: its GS thread and the GPU set its pace. The
   mixer's time is the bookkeeping of the voices that are off. PCSX2's own
   thread pinning makes every game slower, stock and compiled (2.5 to 7.6%),
@@ -131,7 +132,8 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   (`b542370`), used for 0.5 to 0.8; this file cut.
 - **Dates:** from 2026-12-11, read whether PCSX2's issue 15185 has a reply,
   and tell the maintainer (ADR 0010); issue 15223, opened on 2026-11-22,
-  likewise from 2026-12-22.
+  likewise from 2026-12-22; issue 15292, opened on 2026-12-06, from
+  2027-01-05.
 
 ## Rules for every session
 

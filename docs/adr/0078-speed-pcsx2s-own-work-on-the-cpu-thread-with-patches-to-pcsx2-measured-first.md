@@ -131,7 +131,12 @@ the CPU thread (ADR 0078)".
   ring the EE thread has just wrapped to, which a smaller ring showed as runs
   crashing. At PCSX2's 16 MB it would need the VU thread held up while 16 MB
   went in. For the maintainer to report if they wish (ADR 0010); nothing
-  PS2Native carries makes it likelier.
+  PS2Native carries makes it likelier. They reported it themselves on
+  2026-12-06 (PCSX2's issue 15292). On PCSX2's own code with the ring at
+  256 KB, every run of Jak and Daxter and Killzone with the VU thread on
+  crashed within seconds, after the EE thread had wrapped while the VU
+  thread's read position was 0 (`docs/app-log.md`, "The ring's defect on
+  PCSX2's own code, and reported (2026-12-06)").
 - **The profile of play:** a patched file is compiled from a copy whose path is
   the tree's own, so its local functions not put inline lose their counts in
   any tree but the one counted; the pair built as a release is shows that this

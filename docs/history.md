@@ -1116,3 +1116,10 @@ PCSX2's own thread pinning, timed on both sides beside it, made every game
 slower and stays off. The maintainer's folders took its programs without
 compiling anything, and the website and the README moved to it.
 docs/app-log.md, "0.8 (ADR 0079)".
+
+The defect ADR 0078 had found in PCSX2's VU thread ring was reported to PCSX2 by
+the maintainer on 2026-12-06 (its issue 15292). Tried on PCSX2's own code with
+the ring made 256 KB, every run of Jak and Daxter and Killzone crashed within
+seconds, each after the EE thread had wrapped to the ring's start while the VU
+thread was still at it. docs/app-log.md, "The ring's defect on PCSX2's own code,
+and reported (2026-12-06)".

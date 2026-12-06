@@ -10686,6 +10686,33 @@ copies. Seconds, the means of ten rounds:
 0.8 made as 0.7 was (ADR 0079), and after it is published their folders given
 its programs and the website and the README moved to it.
 
+### The ring's defect on PCSX2's own code, and reported (2026-12-06)
+
+The maintainer reported the defect of the VU thread's ring to PCSX2 themselves on
+2026-12-06, in their own words (its issue 15292), with a way to see it: MTVU.h's
+`buffer_size` at 256 KB, MTVU on. Asked, the session tried that on PCSX2's own
+code (`build\measure\ring-stock.ps1`, 00:26 to 00:35 UTC): a copy of the
+submodule's source, `build\measure\pcsx2-ring`, with that one line changed and
+the submodule untouched, built as stock PCSX2's tree is (none of PS2Native's
+changes but the one that only lets it compile; link-time optimization, no
+profile) in `build\measure\tree-ring`; Jak and Daxter's and Killzone's timed
+sessions run on PCSX2's own recompilers with its VU thread on, from twins of
+`kit75`'s folders.
+
+- **Every run crashed** with an access violation in the games' first seconds:
+  Jak and Daxter's three after 10 to 11 s of the clock, Killzone's three after
+  17 s.
+- **The condition, seen:** a line added to the copy's `ReserveSpace`, where the
+  EE thread wraps to the ring's start, says when the VU thread's published read
+  position is 0 there. Built again and run twice more for each game, it said so
+  15 and 6 times in Jak and Daxter's runs and 14 and 12 times in Killzone's,
+  and each run then crashed the same way.
+- **The ring as PCSX2 has it, 16 MB:** the same sessions on stock PCSX2 built
+  the same way, its VU thread on, ten runs each the evening before (0.8's
+  timing), were the session at every fingerprint.
+- **The logs:** `build\measure\ring-stock-report.log` and `ring-stock.log`, and
+  each run's in `build\measure\logs\ring-*`.
+
 ## 0.8 (ADR 0079)
 
 0.8 is ADR 0077 and ADR 0078 for users. Made as docs/development.md has it ("A
