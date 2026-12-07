@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-05. This section is replaced when it changes, never added to.
+As of 2026-12-07. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -83,6 +83,28 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
   and stays off. Changes to PCSX2's code are tried from a folder of their own
   (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`; docs/development.md,
   "Build") and held to the tree without them by `build\measure\same-78.ps1`.
+- **0.9 is being made** (ADR 0081, the maintainer's word of 2026-12-07), as
+  0.8 was: the draft's notes go to them before anything is published; then
+  their folders, the website and the README. It is ADR 0080's step, committed
+  and pushed with the version: a new game's first session made faster by two
+  routes.
+  - **Faster interpreters,** no result of a run changed: the VU's steps
+    carried out by functions of their own, made for their clamping modes, the
+    commonest pairs by one; the EE's blocks linked to the next, their steps by
+    functions of their own. The old ones stay as the reference
+    (`-interpreters reference`), and the `interpreters` tests hold the new
+    ones to them. First sessions with the VU thread on: Jak and Daxter −22%,
+    Gran Turismo 3 −8%, Killzone −25%, every one at the console's pace on this
+    computer; compiled play unchanged.
+  - **The wizard plays a new game's opening by itself** and compiles what it
+    met (the maintainer's answers of 2026-12-07: with presses, up to about 5
+    minutes, on by default with Skip; `--no-opening` for checks). Jak and
+    Daxter's first session then about 35 s (stock PCSX2 42), Gran Turismo 3's
+    18.5 (18.3), for up to five minutes more in the wizard.
+
+  `docs/app-log.md`, "First sessions (ADR 0080)"; the copies are in
+  `build\measure\first80`, `first80o` and `first80g`, and inside WSL in
+  `build/measure/first80o-linux`.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -113,9 +135,10 @@ As of 2026-12-05. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,367 in the development trees on both systems; 1,357 (Windows)
-  and 1,356 (Linux) in the trees a release is made from, where eleven
-  comparisons are disabled; none skipped.
+- **Tests,** since ADR 0080: 1,440 in the development trees on
+  both systems; 1,429 (Windows) and 1,428 (Linux) in the trees a release is
+  made from, where twelve comparisons are disabled; none skipped. 0.8's: 1,367;
+  1,357 and 1,356, eleven disabled.
 - **Speed, as 0.8 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play made anew: Jak and Daxter 0.91 times its time,

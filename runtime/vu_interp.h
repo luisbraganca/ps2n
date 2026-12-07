@@ -109,4 +109,19 @@ PlanStats Plans(int vu);
 /// recompiler (ps2n-recomp vu).
 bool WriteCapture(const char* path);
 
+/// How the interpreter carries a plan's steps out (docs/adr/0080): by its own
+/// form of the plan, each step's function going on to the next itself
+/// (`threaded`, the default), or by its loop over the steps, the reference the
+/// other is held to; and in that form, by functions made for the modes of the
+/// steps that have them (`madeForModes`, the default), or by each step's own;
+/// and two steps that come one after the other by one function where it has
+/// one for them (`pairs`, the default). Set before the machine runs: a plan's
+/// form is made with the plan.
+void SetInterpreterWays(bool threaded, bool madeForModes, bool pairs);
+
+/// Writes to `path` how often the interpreter carried out each kind of step,
+/// two kinds one after the other, and the upper instructions' steps by their
+/// modes, for measuring the interpreter (docs/adr/0080).
+bool WriteStepCounts(const char* path);
+
 } // namespace ps2n::vu

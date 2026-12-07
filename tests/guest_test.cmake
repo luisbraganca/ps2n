@@ -36,6 +36,9 @@
 #              programs had to be interpreted, and is skipped by a host built
 #              without them (ps2n-host -vu-require-compiled)
 #   LOCKSTEP   compare a compiled run with an interpreted one
+#   INTERPRETERS  compare a run interpreted by the interpreters' own forms of
+#              the code with one interpreted by their loops, the reference
+#              (ps2n-host -interpreters reference; docs/adr/0080)
 #   SAME_AS_STOCK  compare a compiled run with a run of stock PCSX2
 #   REGISTERS  with SAME_AS_STOCK: "report" lets the runs differ in registers
 #              as long as place and time are the same at every sync point, and
@@ -141,6 +144,12 @@
 #              (ps2n-host -mark, once each), a list: to time parts of a run
 #   FAST_CORES keep the run on the processor's fastest cores, so that its time
 #              repeats (ps2n-host -fast-cores): for runs that are timed
+#   INTERPRETERS_REFERENCE  reference, reference-ee, reference-vu, generic-vu or unpaired-vu: PS2Native's
+#              interpreters (or the EE's, or the VUs') carry code out as they did
+#              before they had ways of their own to go faster (ps2n-host
+#              -interpreters): to time the one against the other
+#   VU_STEP_COUNTS  with VU_PS2N: a file to write how often the VU interpreter
+#              carried out each kind of step to (ps2n-host -vu-step-counts)
 #   PCSX2_VU_THREAD  VU1 on PCSX2's own VU thread, as PCSX2 has it by default
 #              where there are three cores or more (ps2n-host -pcsx2-vu-thread):
 #              by PCSX2's VU recompiler or by PS2Native's VU provider. Not for
@@ -179,7 +188,7 @@ foreach(required IN ITEMS HOST WORK_DIR)
 		message(FATAL_ERROR "guest_test.cmake: ${required} is not set")
 	endif()
 endforeach()
-foreach(flag IN ITEMS SELFTEST LOCKSTEP SAME_AS_STOCK)
+foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SAME_AS_STOCK)
 	if(NOT DEFINED ${flag})
 		set(${flag} 0)
 	endif()
@@ -503,6 +512,9 @@ endif()
 if(DEFINED PCSX2_VU_THREAD AND PCSX2_VU_THREAD)
 	list(APPEND limits -pcsx2-vu-thread)
 endif()
+if(DEFINED INTERPRETERS_REFERENCE AND NOT "${INTERPRETERS_REFERENCE}" STREQUAL "")
+	list(APPEND limits -interpreters "${INTERPRETERS_REFERENCE}")
+endif()
 # The modules of compiled code from another folder than the host's own (a
 # game's folder, with another runtime than its own: game.ps1 -Modules).
 if(DEFINED MODULES AND NOT "${MODULES}" STREQUAL "")
@@ -524,6 +536,9 @@ if(DEFINED VU_PS2N AND NOT "${VU_PS2N}" STREQUAL "" AND NOT "${VU_PS2N}" STREQUA
 	set(vu_ps2n -vu-ps2n ${VU_PS2N} -vu-programs "${WORK_DIR}/vu-programs-")
 	if(DEFINED VU_CAPTURE AND NOT "${VU_CAPTURE}" STREQUAL "")
 		list(APPEND vu_ps2n -vu-capture "${VU_CAPTURE}")
+	endif()
+	if(DEFINED VU_STEP_COUNTS AND NOT "${VU_STEP_COUNTS}" STREQUAL "")
+		list(APPEND vu_ps2n -vu-step-counts "${VU_STEP_COUNTS}")
 	endif()
 	# With the EE's compiled code switched off, or by itself: every block of
 	# micro code interpreted.
@@ -559,6 +574,45 @@ if(DEFINED SYNC_AGAINST AND NOT "${SYNC_AGAINST}" STREQUAL "")
 endif()
 if(DEFINED SYNC_DETAIL AND NOT "${SYNC_DETAIL}" STREQUAL "")
 	list(APPEND limits -sync-detail ${SYNC_DETAIL})
+endif()
+
+if(INTERPRETERS)
+	# Every processor's code interpreted, first by the interpreters' loops, then
+	# by their own forms of it; the second run is held to the first at every
+	# event test.
+	message("--- the interpreters' loops ---")
+	ps2n_run("-reference"
+		-out "${WORK_DIR}/guest-reference.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static off ${image} ${vu_ps2n} ${vu_interpreted} ${iop_ps2n} ${iop_interpreted}
+		-interpreters reference
+		-trace "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The run by the interpreters' loops ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). Log: ${WORK_DIR}/core-reference.log")
+	endif()
+
+	message("--- the interpreters' own forms ---")
+	ps2n_run(""
+		-out "${WORK_DIR}/guest.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static off ${image} ${vu_ps2n} ${vu_interpreted} ${iop_ps2n} ${iop_interpreted}
+		-trace "${WORK_DIR}/forms.trace"
+		-trace-against "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The run by the interpreters' own forms ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). "
+			"Records of both runs: ${WORK_DIR}/reference.trace, ${WORK_DIR}/forms.trace. Log: ${WORK_DIR}/core.log")
+	endif()
+
+	execute_process(
+		COMMAND "${CMAKE_COMMAND}" -E compare_files "${WORK_DIR}/guest-reference.txt" "${WORK_DIR}/guest.txt"
+		RESULT_VARIABLE differs)
+	if(NOT differs STREQUAL "0")
+		message(FATAL_ERROR "The two runs printed different output: ${WORK_DIR}/guest-reference.txt, ${WORK_DIR}/guest.txt")
+	endif()
+
+	file(REMOVE "${WORK_DIR}/reference.trace" "${WORK_DIR}/forms.trace")
+	message("The run by the interpreters' own forms and the run by their loops are the same, event test by event test")
+	return()
 endif()
 
 if(LOCKSTEP)

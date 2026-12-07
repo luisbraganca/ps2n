@@ -1123,3 +1123,25 @@ the ring made 256 KB, every run of Jak and Daxter and Killzone crashed within
 seconds, each after the EE thread had wrapped to the ring's start while the VU
 thread was still at it. docs/app-log.md, "The ring's defect on PCSX2's own code,
 and reported (2026-12-06)".
+
+A new game's first session was then made faster by two routes at once (ADR
+0080: "Let's work on these 2 items"). Timed for the first time as users play
+it, VU1 on PCSX2's VU thread and the picture drawn, Jak and Daxter's first
+session took 115 s where stock PCSX2 took 42 and the console 139, and fell
+behind the console for some 40 s of them. The interpreters were made faster
+without changing any result of a run: the VU's plans carried out by a function
+for each step, which jumps to the next; the upper instructions' steps made for
+their clamping modes; the commonest pairs of steps carried out by one function;
+the EE's blocks linked to the block that followed them, and their steps carried
+out by functions of their own, the time counted once a block. The interpreters
+as they were stay in the runtime as the reference, and a new kind of test holds
+the new ones to them at every event test. With a profile of play on both sides,
+first sessions took 22% less time in Jak and Daxter, 8% in Gran Turismo 3 and
+25% in Killzone, and on this computer every one now keeps the console's pace;
+compiled play is unchanged. Then, at the maintainer's word, the wizard plays a
+new game's opening by itself, out of sight, pressing START and CROSS, and
+compiles what it met before the game is first played. Jak and Daxter's first
+session then took about 35 s and Gran Turismo 3's 18.5, as long as stock
+PCSX2's or less, for up to five minutes more in the wizard. Killzone's opening
+stops where its profile wants a name typed in. docs/app-log.md, "First sessions
+(ADR 0080)".

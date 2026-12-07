@@ -231,6 +231,24 @@ is none at the PC: its steps one by one, each as the recompiler decided
 (`blocks::Step`), then the end of the block as rule 2 has it. So the
 interpreter is not PCSX2's interpreter; in time it is PCSX2's recompiler.
 
+It does that by a form of the block's steps of its own (ADR 0080), made when it
+first carries the block out:
+- **For each step, a function of the runtime's** that goes on to the next
+  step's itself: for a plain instruction, one made for that instruction from
+  the same semantics as compiled code's; for every other step, one that does
+  what the loop over the steps does with it.
+- **Each step's place in the block's time is counted when the form is made**
+  (`blocks::FormStep::cum`). The time is then added up where the loop would
+  hand it on (a step that is not plain, the block's end), and the
+  interpreter's count of what it interpreted where anything can look at it.
+- **A block keeps the block it went on to.** It is taken without the
+  dispatcher's lookups while nothing has been formed or thrown away
+  (`blocks::epoch`) and compiled code is as it was.
+
+The loop over the steps stays, as the reference those ways are held to
+(`ps2n-host -interpreters reference`; the `interpreters` tests compare the two
+at every event test).
+
 ### Compiled code
 
 Where a block begins is decided by execution, and where it ends by history,
@@ -1152,6 +1170,22 @@ interpreter runs a plan step by step on the machine's own registers
 (`step::Mem`). Compiled code calls the same functions on locals
 (`step::Locals`, `vu_recomp.h`), so the two cannot differ in what a step
 does, only in where it keeps the registers meanwhile.
+
+The interpreter has a form of each plan of its own (ADR 0080; `IStep` in
+`runtime/vu_interp.cpp`), made with the plan and never written down or
+compared:
+- for each step, a function that carries the step's own function out with the
+  step's operands and goes on to the next step's itself;
+- for an upper instruction's step in the clamp modes None and Normal, such a
+  function made for its kind, its second operand and whether it writes ACC,
+  sets flags and writes all four components;
+- for two steps that always come one after the other (VI registers loaded
+  where a block begins, an address and the quadword loaded or stored there, a
+  branch's comparison), one function for both.
+
+The same step functions run in the same order on the same data either way.
+The loop over the steps stays as the reference (`ps2n-host -interpreters
+reference`).
 
 **Compiled blocks.** `ps2n-recomp vu` writes one C++ function for each plan
 of a capture (below): the plan's steps in order, each a call of the step's

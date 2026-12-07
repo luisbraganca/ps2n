@@ -8,7 +8,7 @@
 //
 //   ps2n-wizard [--kit <folder>] [--image <disc image>] [--bios <BIOS image>]
 //               [--shots <folder>] [--auto [--until <step>]]
-//               [--without-pcsx2 [--fetch-patches]]
+//               [--without-pcsx2 [--fetch-patches]] [--no-opening]
 //               [--update <folder> | --updates <folder>]
 //
 // --kit names the folder kit.ps1 made, where this program is not in it (a
@@ -18,6 +18,9 @@
 // the step --until names (1 to 5); --without-pcsx2 does not look for an
 // installed PCSX2's archive of patches, as on a computer without PCSX2, and
 // --fetch-patches then fetches it as if the user had asked: for checks.
+// --no-opening leaves out the game's opening the wizard runs by itself after the
+// recompile (opening.h, docs/adr/0080): a folder made from the disc alone, for
+// checks that want one.
 // --update brings the games made earlier at a folder (a game's folder, or one
 // that holds games) up to date without a window, a line written for each, and
 // ends with 0 when none failed; --updates opens the window of the games made
@@ -94,6 +97,7 @@ int main(int argc, char* argv[])
 	bool automatic = false;
 	bool without_pcsx2 = false;
 	bool fetch_patches = false;
+	bool opening = true;
 	int until = 5;
 	const QStringList arguments = QCoreApplication::arguments();
 	for (qsizetype i = 1; i < arguments.size(); i++)
@@ -116,6 +120,8 @@ int main(int argc, char* argv[])
 			without_pcsx2 = true;
 		else if (arg == QStringLiteral("--fetch-patches"))
 			fetch_patches = true;
+		else if (arg == QStringLiteral("--no-opening"))
+			opening = false;
 		else if (arg == QStringLiteral("--update") && has_value)
 			update = arguments[++i];
 		else if (arg == QStringLiteral("--updates") && has_value)
@@ -155,6 +161,7 @@ int main(int argc, char* argv[])
 	ps2n::wizard::WizardWindow window(kit);
 	if (without_pcsx2)
 		window.WithoutPcsx2(fetch_patches);
+	window.state().opening = opening;
 	window.show();
 	if (!updates.isEmpty())
 		window.ShowUpdates(QDir(updates).absolutePath(), shots, automatic);

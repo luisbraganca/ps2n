@@ -399,6 +399,14 @@ namespace
 	// report (Block::noted, Block::missing_noted) holds while it stays the same.
 	u64 s_images_epoch = 1;
 
+	// Whether the interpreter carries code out as it did before it had ways of
+	// its own to go faster (docs/adr/0080), the reference those ways are held
+	// to: every block looked up, its steps by RunRecSteps' loop. Otherwise it
+	// goes on from a block to the one that followed it the last time without
+	// looking it up (ProviderExecute), and carries a block's steps out by its
+	// own form of them (RunRecSteps).
+	bool s_reference = false;
+
 	void FlushCache()
 	{
 		s_images_epoch++;
@@ -1545,17 +1553,298 @@ namespace
 			s_stats.bios_interpreted[s_after_entry][block.bios_place] += steps;
 	}
 
+#if defined(__clang__)
+	// ---- a block's steps as the interpreter's own form of them carries them out ----
+
+	// For each step of a block, the function of the runtime's own that carries
+	// it out (docs/adr/0080), chosen when the form is made: for an instruction
+	// with nothing more to it (blocks::kPlain), one made for that instruction;
+	// for every other step, one that does what RunRecSteps' loop does with it.
+	// Each goes on to the next step's itself, in the place of returning, so that
+	// where the processor foresees which instruction comes next is the one
+	// before it, and not one place for all. Nothing is added up as the steps
+	// run: what the steps before a point count for is worked out there from
+	// FormStep::cum, counted when the form is made. The form is made when the
+	// interpreter first carries the block out, and goes with the block; the
+	// block's steps are untouched.
+	using EStep = blocks::FormStep;
+	struct EState
+	{
+		const Block* block;
+		// The eighths counted so far less those of the steps before the one being
+		// carried out (EStep::cum): what `cum` is added to, modulo 2^32.
+		u32 base;
+		// EStep::cum of the first step whose eighths the interpreter's count
+		// (s_interpreted_eighths) does not have yet.
+		u32 counted;
+		bool image; // the block is the executable's
+		bool ended; // by an instruction that ends a block without being a branch
+	};
+	using EStepFn = void(PS2N_CC*)(EState& st, const EStep* s);
+
+	// A step's function going on to the next step's: a jump.
+#define PS2N_EE_NEXT(st, s) [[clang::musttail]] return reinterpret_cast<EStepFn>((s)[1].fn)((st), (s) + 1)
+
+	// The interpreter's count brought up to the steps before `cum`, where
+	// something may look at it: as the reference has it at every step.
+	__fi void CountTo(EState& st, u32 cum)
+	{
+		const u32 more = cum - st.counted;
+		s_interpreted_eighths += more;
+		if (st.image)
+			s_interpreted_eighths_in_image += more;
+		st.counted = cum;
+	}
+
+	// An instruction PCSX2's interpreter carries out, which may abandon it
+	// (ProviderCancelInstruction): the count first, the instruction's own too.
+	[[gnu::noinline]] void DelegateStep(EState& st, const EStep* s)
+	{
+		CountTo(st, s->cum + s->step->eighths);
+		Delegate(s->step->insn);
+	}
+
+	// A plain step whose instruction PS2Native has semantics of its own for, as
+	// ExecuteOwn carries it out, made for that instruction. `Fastmem`: a load or
+	// store the recompiler compiled as a direct access (PlainFastmem). `Fpu`: an
+	// FPU instruction, which the clamping mode Full carries out otherwise.
+#define RD in.rd()
+#define RS in.rs()
+#define RT in.rt()
+#define SA in.sa()
+#define SIMM in.simm()
+#define UIMM in.uimm()
+#define FD in.fd()
+#define FS in.fs()
+#define FT in.ft()
+#define PERF in.perfReg()
+#define CREG in.rd()
+#define S(op, fn, args) \
+	template <bool Fastmem, bool Fpu> \
+	void PS2N_CC Plain_##op(EState& st, const EStep* s) \
+	{ \
+		if constexpr (Fastmem) \
+			PlainFastmem(*s->step); \
+		if constexpr (Fpu) \
+		{ \
+			if (FullFpuClampMode()) [[unlikely]] \
+			{ \
+				if (!ExecuteFpuFull(s->step->insn)) \
+					DelegateStep(st, s); \
+				PS2N_EE_NEXT(st, s); \
+			} \
+		} \
+		using namespace ps2n::ee::ops; \
+		Insn in; \
+		in.raw = s->raw; \
+		fn args; \
+		PS2N_EE_NEXT(st, s); \
+	}
+#include "ps2n/r5900_sem_int.inc"
+#include "ps2n/r5900_sem_cop1.inc"
+#include "ps2n/r5900_sem_mmi.inc"
+#include "ps2n/r5900_sem_cop2_ctl.inc"
+#include "ps2n/r5900_sem_cop0.inc"
+#undef S
+#undef CREG
+#undef PERF
+#undef FT
+#undef FS
+#undef FD
+#undef UIMM
+#undef SIMM
+#undef SA
+#undef RT
+#undef RS
+#undef RD
+
+	// A VU0 instruction of the EE's (COP2) that RunRecStep would carry out with
+	// nothing done first (no sync with VU0's micro program, no cycles taken
+	// into the count, nothing else the step's flags ask for): the instruction
+	// alone, as Cop2Operation carries it out, its flags where the block says
+	// (blocks::kCop2Status, kCop2Mac). Nothing it does looks at what the
+	// interpreter has counted, so the step's eighths are counted where the next
+	// step counts them, as a plain step's are.
+	inline constexpr u16 kCop2Asks = blocks::kCostOnly | blocks::kDisableInterrupts | blocks::kSkippedSyscall | blocks::kFlush |
+									 blocks::kCop2Sync | blocks::kCop2Finish | blocks::kFastmem | blocks::kForcesEventTest |
+									 blocks::kEndsBlock | blocks::kBranch | blocks::kPlain;
+#define VUFLAGS flags
+#define DEST in.dest()
+#define FD in.fd()
+#define FS in.fs()
+#define FT in.ft()
+#define BC in.bc()
+#define FSF in.fsf()
+#define FTF in.ftf()
+#define IMM5 in.imm5()
+#define S(op, fn, args) \
+	void PS2N_CC Cop2_##op(EState& st, const EStep* s) \
+	{ \
+		const u16 info = s->step->info; \
+		const u32 flags = ((info & blocks::kCop2Status) ? ps2n::ee::vu0::kStatus : 0u) | ((info & blocks::kCop2Mac) ? ps2n::ee::vu0::kMac : 0u); \
+		Insn in; \
+		in.raw = s->raw; \
+		ps2n::ee::ops::fn args; \
+		PS2N_EE_NEXT(st, s); \
+	}
+#include "ps2n/r5900_sem_cop2.inc"
+#undef S
+#undef IMM5
+#undef FTF
+#undef FSF
+#undef BC
+#undef FT
+#undef FS
+#undef FD
+#undef DEST
+#undef VUFLAGS
+
+	// The function for a VU0 instruction step, or null.
+	EStepFn Cop2FnOf(const Step& step)
+	{
+		const u32 code = step.insn.raw;
+		if ((step.info & kCop2Asks) || (code >> 26) != 022 || ((code >> 21) & 31) < 020)
+			return nullptr;
+		switch (step.insn.op)
+		{
+#define S(o, fn, args) \
+	case Op::o: \
+		return &Cop2_##o;
+#include "ps2n/r5900_sem_cop2.inc"
+#undef S
+			default:
+				return nullptr;
+		}
+	}
+
+	// Any other plain step: as RunRecSteps' loop carries it out.
+	template <bool Fastmem>
+	void PS2N_CC GenericPlainStep(EState& st, const EStep* s)
+	{
+		Step& step = *s->step;
+		if constexpr (Fastmem)
+			PlainFastmem(step);
+		if (!ExecuteOwn(step.insn)) [[unlikely]]
+			DelegateStep(st, s);
+		PS2N_EE_NEXT(st, s);
+	}
+
+	// A step that is not plain: as RunRecSteps' loop carries it out. A branch
+	// ends the block with its delay slot.
+	void PS2N_CC OtherStep(EState& st, const EStep* s)
+	{
+		Step& step = *s->step;
+		CountTo(st, s->cum);
+		u32 eighths = st.base + s->cum;
+		if (step.info & blocks::kBranch)
+		{
+			Step* delay = (s[1].step && (s[1].step->info & blocks::kDelaySlot)) ? s[1].step : nullptr;
+			RunRecBranch(*st.block, step, delay, eighths);
+			return;
+		}
+		RunRecStep(step, eighths);
+		// RunRecStep counted the step's eighths itself, and may have taken those
+		// so far into the cycle count (blocks::kFlush).
+		const u32 after = s->cum + step.eighths;
+		st.counted = after;
+		st.base = eighths - after;
+		st.ended |= (step.info & blocks::kEndsBlock) != 0;
+		PS2N_EE_NEXT(st, s);
+	}
+
+	// Past the last step: the block's end, as RunRecSteps' loop has it.
+	void PS2N_CC EndSteps(EState& st, const EStep* s)
+	{
+		CountTo(st, s->cum);
+		const u32 eighths = st.base + s->cum;
+		const Block& block = *st.block;
+		if (st.ended)
+		{
+			EndRecBlock(eighths, true);
+		}
+		else
+		{
+			cpuRegs.pc = block.start + block.size * 4;
+			EndRecBlock(eighths, block.size > 6);
+		}
+	}
+
+	// The function made for a plain step's instruction, or null.
+	EStepFn PlainFnOf(Op op, bool fastmem, bool fpu)
+	{
+		switch (op)
+		{
+#define S(o, fn, args) \
+	case Op::o: \
+		return fpu ? nullptr : (fastmem ? &Plain_##o<true, false> : &Plain_##o<false, false>);
+#include "ps2n/r5900_sem_int.inc"
+#include "ps2n/r5900_sem_mmi.inc"
+#include "ps2n/r5900_sem_cop2_ctl.inc"
+#include "ps2n/r5900_sem_cop0.inc"
+#undef S
+#define S(o, fn, args) \
+	case Op::o: \
+		return fastmem ? (fpu ? &Plain_##o<true, true> : &Plain_##o<true, false>) : (fpu ? &Plain_##o<false, true> : &Plain_##o<false, false>);
+#include "ps2n/r5900_sem_cop1.inc"
+#undef S
+			default:
+				return nullptr;
+		}
+	}
+
+	EStepFn FormFnOf(const Step& step)
+	{
+		if (!(step.info & blocks::kPlain))
+		{
+			if (const EStepFn fn = Cop2FnOf(step))
+				return fn;
+			return &OtherStep;
+		}
+		const bool fastmem = (step.info & blocks::kFastmem) != 0;
+		if (const EStepFn fn = PlainFnOf(step.insn.op, fastmem, step.insn.is(ps2n::r5900::F_FPU)))
+			return fn;
+		return fastmem ? &GenericPlainStep<true> : &GenericPlainStep<false>;
+	}
+
+	[[gnu::noinline]] void MakeForm(Block& block)
+	{
+		const size_t count = block.steps.size();
+		block.form.resize(count + 1);
+		u32 cum = 0;
+		for (size_t i = 0; i < count; i++)
+		{
+			Step& step = block.steps[i];
+			block.form[i] = {reinterpret_cast<void*>(FormFnOf(step)), &step, cum, step.insn.raw};
+			cum += step.eighths;
+		}
+		block.form[count] = {reinterpret_cast<void*>(&EndSteps), nullptr, cum, 0};
+	}
+#endif
+
 	// Carries out the steps of `block` from step `first` on, with `eighths`
 	// counted so far, and ends the block.
 	void RunRecSteps(Block& block, size_t first, u32 eighths)
 	{
-		bool ended = false; // by an instruction that ends a block without being a branch
 		const size_t count = block.steps.size();
 		CountRecSteps(block, count - first);
 		if (block.factor != 1) [[unlikely]]
 			s_stats.interpreted_doubled += count - first;
 		s_interpreting_image = block.where == kWhereImage;
 
+#if defined(__clang__)
+		// By the interpreter's own form of the steps, unless it is the reference.
+		if (!s_reference) [[likely]]
+		{
+			if (block.form.empty()) [[unlikely]]
+				MakeForm(block);
+			const EStep* at = &block.form[first];
+			EState st{&block, eighths - at->cum, at->cum, s_interpreting_image, false};
+			reinterpret_cast<EStepFn>(at->fn)(st, at);
+			return;
+		}
+#endif
+
+		bool ended = false; // by an instruction that ends a block without being a branch
 		for (size_t i = first; i < count; i++)
 		{
 			Step& step = block.steps[i];
@@ -1909,32 +2198,74 @@ namespace
 		if (!s_bios_looked_for)
 			UseBios();
 
+		// The block the interpreter carried out last (null after compiled code),
+		// and blocks::epoch when it ended: while that stays what it was, the
+		// block has not gone (blocks::Collect counts it up), and the block it
+		// went on to the last time it looked one up (Block::next) is still the
+		// one at that PC, if it was looked up while what the provider has in use
+		// was what it is (docs/adr/0080). Set here, past fastjmp_set, so that an
+		// instruction abandoned (ProviderCancelInstruction) begins without it.
+		Block* last = nullptr;
+		u64 last_epoch = 0;
+
 		for (;;)
 		{
 			s_unwind_requested = false;
 
 			const u32 pc = cpuRegs.pc;
-			if (const StaticFn fn = Lookup(pc))
+			Block* block;
+			if (last && last_epoch == blocks::epoch && last->next_epoch == last_epoch && last->next_pc == pc &&
+				last->next_images == s_images_epoch && last->next_dispatching == s_dispatching && !s_reference) [[likely]]
 			{
-				s_stats.static_entries++;
-				const u32 next = fn(pc);
-				if (next != kUnwind)
-					cpuRegs.pc = next;
-				continue;
+				// Lookup(pc) gave no compiled code then, and blocks::Find(pc)
+				// that block.
+				block = last->next;
 			}
-
-			Block* block = blocks::Find(pc);
-			if (!block)
+			else
 			{
-				block = FormRecBlock(pc);
-				// Forming the block at an executable's entry point is what
-				// chooses its image: its compiled code runs from this very
-				// block on.
-				if (Lookup(pc))
+				if (const StaticFn fn = Lookup(pc))
+				{
+					s_stats.static_entries++;
+					last = nullptr;
+					const u32 next = fn(pc);
+					if (next != kUnwind)
+						cpuRegs.pc = next;
 					continue;
+				}
+
+				block = blocks::Find(pc);
+				if (!block)
+				{
+					block = FormRecBlock(pc);
+					// Forming the block at an executable's entry point is what
+					// chooses its image: its compiled code runs from this very
+					// block on.
+					if (Lookup(pc))
+					{
+						last = nullptr;
+						continue;
+					}
+				}
+				// A block that ended before blocks::epoch last moved is still
+				// there to be written to, even if it has been thrown away: only
+				// Collect() makes a block go, and it counts the epoch up.
+				if (last && last_epoch == blocks::epoch)
+				{
+					last->next_pc = pc;
+					last->next = block;
+					last->next_epoch = blocks::epoch;
+					last->next_images = s_images_epoch;
+					last->next_dispatching = s_dispatching;
+				}
 			}
 			NoteMissing(block, pc);
+			// The block may be thrown away as it runs, and go at the event test
+			// it ends with (blocks::Collect): it is then not the one carried out
+			// last for this.
+			const u64 before = blocks::epoch;
 			RunRecBlock(*block);
+			last = blocks::epoch == before ? block : nullptr;
+			last_epoch = before;
 		}
 	}
 
@@ -1991,6 +2322,11 @@ void ps2n::ee::SetStaticCodeEnabled(bool enabled)
 {
 	s_static_enabled = enabled;
 	FlushCache();
+}
+
+void ps2n::ee::SetInterpreterReference(bool reference)
+{
+	s_reference = reference;
 }
 
 void ps2n::ee::SetCallSitesEnabled(bool enabled)

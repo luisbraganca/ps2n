@@ -211,7 +211,28 @@ build\measure\<tree> -Module on -RuntimeLto on -RuntimePgo use
 -RuntimePgoData build\pgo\runtime-windows.profdata -Game none -GameMore
 none -GameCapture none -Bios none -BiosCapture none -VuCapture none
 -VuSelftestCapture none -IopCapture none -IopSelftestCapture none -Wizard
-off` (ADR 0077's, `tree-p07`, was deleted after it). On Linux `ps2n-host -profile` (through
+off` (ADR 0077's, `tree-p07`, was deleted after it).
+
+The interpreters' own ways to go faster (ADR 0080: the VU's steps and the EE's
+by functions of their own, each going on to the next; the VU's upper
+instructions' steps made for their modes, and two steps by one function; the
+EE's blocks going on to the block that followed them) can each be put back as
+they were, in one build: `ps2n-host -interpreters reference` (all of them),
+`reference-ee`, `reference-vu`, `generic-vu` (the VU's steps each by its own
+function, none made for modes or pairs), `unpaired-vu` (none made for pairs);
+`game.ps1 -Interpreters`, `time-turns.ps1` side option
+`+arg:Interpreters:<way>`. So one build times each against the reference, in
+turns, and holds it to the reference (`build\measure\first80-gate.ps1`: the
+four timed sessions as first sessions, both ways, every fingerprint, sync
+point, count and capture the same). `ps2n-host -vu-step-counts <file>`
+(`game.ps1 -VuStepCounts`) writes how often the VU interpreter carried out
+each kind of step, two kinds one after the other, and the upper instructions'
+steps by their modes. A build without a profile of play takes the interpreters
+as they were 27% longer on Jak and Daxter's first session than 0.8's release:
+the gain of a change to the interpreters is measured in the end on runtimes
+built with profiles counted anew from their own code.
+
+On Linux `ps2n-host -profile` (through
 `tests/guest_test.cmake -DPROFILE=1`) says it by kind of code and by
 function, without lines, a sample for every millisecond the thread ran,
 and names what called each of the system's functions, with where in the
@@ -466,7 +487,33 @@ newer programs change of the game (ADR 0072), saying why
 the folder had its counts, counts once more after a session
 (`work\count-again.txt`). For checks, `ps2n-wizard --update <folder>` does
 it without a window, a line written for each game, and `--updates <folder>
---shots <folder> [--auto]` opens the window and saves it as a picture. The game never starts with anything left to compile: before the
+--shots <folder> [--auto]` opens the window and saves it as a picture.
+
+The wizard plays a new game's opening by itself and compiles what it met
+(ADR 0080; `wizard/opening.cpp`, its rules in `wizard/opening_plan.h` with
+unit tests). After the recompile, and before the folder is packaged, the
+kit's runtime runs the game from boot with the recompile's modules
+(`-modules`), out of sight: on Windows on a desktop of its own
+(`ps2n-opening`). It runs on copies in `work\opening\run`: the BIOS images,
+the game's settings and patch files, and two memory cards formatted empty
+(folder cards, each `_pcsx2_superblock` the first block of a formatted 8 MB
+card). VU1 is on the CPU thread, the picture drawn with Vulkan; START is
+pressed at frame 600, then CROSS and START in turn every 300 frames (`-pad`).
+It ends at 10,800 frames or 270 s, sooner where it has met nothing new for
+2,400 frames past frame 4,800 (`-progress-met`, whose progress line counts
+the code met), or at Skip (`-stop-file`). What it met is written down as a
+session's is, into `captures\opening-<time>`, which `mergeCaptures` takes
+before the sessions. An incremental compile then links modules into
+`work\opening\modules`, which take the recompile's place. A watchdog ends a
+run silent for 90 s (150 before its first progress line) or past its time
+by 60 s. Where the run or that compile fails, the captures, `merged.txt`,
+`functions-ran.txt` and `work\compiled-from.txt` are put back from
+`work\opening\before`, and the folder is as made from the disc alone. Only a
+folder no session has been merged into runs it. `ps2n-wizard --no-opening`
+leaves it out: for checks, and for a first session compared with a release
+before it, whose folders had no opening.
+
+The game never starts with anything left to compile: before the
 runtime, the launcher runs `ps2n-remake --before-play`, which compiles
 what is left in the same window (and waits for a compile already
 running), and starts the game only when it ends with 0; Later there
@@ -751,7 +798,11 @@ compiled ahead of time; a test program's micro code is interpreted, no
 build having captured it, and its IOP code runs compiled where the host
 has the block, as it has the BIOS's modules' with a game's capture built
 in), `lockstep` (the compiled run compared with the interpreted one at
-every event test, the IOP's state in the fingerprint), `same-as-stock`
+every event test, the IOP's state in the fingerprint), `interpreters` (ADR
+0080: every processor's code interpreted, first by the interpreters as they
+were, `ps2n-host -interpreters reference`, then by the ways of their own they
+have since to go faster, the second run compared with the first at every
+event test), `same-as-stock`
 (ADR 0011: the compiled run compared with a stock run at every sync
 point: place, cycle count, the IOP's PC and cycle count, and the
 registers, VU0's, VU1's and the IOP's among them), for the `programs`
@@ -835,8 +886,8 @@ fifty pages, on a thread whose stack Windows commits a page at a time.
 A failing test's files are in `build\windows-clang\ps2n\tests\<test name>`:
 `core.log` (PCSX2's log), `guest.txt`, `actual.txt`.
 
-A `lockstep` failure names the event test where the runs part, a
-`same-as-stock` failure the sync point. The execution model's "Comparing
+A `lockstep` or `interpreters` failure names the event test where the runs
+part, a `same-as-stock` failure the sync point. The execution model's "Comparing
 two runs" says how to go from there (`ps2n-host -sync`, `-sync-against`,
 `-sync-detail`; they work under stock PCSX2 too).
 
@@ -1238,12 +1289,14 @@ What has gone wrong before:
   Files/PCSX2/resources/patches.zip'`). Without it the run ends at once with
   4, "the game's patches need PCSX2's archive of them" (2026-12-04).
 - **A session run again whole from a freshly made folder is a first session:**
-  most of its code is interpreted, and it is slow. It is a check, not a
+  what the game's opening did not meet is interpreted (until ADR 0080 the
+  wizard played no opening, and most of the code was). It is a check, not a
   timing. To compare a first session with the release before, run both
   versions' check folders alone on the computer, in turns
-  (`build\measure\release-07-first2.ps1`): 0.7's took 5% longer on Windows
-  than 0.6's, the vector units' interpreter the same code at another address
-  (docs/app-log.md, 0.7).
+  (`build\measure\release-07-first2.ps1`), this version's made again with
+  `ps2n-wizard --no-opening` where the one before had no opening: 0.7's took
+  5% longer on Windows than 0.6's, the vector units' interpreter the same
+  code at another address (docs/app-log.md, 0.7).
 - **The PS2Native folders made from the release are compared with the
   downloads,** file for file, their games and PCSX2's patches aside: the
   zip's entries hashed against `build\kit`, the tarball unpacked against

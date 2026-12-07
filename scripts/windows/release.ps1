@@ -27,10 +27,11 @@ has gone wrong before.
             made with Windows' own tar.exe; its SHA-256
   unpacked  the download unpacked elsewhere and tried with nothing but Windows
             on PATH: its runtime reads a disc (-Disc), its wizard makes a game
-            from its disc image with every default (-Image), then finds that
-            folder up to date, and a session of that game (-Session) is run
-            again whole from the folder made. Its code is interpreted there,
-            as in a first session: slow, and a check, not a timing
+            from its disc image with every default (-Image), the game's
+            opening played and compiled too, then finds that folder up to
+            date, and a session of that game (-Session) is run again whole
+            from the folder made: a first session, what the opening did not
+            meet interpreted, and a check, not a timing
   earlier   a copy of that game's folder as the release before made it
             (-Earlier) brought up to date by this download's wizard, compiled
             by its own ps2n-remake --before-play, the start of the session run

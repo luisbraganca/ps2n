@@ -561,16 +561,27 @@ namespace ps2n::wizard
 			merged.insert(line.trimmed());
 		const QDir sessions(QDir(m_in.folder).filePath(QStringLiteral("sessions")));
 		const QString order = QDir(own).filePath(QStringLiteral("functions-ran.txt"));
+		// Where what was met is written down: each session's folder; and, before
+		// them, the record of the game's opening the wizard ran before the game
+		// was first played (captures/opening-<time>, docs/adr/0080), which came
+		// first. Each by the name merged.txt knows it by.
+		std::vector<std::pair<QString, QString>> sources;
+		const QDir captures(own);
+		for (const QString& opening : captures.entryList({QStringLiteral("opening-*")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+			sources.push_back({opening, captures.filePath(opening)});
 		for (const QString& session : sessions.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+			sources.push_back({session, sessions.filePath(session)});
+		for (const auto& [session, where] : sources)
 		{
+			const QDir from_dir(where);
 			bool held = merged.count(session) != 0;
 			for (const auto& [kind, command] : kinds)
 			{
 				const QString name = QString::fromLatin1(kind) + QStringLiteral(".toml");
-				if (QFileInfo::exists(QDir(sessions.filePath(session)).filePath(name)) && !QFileInfo::exists(QDir(own).filePath(name)))
+				if (QFileInfo::exists(from_dir.filePath(name)) && !QFileInfo::exists(QDir(own).filePath(name)))
 					held = false;
 			}
-			const QString ran = QDir(sessions.filePath(session)).filePath(QStringLiteral("functions-ran.txt"));
+			const QString ran = from_dir.filePath(QStringLiteral("functions-ran.txt"));
 			if (QFileInfo::exists(ran) && !QFileInfo::exists(order))
 				held = false;
 			if (held)
@@ -587,7 +598,7 @@ namespace ps2n::wizard
 			for (const auto& [kind, command] : kinds)
 			{
 				const QString name = QString::fromLatin1(kind) + QStringLiteral(".toml");
-				const QString from = QDir(sessions.filePath(session)).filePath(name);
+				const QString from = from_dir.filePath(name);
 				if (!QFileInfo::exists(from))
 					continue;
 				// The first one too as the merge writes it, so that the file

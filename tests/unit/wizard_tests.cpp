@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The wizard's rules that need neither Qt nor PCSX2: what a file of C++
 // includes (wizard/include_closure.h, docs/adr/0072), by which a game's folder
-// knows what a changed header is part of; and where the headers of a game's code
-// have their inline assembly (docs/adr/0073).
+// knows what a changed header is part of; where the headers of a game's code
+// have their inline assembly (docs/adr/0073); and the game's opening the wizard
+// runs by itself (wizard/opening_plan.h, docs/adr/0080).
 #include "testing.h"
 
 #include "include_closure.h"
+#include "opening_plan.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -163,6 +166,52 @@ TEST_CASE(inline_assembly_is_in_asm_h_alone) {
     }
     CHECK(headers > 10);
     CHECK(pieces == 16);
+}
+
+// The game's opening the wizard runs (wizard/opening_plan.h, docs/adr/0080).
+
+TEST_CASE(the_opening_presses_start_then_cross_and_start_in_turn) {
+    const std::vector<std::string> lines = ps2n::wizard::opening::PadScript(2000);
+    std::vector<std::string> presses;
+    for (const std::string& line : lines)
+        if (!line.empty() && line[0] != '#')
+            presses.push_back(line);
+    CHECK(presses.size() == 5);
+    CHECK(presses[0] == "600 start 4");
+    CHECK(presses[1] == "900 cross 4");
+    CHECK(presses[2] == "1200 start 4");
+    CHECK(presses[4] == "1800 start 4");
+    // Every press within the frames the opening runs: 35 of them, the last at its last frame.
+    CHECK(ps2n::wizard::opening::PadScript().back() == "10800 start 4");
+}
+
+TEST_CASE(the_opening_stops_where_nothing_new_is_met_for_a_while) {
+    ps2n::wizard::opening::Quiet quiet;
+    // Not before kLeastFrames, however quiet.
+    CHECK(!quiet.Note(60, 10));
+    CHECK(!quiet.Note(3000, 10));
+    // New code keeps it going.
+    CHECK(!quiet.Note(4800, 11));
+    CHECK(!quiet.Note(7100, 11));
+    CHECK(quiet.Note(7200, 11));
+    // And again after more is met.
+    CHECK(!quiet.Note(7260, 12));
+    CHECK(quiet.Note(9660, 12));
+}
+
+TEST_CASE(the_openings_memory_card_is_formatted_for_pcsx2) {
+    const std::vector<uint8_t> block = ps2n::wizard::opening::FormattedSuperblock();
+    // PCSX2 reads the whole first block, and takes a card whose superblock has
+    // this byte of the format's name for formatted (FolderMemoryCard::IsFormatted).
+    CHECK(block.size() == 0x2000);
+    CHECK(block[0x16] == 0x6F);
+    CHECK(std::string(reinterpret_cast<const char*>(block.data()), 28) == "Sony PS2 Memory Card Format ");
+    CHECK(std::string(reinterpret_cast<const char*>(block.data() + 0x1c), 7) == "1.2.0.0");
+    // 512-byte pages, two to a cluster, 8,192 clusters: an 8 MB card.
+    CHECK(block[0x28] == 0x00 && block[0x29] == 0x02);
+    CHECK(block[0x30] == 0x00 && block[0x31] == 0x20 && block[0x32] == 0 && block[0x33] == 0);
+    CHECK(block[0x150] == 2);
+    CHECK(block[0x200] == 0xFF);
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }

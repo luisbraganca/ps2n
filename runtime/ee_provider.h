@@ -34,6 +34,11 @@ namespace ps2n::ee
 	/// which a run must be indistinguishable from. On by default.
 	void SetStaticCodeEnabled(bool enabled);
 
+	/// Whether the interpreter carries code out as it did before it had ways of
+	/// its own to go faster (docs/adr/0080): the reference those ways are held
+	/// to, which a run must be indistinguishable from. Off by default.
+	void SetInterpreterReference(bool reference);
+
 	/// Whether dispatch() remembers the compiled function it found for a call
 	/// whose target is only known at run time, so that compiled code makes the
 	/// next call there itself (callSites in ps2n/recomp.h). On by default; off,

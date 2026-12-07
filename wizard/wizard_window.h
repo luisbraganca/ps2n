@@ -38,6 +38,10 @@ namespace ps2n::wizard
 		QString folder;
 		QString patch_archive; // PCSX2's archive of patches: an installed PCSX2's, or the one this folder keeps (patches.h)
 		bool fetch_patches_unasked = false; // for checks: fetched where there is none, as if the user had asked
+		// The game's opening run by itself after the recompile, and what it met
+		// compiled, before the game is first played (opening.h; docs/adr/0080).
+		// Off for checks that want a folder made from the disc alone (--no-opening).
+		bool opening = true;
 	};
 
 	class WizardWindow final : public QWizard

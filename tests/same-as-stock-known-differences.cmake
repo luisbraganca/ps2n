@@ -38,7 +38,7 @@ set(PROGRAMS_DIFFERS_same-as-stock)
 # Programs whose run does not repeat from one run to the next when the runtime
 # is built with link-time optimization (PS2N_RUNTIME_LTO, cmake/ps2n-inject.cmake),
 # under stock PCSX2 as under PS2Native. The comparisons of two runs of them
-# (same-as-stock, lockstep, lockstep-no-stack) are then disabled, and CTest
+# (same-as-stock, lockstep, lockstep-no-stack, interpreters) are then disabled, and CTest
 # lists them as not run; without link-time optimization they run and pass.
 # Found on 2026-11-21 (docs/app-log.md, "The runtime itself").
 #

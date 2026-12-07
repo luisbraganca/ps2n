@@ -3,6 +3,7 @@
 #include "wizard_window.h"
 
 #include "game_settings.h"
+#include "opening.h"
 #include "package.h"
 #include "patches.h"
 #include "pipeline.h"
@@ -67,6 +68,13 @@ namespace ps2n::wizard
 		QString Html(const QString& text)
 		{
 			return text.toHtmlEscaped();
+		}
+
+		// A text file's contents, or nothing where there is none.
+		QString ReadText(const QString& path)
+		{
+			QFile file(path);
+			return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll()) : QString();
 		}
 
 		// A path chooser: a line to type or paste a path into, and Browse.
@@ -593,7 +601,9 @@ namespace ps2n::wizard
 			SettingsWindow* m_pages = nullptr;
 		};
 
-		// 4. The recompile.
+		// 4. The recompile; then the game's opening, run by itself out of sight,
+		// and what it met compiled before the game is first played (opening.h,
+		// docs/adr/0080).
 		class CompilePage final : public Page
 		{
 		public:
@@ -601,14 +611,21 @@ namespace ps2n::wizard
 				: Page(window)
 			{
 				setTitle(tr("Recompiling"));
-				setSubTitle(tr("The game's code and the BIOS's are translated and compiled for this computer, with the "
-							   "compiler that came with PS2Native. It takes a few minutes."));
+				setSubTitle(tr("The game's code and the BIOS's are translated and compiled for this computer, with the compiler that "
+							   "came with PS2Native. Then the game's opening plays by itself, out of sight, and what it ran is compiled "
+							   "too, so that your first session finds it compiled. It takes a few minutes."));
 				auto* layout = new QVBoxLayout(this);
 				m_stage = new QLabel(this);
 				m_stage->setWordWrap(true);
 				layout->addWidget(m_stage);
+				auto* row = new QHBoxLayout();
 				m_bar = new QProgressBar(this);
-				layout->addWidget(m_bar);
+				row->addWidget(m_bar, 1);
+				m_skip = new QPushButton(tr("Skip"), this);
+				m_skip->setToolTip(tr("Ends the opening here: what it met so far is compiled."));
+				m_skip->setVisible(false);
+				row->addWidget(m_skip);
+				layout->addLayout(row);
 				m_log = new QPlainTextEdit(this);
 				m_log->setReadOnly(true);
 				m_log->setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -623,13 +640,17 @@ namespace ps2n::wizard
 					m_bar->setValue(done);
 				});
 				connect(m_pipeline, &Pipeline::line, this, [this](const QString& text) { m_log->appendPlainText(text); });
-				connect(m_pipeline, &Pipeline::finished, this, [this](bool ok, const QString& error) {
-					m_ok = ok;
-					m_failed = !ok;
-					const QString took = tr("%1 seconds").arg(m_started.secsTo(QDateTime::currentDateTime()));
-					m_stage->setText(ok ? tr("<b>Done</b>, in %1.").arg(took) : tr("<b>It did not work:</b> %1").arg(Html(error)));
-					m_log->appendPlainText(ok ? tr("Done, in %1.").arg(took) : error);
-					emit completeChanged();
+				connect(m_pipeline, &Pipeline::finished, this, [this](bool ok, const QString& error) { Compiled(ok, error); });
+				m_opening = new Opening(this);
+				connect(m_opening, &Opening::progress, this, [this](int frame, int frames) {
+					m_bar->setMaximum(frames);
+					m_bar->setValue(frame);
+				});
+				connect(m_opening, &Opening::line, this, [this](const QString& text) { m_log->appendPlainText(text); });
+				connect(m_opening, &Opening::finished, this, [this](bool ok, const QString& error) { Opened(ok, error); });
+				connect(m_skip, &QPushButton::clicked, this, [this]() {
+					m_skip->setEnabled(false);
+					m_opening->skip();
 				});
 			}
 
@@ -640,36 +661,195 @@ namespace ps2n::wizard
 			{
 				m_ok = false;
 				m_failed = false;
+				m_phase = Phase::Recompile;
 				m_log->clear();
 				m_bar->setValue(0);
+				m_skip->setVisible(false);
 				m_started = QDateTime::currentDateTime();
-				PipelineInput input;
-				input.toolchain = s().kit.toolchain;
-				input.runtime = s().kit.runtime;
-				input.image = s().image;
-				input.bios = s().bios;
-				input.executables = s().executables;
-				input.folder = s().folder;
+				m_input = PipelineInput();
+				m_input.toolchain = s().kit.toolchain;
+				m_input.runtime = s().kit.runtime;
+				m_input.image = s().image;
+				m_input.bios = s().bios;
+				m_input.executables = s().executables;
+				m_input.folder = s().folder;
 				const std::string settings = VMManager::GetGameSettingsPath(s().entry.serial, s().entry.crc);
-				input.cop2_full_sync = PlayedWithFullVu0Sync(s().entry.serial, settings);
-				input.cop2_flag_hack = PlayedWithFlagHack(s().entry.serial, settings);
-				input.fpu_full = PlayedWithFullFpu(s().entry.serial, settings);
-				m_pipeline->start(input);
+				m_input.cop2_full_sync = PlayedWithFullVu0Sync(s().entry.serial, settings);
+				m_input.cop2_flag_hack = PlayedWithFlagHack(s().entry.serial, settings);
+				m_input.fpu_full = PlayedWithFullFpu(s().entry.serial, settings);
+				m_pipeline->start(m_input);
 			}
 
 			void cleanupPage() override
 			{
 				if (m_pipeline->running())
 					m_pipeline->cancel();
+				if (m_opening->running())
+				{
+					m_opening->cancel();
+					PutBack();
+				}
 			}
 
 			bool isComplete() const override { return m_ok; }
 
 		private:
+			enum class Phase
+			{
+				Recompile, // the game's code from its disc alone
+				Opening, // the game's opening run by itself
+				Compile, // what the opening met
+			};
+
+			QDir Folder() const { return QDir(s().folder); }
+
+			// The opening is run for a game whose folder no session has played yet:
+			// one made again over a folder that had sessions keeps what they met.
+			bool OpeningWanted() const
+			{
+				return s().opening &&
+					   ReadText(Folder().filePath(QStringLiteral("captures/merged.txt"))).trimmed().isEmpty();
+			}
+
+			// What the folder's captures and its last compile are, kept before the
+			// opening adds to them, so that they can be put back.
+			QString Before() const { return Folder().filePath(QStringLiteral("work/opening/before")); }
+			QStringList Kept() const
+			{
+				return {QStringLiteral("captures/capture.toml"), QStringLiteral("captures/vu-capture.toml"), QStringLiteral("captures/iop-capture.toml"),
+					QStringLiteral("captures/bios-capture.toml"), QStringLiteral("captures/functions-ran.txt"), QStringLiteral("captures/merged.txt"),
+					QStringLiteral("work/compiled-from.txt")};
+			}
+			void KeepBefore()
+			{
+				QDir(Before()).removeRecursively();
+				QDir().mkpath(Before());
+				for (const QString& name : Kept())
+				{
+					if (QFileInfo::exists(Folder().filePath(name)))
+						QFile::copy(Folder().filePath(name), QDir(Before()).filePath(QFileInfo(name).fileName()));
+				}
+			}
+
+			// The folder as the recompile left it, made from the disc alone: what
+			// the opening wrote down and what it changed of the captures gone.
+			// Once only: what was kept goes with work\opening (Back during the
+			// opening puts it back as the run's end does).
+			void PutBack()
+			{
+				if (QFileInfo::exists(Before()))
+				{
+					for (const QString& name : Kept())
+					{
+						const QString kept = QDir(Before()).filePath(QFileInfo(name).fileName());
+						QFile::remove(Folder().filePath(name));
+						if (QFileInfo::exists(kept))
+							QFile::copy(kept, Folder().filePath(name));
+					}
+				}
+				if (!m_opening->record().isEmpty())
+					QDir(m_opening->record()).removeRecursively();
+				QDir(Folder().filePath(QStringLiteral("work/opening"))).removeRecursively();
+			}
+
+			// The modules the opening's compile linked, put in the place of the
+			// recompile's.
+			bool TakeModules()
+			{
+				const QDir next(Folder().filePath(QStringLiteral("work/opening/modules")));
+				for (const char* kind : {"game", "bios", "vu", "iop"})
+				{
+					const QString name = platform::Module(QString::fromLatin1(kind));
+					if (!QFileInfo::exists(next.filePath(name)))
+						continue;
+					QFile::remove(Folder().filePath(name));
+					if (!QFile::rename(next.filePath(name), Folder().filePath(name)) && !QFile::copy(next.filePath(name), Folder().filePath(name)))
+						return false;
+				}
+				return true;
+			}
+
+			void StartOpening()
+			{
+				m_phase = Phase::Opening;
+				KeepBefore();
+				m_stage->setText(tr("<b>Playing the game's opening</b>, out of sight, to compile what it runs before you play it. "
+									"Skip ends it here."));
+				m_bar->setMaximum(opening::kFrames);
+				m_bar->setValue(0);
+				m_skip->setEnabled(true);
+				m_skip->setVisible(true);
+				OpeningInput input;
+				input.runtime = s().kit.runtime;
+				input.folder = s().folder;
+				input.image = s().image;
+				input.bios = s().bios;
+				m_opening->start(input);
+			}
+
+			void Opened(bool ok, const QString& error)
+			{
+				m_skip->setVisible(false);
+				if (!ok)
+				{
+					m_log->appendPlainText(tr("%1 The game's folder stays as the recompile made it.").arg(error));
+					PutBack();
+					Done(true, QString());
+					return;
+				}
+				m_phase = Phase::Compile;
+				PipelineInput input = m_input;
+				input.incremental = true;
+				input.modules = Folder().filePath(QStringLiteral("work/opening/modules"));
+				QDir().mkpath(input.modules);
+				m_pipeline->start(input);
+			}
+
+			void Compiled(bool ok, const QString& error)
+			{
+				if (m_phase == Phase::Recompile)
+				{
+					if (ok && OpeningWanted())
+					{
+						m_log->appendPlainText(tr("The recompile is done, in %1 seconds.").arg(m_started.secsTo(QDateTime::currentDateTime())));
+						StartOpening();
+						return;
+					}
+					Done(ok, error);
+					return;
+				}
+				// What the opening met, compiled: in the place of the recompile's
+				// modules, or, where that failed, the folder as the recompile left it.
+				if (ok && TakeModules())
+				{
+					QDir(Folder().filePath(QStringLiteral("work/opening"))).removeRecursively();
+					Done(true, QString());
+					return;
+				}
+				m_log->appendPlainText(tr("What the opening met could not be compiled: %1 The game's folder stays as the recompile made it.")
+						.arg(ok ? tr("its modules could not be put in place.") : error));
+				PutBack();
+				Done(true, QString());
+			}
+
+			void Done(bool ok, const QString& error)
+			{
+				m_ok = ok;
+				m_failed = !ok;
+				const QString took = tr("%1 seconds").arg(m_started.secsTo(QDateTime::currentDateTime()));
+				m_stage->setText(ok ? tr("<b>Done</b>, in %1.").arg(took) : tr("<b>It did not work:</b> %1").arg(Html(error)));
+				m_log->appendPlainText(ok ? tr("Done, in %1.").arg(took) : error);
+				emit completeChanged();
+			}
+
 			QLabel* m_stage;
 			QProgressBar* m_bar;
+			QPushButton* m_skip;
 			QPlainTextEdit* m_log;
 			Pipeline* m_pipeline;
+			Opening* m_opening;
+			PipelineInput m_input;
+			Phase m_phase = Phase::Recompile;
 			QDateTime m_started;
 			bool m_ok = false;
 			bool m_failed = false;

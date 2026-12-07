@@ -65,6 +65,17 @@ namespace ps2n::ee::blocks
 		uint16_t info; // StepInfo
 	};
 
+	// One step of the interpreter's own form of a block's steps (ee_provider.cpp,
+	// docs/adr/0080): the function of the runtime's that carries it out, the step,
+	// what the steps before it count for, and its word.
+	struct FormStep
+	{
+		void* fn; // ee_provider.cpp's EStepFn
+		Step* step; // null past the last step
+		uint32_t cum; // the eighths of a cycle of the block's steps before it
+		uint32_t raw; // its word
+	};
+
 	// Block::body before the provider has compared the block with compiled code,
 	// and when it found none that matches.
 	inline constexpr uint8_t kBodyUnknown = 0xFF;
@@ -110,6 +121,19 @@ namespace ps2n::ee::blocks
 		uint64_t missing_noted = 0;
 		uint8_t where = 0;
 		uint8_t bios_place = 0;
+		// The block the interpreter went on to after this one, the last time it
+		// looked one up, and at which PC: still the block at that PC, with no
+		// compiled code to enter there, while blocks::epoch and what the provider
+		// had in use stay what they were then (ee_provider.cpp, docs/adr/0080).
+		bool next_dispatching = false;
+		uint32_t next_pc = 0;
+		Block* next = nullptr;
+		uint64_t next_epoch = 0; // blocks::epoch then; 0: no block followed yet
+		uint64_t next_images = 0; // the provider's epoch of images then
+		// The interpreter's own form of the steps (ee_provider.cpp, docs/adr/0080):
+		// made when it first carries the block out; one more than the steps, the
+		// last ending the block.
+		std::vector<FormStep> form;
 	};
 
 	// What became of the blocks, for the host's report.

@@ -10918,3 +10918,633 @@ toolchain's, removed as links.
   are kept, as 0.6's were.
 - **The next release's `-Earlier`** is the game in 0.8's `check` folder, on
   each system.
+
+## First sessions (ADR 0080)
+
+The maintainer's words of 2026-12-06, "Let's work on these 2 items", were about
+two routes to a faster first session:
+- making the interpreters faster;
+- the wizard running a game's opening and compiling what ran before the game is
+  first played.
+
+The session put a plan to them, which they approved; ADR 0080 has how the words
+are read.
+
+### What the research for the plan found (2026-12-06)
+
+- **How first sessions have been timed.** Every first session in these logs ran
+  without a window, and so with VU1 on the CPU thread (`host/main.cpp`). None
+  was drawn except Gran Turismo 3's. The release's check times one too, beside
+  other work: "a check, not a timing".
+  - Jak and Daxter's timed session as a first session, 8,357 frames:
+    - 0.6's code: 197.4 to 200.0 s;
+    - 0.7's code: 205.8 to 209.6 s (`release-07-first*.log`);
+    - ADR 0077's interpreter: 201.0 and 201.5 s, profiled (`vuplace-c.log`).
+  - Its EE cycles are 41,554,654,904, about 141 s at the console's pace. The
+    session shows 60 frames a second.
+- **Where its time goes** (`profiles-77a\jak-first-c48-r1.txt`, 125,104 samples
+  in 195.5 s): the vector units' interpreter 63,871 samples (51%), the EE's
+  interpreter with its dispatcher 40,389 (32%), the IOP's 7,381 (6%).
+  - **The VU interpreter** (`Exec`, `runtime/vu_interp.cpp`) is one `switch`
+    over 86 kinds of step, about four steps to an instruction pair. A step's
+    modes are tested every time it runs. Its dispatch alone is about a sixth of
+    its samples; the steps' bodies are spread evenly.
+  - **The EE's** (`RunRecSteps`, `runtime/ee_provider.cpp`) decodes a block
+    once. For every instruction it adds three statistics, reads the FPU's
+    clamping setting and makes fastmem's test, and every block goes back
+    through the dispatcher's lookups. The COP2 instructions (VU0 in macro mode)
+    take the slowest path: 12% of the EE interpreter's samples in Jak and
+    Daxter.
+  - **The IOP's** profile is flat: no line is above 0.5% of the run.
+- **The wizard never boots a game.** Two pieces already exist:
+  - `ps2n-remake`'s profile round (ADR 0045) runs a folder's runtime without a
+    window, on copies of what a session began with (`ReplayArguments` and
+    `PrepareRun` in `wizard/remake_main.cpp`).
+  - A run without a window takes scripted presses (`-pad`) and names its
+    captures one by one (`-capture`, `-vu-capture`, `-iop-capture`,
+    `-bios-capture`, `-functions-ran`), written when it ends normally.
+
+### The plan (2026-12-06)
+
+1. **Measure first.**
+   - **A:** the four timed games' sessions as first sessions, on folders 0.8's
+     own wizard makes from the disc alone. They are run against stock PCSX2
+     v2.9.198 built as its releases are, in turns, drawn with Vulkan, the time
+     noted every 300 frames: VU1 on PCSX2's VU thread, then on the CPU thread.
+   - **B:** what an opening would save, with nothing built:
+     - each fresh folder's own runtime run from boot as the wizard would run
+       it, under each way of pressing the controller;
+     - what ran compiled by the folder's own compile;
+     - the session then run on each copy against the copy without.
+
+     The session's own captures, compiled, are the upper bound.
+   - **C:** where the interpreters' time goes:
+     - the profile of the VU thread too;
+     - counts of the VU's steps by kind and mode, and of the EE's blocks;
+     - the ceiling for steps made for their modes;
+     - the noise floor.
+   - The numbers, and whether to build the opening, are put to the maintainer.
+2. **The interpreters,** in this order, each timed and kept only where it gains:
+   1. the EE's bookkeeping out of its loop;
+   2. the VU's steps carried out by functions of their own, each going on to the
+      next; then such functions made for a step's modes; then the blocks' own
+      costs;
+   3. the EE's blocks going on to the next without the dispatcher, its steps by
+      functions of their own, and its COP2 instructions;
+   4. last, only if their counts call for it, the VU's steps two at a time and
+      the IOP.
+3. **The opening in the wizard,** at the maintainer's word after the
+   measurement.
+4. **Put to the maintainer:** first sessions before and after, against stock
+   PCSX2 and the console's pace, with the VU thread on and off; compiled play
+   unchanged; every test on both systems.
+
+### First sessions as users play them (2026-12-06)
+
+Measurement A (`build\measure\first80-a.ps1`, 22:28 to 23:25 UTC):
+- 0.8's download (`build\release\0.8\check\PS2Native`) was copied without its
+  games to `build\measure\first80\PS2Native`.
+- Its own wizard made a folder of each of the four timed games from the disc
+  alone, every default accepted: Jak and Daxter in 16 s, Gran Turismo 3 in
+  13 s, Killzone in 116 s, and Agent Under Fire in 317 s (its executables
+  become a game module of 349 MB).
+- Each timed session was then run whole on its fresh folder against stock
+  PCSX2 v2.9.198 built as its releases are (`build\windows-clang-stock`):
+  three rounds in turns, drawn with Vulkan, the time noted every 300 frames
+  (`first80-turns-F80T.log`, `-F80C.log`).
+
+A replay writes nothing into the folder, so every round is a first session.
+How much each session interpreted:
+- **Jak and Daxter:** 58.56% of the EE's cycles (it loads its code from its
+  data);
+- **Gran Turismo 3:** 31.84%;
+- **Agent Under Fire:** 0.56%, and **Killzone:** 0.24% (their executables
+  hold their code);
+- every game, all its micro code and all its IOP code.
+
+| Seconds, frame 1 to the last | First session | Stock PCSX2 | Times stock's time | CPU, VU, GS threads' processor time, first session |
+|---|---:|---:|---:|---|
+| **VU1 on PCSX2's VU thread** | | | | |
+| Jak and Daxter (8,357 frames) | 114.89 | 41.76 | 2.75 | 100.2, 106.4, 52.3 |
+| Gran Turismo 3 (8,678) | 55.13 | 18.38 | 3.00 | 51.1, 15.0, 8.9 |
+| Agent Under Fire (9,000) | 16.70 | 26.88 | – | 15.5, 6.9, 6.1 |
+| Killzone (9,300) | 74.56 | 33.31 | 2.24 | 41.6, 53.8, 18.6 |
+| **VU1 on the CPU thread** | | | | |
+| Jak and Daxter | 202.24 | 57.56 | 3.51 | 197.4 |
+| Gran Turismo 3 | 67.66 | 20.91 | 3.24 | 65.5 |
+| Agent Under Fire | 37.25 | 27.42 | 1.36 | 36.1 |
+| Killzone | 99.28 | 43.98 | 2.26 | 96.7 |
+
+- **The runs:** every run is the session at every fingerprint, except Agent
+  Under Fire's with the VU thread on. Those leave the session at frame 1,900,
+  on both sides, differently each time (ADR 0051); its times there compare
+  different work.
+- **What holds a first session back, with the VU thread on:**
+  - Jak and Daxter: both threads, the VU thread's interpreter (106 s) and the
+    CPU thread's (100 s);
+  - Gran Turismo 3: the CPU thread (51 s; its VU thread 15 s);
+  - Killzone: the VU thread (54 s against stock's 13.8).
+- **Against the console's pace.** The sessions show 60 frames a second (Jak and
+  Daxter, Gran Turismo 3) or 50 (Killzone, Agent Under Fire), as their EE
+  cycles a frame say. A stretch of 300 frames then takes the console 5 or 6 s.
+
+  | Stretches of 300 frames slower than the console | VU thread on | VU1 on the CPU thread |
+  |---|---|---|
+  | Jak and Daxter (28) | 8; at worst 1.48 times the console's time (frames 3600 to 3900) | 22, 16 of them by half again; at worst 2.51 times |
+  | Gran Turismo 3 (29) | none; at worst 0.93 times | 2; at worst 1.28 times |
+  | Agent Under Fire (30) | none | none; at worst 0.33 times |
+  | Killzone (31) | 4; at worst 1.17 times | 9; at worst 1.62 times |
+
+  Stock PCSX2 is slower than the console in none of them, either way.
+- **What this changes from what was known:** the first session that took about
+  200 s was the release check's way of running it: VU1 on the CPU thread and
+  nothing drawn. Played as users have it, Jak and Daxter's first session runs
+  faster than the console on average on this computer (115 s for 139 s of
+  play), but falls behind it for about 40 s of those 139, and on a computer
+  slower than this one for longer.
+
+### How often the VU interpreter carries out each kind of step (2026-12-06)
+
+`ps2n-host -vu-step-counts <file>` (new, `ps2n::vu::WriteStepCounts`) writes, at a
+run's end, every interpreted plan's steps counted as often as the plan ran: by
+kind, two kinds one after the other, and the upper instructions' steps by
+their modes. The four first sessions (`build\measure\first80\vu-steps-*.txt`,
+VU1 on the CPU thread):
+
+| VU1 | Steps | Steps a block | The commonest kinds |
+|---|---:|---:|---|
+| Jak and Daxter | 50.7 billion | 29.2 | ViLoad 12.6%, FMACa 11.4%, Ea 10.9%, LoadQ 8.0%, StoreQ 6.4%, ViAddK 5.8% |
+| Gran Turismo 3 | 6.6 billion | 26.0 | ViLoad 14.5% |
+| Agent Under Fire | 7.1 billion | 35.2 | ViLoad 12.0% |
+| Killzone | 23.9 billion | 33.4 | ViLoad 14.5%, FMACa 13.6%, Ea 8.7%, LoadQ 5.7% |
+
+- **Steps come in pairs.** Jak and Daxter's commonest twos, by share of the
+  steps: ViLoad then ViLoad 8.1%, Ea then StoreQ 5.1%, EaH then ViAddK 4.6%, Ea
+  then LoadQ 4.6%, ViAddK then LoadQ 3.4%, T0XorH then CondSet 2.8%, T0VfLane
+  then ViSetT 2.6%. Killzone's are the same.
+  - These are what microVU's code for an instruction is made of: VI registers
+    loaded where a block begins, an address and the quadword loaded or stored
+    there, a branch's comparison.
+- **The upper instructions' steps** (FMACa to FMACd) are 17% of Jak and Daxter's
+  VU1 steps, and in VU0's code (on the CPU thread) FMACa alone is 28%.
+  - Most of them set no flags (PCSX2's flag hack).
+  - Jak and Daxter's are in the VU clamp mode Normal, Killzone's in None (its
+    settings from PCSX2's game database).
+
+### The interpreters' first changes (2026-12-06)
+
+Each of these is held to the interpreter as it was, which stays in the runtime
+as the reference: `ps2n-host -interpreters reference` (or `reference-ee`,
+`reference-vu`; `generic-vu` and `unpaired-vu` take the VU's later changes
+away, to time them apart).
+
+- **The VU's plans carried out by functions of their own**
+  (`runtime/vu_interp.cpp`, IStep). A plan's form is made with the plan: for
+  each step, the step's own function from `ps2n/vu_ops.h` with its operands,
+  which goes on to the next step's function itself, a jump
+  (`[[clang::musttail]]`, `preserve_none`). Exec's loop dispatched every step
+  through one indirect jump.
+  - The same functions run in the same order on the same data, so the results
+    are the same by construction.
+  - The plan's steps and its key are untouched; compiled micro code and the
+    captures do not change.
+- **The upper instructions' steps made for their modes.** In the clamp modes
+  None and Normal there is a form for each kind of FMACa to FMACd, each second
+  operand and whether the result goes to ACC: 128 forms. Each comes in four
+  functions: setting flags or none, writing all four components or not. That
+  makes 512 functions, the compiler's from the same step with those bits as
+  constants. In those clamp modes the clamping around each operation falls
+  away.
+- **Two steps that always come one after the other by one function:** the
+  eight pairs above.
+- **The EE's blocks go on to the block that followed them.** Each block keeps
+  the block it went on to the last time the dispatcher looked one up, and at
+  which PC (`Block::next`). While `blocks::epoch` and what the provider has in
+  use stay what they were, that is still the block there, and no compiled code
+  can be entered there, so neither lookup is made.
+  - A block thrown away as it runs is not kept as the one carried out last:
+    the epoch moved while it ran.
+- **The EE's steps carried out by functions of their own**
+  (`runtime/ee_provider.cpp`, the form beside `Block::form`). A plain step
+  gets a function made for its instruction from the same tables of semantics
+  (`ps2n/r5900_sem_*.inc`). Its variants:
+  - a load or store the recompiler made a direct access checks for fastmem's
+    fault;
+  - an FPU instruction checks the clamping mode Full.
+
+  Every other step's function does what the loop did with it.
+  - Nothing is added up as the steps run: each step's form holds the eighths
+    of a cycle of the steps before it. The interpreter's count of what it
+    interpreted is brought up to date where anything can look at it: before any
+    step that is not plain, before an instruction PCSX2's interpreter carries
+    out (which may abandon it), and at the block's end.
+- **Tests:** a new kind, `<suite>/interpreters/<program>`, runs each program
+  interpreted by the reference and then by the new ways, and holds the second
+  to the first at every event test (73 tests).
+  - With the VU's first two changes and the EE's links: 1,440 passed, none
+    skipped.
+  - With the EE's own form as well: 1,440 passed again.
+- **The gate on the four first sessions** (`build\measure\first80-gate.ps1`;
+  the reference and the new ways in one build, `build\measure\tree-f80`). It
+  held the VU's first two changes, the EE's links and its count once a block,
+  and for every game found the same both ways:
+  - every fingerprint of the sound and the pictures every 300 frames;
+  - the captures, byte for byte;
+  - every count in the runtime's report;
+  - every sync point of the first 600 frames (1,779,893 in Jak and Daxter,
+    3,689,361 in Gran Turismo 3, 4,923,422 in Agent Under Fire, 3,831,931 in
+    Killzone);
+  - with the VU thread on, the session at every fingerprint.
+
+  The script said FAIL only because it also compared a report line that names
+  each run's own folder; the lines that name a file are left out since.
+- **The gate again with every change** (the upper instructions' steps in the
+  clamp mode None too, the pairs, the EE's own form; 00:25 to 00:45 UTC): PASS
+  on all four games, the same in everything it compares.
+  - Its runs are not a timing (one each, VU1 on the CPU thread, the pictures
+    fingerprinted, a build without a profile of play), but they show the size:
+
+    | Game | The reference | The new ways |
+    |---|---:|---:|
+    | Jak and Daxter | 275 s | 181 s |
+    | Gran Turismo 3 | 90 s | 71 s |
+    | Agent Under Fire | 52 s | 48 s |
+    | Killzone | 126 s | 88 s |
+
+### Each change timed apart (2026-12-07)
+
+One build without a profile of play (`build\measure\tree-f80`), five sides in
+turns, two rounds, VU1 on PCSX2's VU thread, drawn with Vulkan, the sessions
+as first sessions (`first80-turns-F80E.log`, 00:45 to 01:17 UTC). The sides:
+- **ref:** the reference;
+- **ee:** the EE's links and the time counted once a block, the VU as it was;
+- **vu1:** those, and the VU's plans by functions of their own;
+- **vu2:** those, and the upper instructions' steps made for their modes;
+- **all:** those, and the pairs.
+
+The EE's own form of the steps was not in this build yet. The build has no
+profile of play. Built so, the reference took Jak and Daxter's first session
+34% longer than 0.8's release runtime did (153.9 s against 114.9 s in
+measurement A), and the new ways 10% less (103.4 s).
+
+| Seconds; CPU, VU threads' processor time | ref | ee | vu1 | vu2 | all |
+|---|---:|---:|---:|---:|---:|
+| Jak and Daxter | 153.85; 130.4, 144.0 | 150.67; 115.2, 143.2 | 123.75; 110.3, 114.5 | 102.70; 101.0, 81.0 | 103.43; 101.2, 75.6 |
+| Gran Turismo 3 | 66.98; 61.3, 19.7 | 59.67; 52.6, 19.7 | 57.09; 52.6, 16.3 | 55.38; 52.5, 11.1 | 55.42; 52.4, 10.6 |
+
+- **Jak and Daxter:** 32.8% less time with all of them (standard error 0.4%).
+  Its VU thread's time went down by almost half. Its CPU thread, which carries
+  VU0's micro code too, went down by a fifth, and now sets the pace.
+- **Gran Turismo 3:** 17.3% less (standard error 0.4%). Its CPU thread sets
+  its pace, and the EE's changes gave most of it (10.9%).
+- **The pairs** take 6.6% off Jak and Daxter's VU thread, but neither game's
+  time moves with them: neither is held back by its VU thread any more. Timed
+  again on the same build, three rounds, against the build without them
+  (`first80-turns-F80K.log`):
+  - **Killzone:** 6.1% less time, but at 2.0 standard errors (its rounds
+    spread); its VU thread's time 10% less.
+  - **Jak and Daxter:** 1.2% more (6.4 standard errors). Its VU thread's time
+    was 7% less, its CPU thread's 0.5 s more.
+
+  Not checked: a VU thread that empties its queue sooner has to be woken more
+  often by the CPU thread, which PCSX2's VU thread does. Whether they are kept
+  is left to the timing with a profile of play, which has a side without them.
+- **The EE's VU0 instructions by functions of their own** (the fourth change
+  to the EE): a COP2 step of VU0's arithmetic that asks for nothing first (no
+  sync with VU0's micro program, no cycles taken into the count) gets a
+  function made for its instruction, as a plain step does. The tests passed
+  again (1,440, none skipped), and the gate held every change on all four
+  games (01:46 to 02:06 UTC).
+- **Where Jak and Daxter's first session's time goes now**
+  (`build\measure\profiles-80\p80-f3-jak-*.txt`; the trial tree, VU1 on the
+  CPU thread, nothing drawn, one run each way):
+  - **The reference:** 258.6 s. The VU's step loop (`Exec`) had 47.8% of the
+    samples and the EE's step loop 15.5%.
+  - **The new ways:** 169.0 s. No function has more than 7.1% of the samples
+    and no line more than 1.8%.
+  - **What is left is spread over:**
+    - the VU's block entry and exit (`InterpretBlock`, 7.1%);
+    - the EE's steps that are not plain (`OtherStep` and `RunRecStep`, 10.7%
+      together: every block's branch and its delay slot, and COP2 steps that
+      sync with VU0 or move data, such as LQC2 and SQC2);
+    - the IOP's interpreter (5.4%);
+    - the event test (2.2%).
+
+### What a game's opening, run by itself first, would save (2026-12-07)
+
+Measurement B (`build\measure\first80-b.ps1`, 02:14 to 03:20 UTC). It ran with
+nothing built for it: 0.8's programs and the fresh folders of measurement A,
+copied.
+
+- **The openings:** each copy's own runtime run from boot without a window, as
+  the wizard would run it:
+  - the folder's own options, but a window's;
+  - copies of the BIOS images, new memory cards, and the timed session's own
+    settings file and patch file;
+  - drawn with Vulkan, VU1 on the CPU thread, 10,800 frames;
+  - what it ran written down as a session writes it, into the copy's
+    `sessions\opening-<way>`.
+- **The ways of pressing the controller:**
+  - none;
+  - START at frame 600, then CROSS and START in turn every 300 frames;
+  - the same from frame 3,600 ("late");
+  - and none's and press's captures together ("both").
+- **Then:** each copy's own compile (`ps2n-remake --before-play`). The
+  session was then run whole on every copy and on the fresh folder, in turns,
+  two rounds, VU1 on PCSX2's VU thread, drawn with Vulkan
+  (`first80-turns-F80B.log`).
+- **The upper bound ("full"):** the captures the session itself wrote as a
+  first session (measurement A, VU1 on the CPU thread), compiled into a copy.
+
+Where each opening got to (a picture every 1,800 frames,
+`work\opening-run\frame-*.png` of each copy):
+- **Jak and Daxter:** without presses, its title screen, "PRESS START" over a
+  flight through the game's first village, drawn by the game's own engine; with
+  presses, its main menu. Its micro code met: 1,776 blocks of VU1's and 60 of
+  VU0's, the counts of the whole session. Its EE capture: 5,396,300 bytes,
+  where the session's own is 5,396,801.
+- **Gran Turismo 3:** without presses it stops at "SELECT LANGUAGE". With
+  presses it is in a race (lap 1 of 2) by frame 9,000: 283 blocks of VU1's
+  micro code, where the session met 296.
+- **Agent Under Fire:** stops at "memory card (8MB) is unformatted. Do you want
+  to start?" either way: the run's new memory card is unformatted.
+- **Killzone:** with presses, it stops at "CREATE PROFILE", which wants a name
+  typed in: 41 blocks of VU1's micro code, where the session met 577.
+
+| Seconds, frame 1 to the last, two rounds | Fresh | None | Press | Late | Both | Full | Stock PCSX2 (A) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Jak and Daxter | 114.40 | 35.27 | 35.68 | 35.44 | 35.67 | 35.23 | 41.76 |
+| Gran Turismo 3 | 54.82 | 42.11 | 18.55 | 18.93 | 18.61 | 18.55 | 18.38 |
+| Agent Under Fire | 16.60 | 14.75 | 14.63 | 14.52 | 14.53 | 20.93 | 26.88 |
+| Killzone | 73.81 | 68.23 | 68.76 | 68.81 | 68.27 | 33.51 | 33.31 |
+
+- **The share of the removable time removed** (fresh less the way, over fresh
+  less full):
+
+  | Game | Without presses | With presses |
+  |---|---:|---:|
+  | Jak and Daxter | 99.9% | 99.4% |
+  | Gran Turismo 3 | 35% | 100% |
+  | Killzone | 14% | 12% |
+
+  With presses, Jak and Daxter's first session takes less time than stock
+  PCSX2 takes, and Gran Turismo 3's as long as stock PCSX2 takes.
+- **Agent Under Fire's numbers compare different work.** With the VU thread on,
+  every one of its runs left the session at frame 1,900, each differently
+  (ADR 0051).
+- **What the opening costs, on this computer, with 0.8's interpreters:**
+  - **the run:** 254 to 274 s for Jak and Daxter, 114 to 170 s for Gran Turismo
+    3 with presses. Agent Under Fire and Killzone took 14 to 47 s, because
+    their runs wait at a prompt.
+  - **the compile after it:** 26 s (Jak and Daxter), 16 s (Gran Turismo 3 and
+    Agent Under Fire), 60 s (Killzone).
+- **What would take it further:**
+  - a formatted empty memory card for the run, past Agent Under Fire's prompt;
+  - a stop where the run has met nothing new for a while, which would end Jak
+    and Daxter's sooner.
+
+  A name typed into a game's own keyboard, as Killzone's profile wants, is
+  past what blind presses do.
+
+### The interpreters against 0.8's release, each with a profile of play (2026-12-07)
+
+`build\measure\first80-p.ps1` (03:19 to 05:42 UTC):
+- **The profile of play** counted from the tree with every change, with the
+  training runs 0.8's was counted with (`runtime-profile.ps1`, 10 min).
+- **The runtime built with it:** `build\measure\tree-p80`, as a release's is.
+- **Timed in turns:**
+  - **r08:** 0.8's release runtime;
+  - **new:** the new one;
+  - **unp:** the new one without the pairs (`-interpreters unpaired-vu`);
+  - **stock:** stock PCSX2 v2.9.198 as its releases are built.
+
+The sessions ran as first sessions, three rounds, drawn with Vulkan
+(`first80-turns-F80P.log`, `-F80Q.log`).
+
+| Seconds | r08 | new | Change | unp | Stock PCSX2 |
+|---|---:|---:|---:|---:|---:|
+| **VU1 on PCSX2's VU thread** | | | | | |
+| Jak and Daxter | 114.31 | 89.03 | −22.1% (1.3%) | 90.89 | 41.95 |
+| Gran Turismo 3 | 55.06 | 50.79 | −7.8% (0.6%) | 51.15 | 18.33 |
+| Agent Under Fire | 16.74 | 17.11 | – | 16.67 | 27.11 |
+| Killzone | 74.34 | 55.43 | −25.4% (0.6%) | 58.83 | 33.04 |
+| **VU1 on the CPU thread** | | | | | |
+| Jak and Daxter | 202.07 | 154.65 | −23.5% (0.4%) | 162.72 | 57.54 |
+| Gran Turismo 3 | 67.85 | 59.12 | −12.9% (0.4%) | 60.59 | 21.02 |
+| Agent Under Fire | 37.51 | 33.93 | −9.6% (0.2%) | 35.12 | 27.40 |
+| Killzone | 99.51 | 75.28 | −24.4% (0.4%) | 79.10 | 44.18 |
+
+- **Agent Under Fire with the VU thread on compares different work:** every
+  run left the session at frame 1,900 (ADR 0051).
+- **The pairs:** with a profile of play they gain in every game, 0.7 to 6.2%.
+  Without them the new runtime takes 2.1% (Jak and Daxter), 0.7% (Gran
+  Turismo 3) and 6.2% (Killzone) longer with the VU thread on, and 2.5 to 5.2%
+  longer on the CPU thread. They are kept.
+- **Against the console's pace** (stretches of 300 frames slower than the
+  console):
+
+  | Game | VU thread on: 0.8, new | VU1 on the CPU thread: 0.8, new |
+  |---|---|---|
+  | Jak and Daxter (28) | 8 (worst 1.47 times), **0** (0.98) | 22 (2.50 times), 19 (1.87) |
+  | Gran Turismo 3 (29) | 0, 0 | 2 (1.29 times), 1 (1.06) |
+  | Agent Under Fire (30) | 0, 0 | 0, 0 |
+  | Killzone (31) | 4 (1.16 times), **0** (0.74) | 9 (1.62 times), 2 (1.10) |
+
+  As users play, every first session keeps the console's pace on this
+  computer.
+- **Compiled play is unchanged.** The four timed sessions on their counted
+  folders, 0.8's release runtime against the new one, six rounds, VU thread on
+  (`first80-turns-F80R.log`):
+  - Jak and Daxter −1.06% (standard error 0.42%);
+  - Gran Turismo 3 +0.58% (0.23%);
+  - Agent Under Fire −0.04% (0.66%);
+  - Killzone +0.27% (0.78%).
+
+  These are the size of a build's placement of code, nothing a change
+  aimed at.
+- **On Linux, inside WSL 2** (`build\measure\first80-linux.ps1`, the working
+  tree carried into the clone): the development tree built with Linux's clang,
+  and 1,440 tests passed, none skipped or not run.
+
+### The opening in the wizard (2026-12-07)
+
+At the maintainer's answers (ADR 0080):
+- **`ps2n-host -progress-met`:** the progress line every 60 frames says how
+  much code the run has met so far too ("ps2n-host: frame <n> of <frames>; code
+  met <m>"). It adds what the EE's provider recorded for the next compile, the
+  VUs' plans and the IOP's blocks by their instructions.
+- **`ps2n-host -stop-file <file>`:** the run ends where the file is there, as
+  at its frame limit, with what it met written down.
+- **`wizard/opening.h`, `opening.cpp`:** the run itself.
+  - **What it runs:** the kit's runtime with the folder's modules (`-modules`),
+    before the folder is packaged, on copies in `work\opening\run`:
+    - the BIOS image and the images beside it;
+    - the game's settings file and patch file as the settings page wrote them;
+    - two memory cards, each a folder PCSX2 plays as a card, its
+      `_pcsx2_superblock` the first block of a formatted 8 MB card.
+  - **How it runs:** drawn with Vulkan, VU1 on the CPU thread, up to 10,800
+    frames and 270 seconds. On Windows it is on a desktop of its own.
+  - **What it writes:** what the run met, into `captures\opening-<time>`, as a
+    session writes it.
+- **`wizard/opening_plan.h`:** its plain rules, with unit tests:
+  - the presses (START at 600, then CROSS and START in turn every 300 frames);
+  - the stop when nothing new is met for 2,400 frames, past frame 4,800;
+  - the memory card's first block.
+- **The wizard's compile page:**
+  - **Order:** the recompile, then the opening with a progress bar and Skip,
+    then what it met compiled (an incremental compile, its modules linked
+    aside and then put in place of the recompile's).
+  - **Failure:** where the run or that compile fails, the captures and the
+    last compile's record are put back as the recompile left them, and the
+    wizard goes on with the folder as made from the disc alone.
+  - **Which folders:** only a folder no session has been merged into runs the
+    opening; `ps2n-wizard --no-opening` leaves it out, for checks.
+- **`Pipeline::mergeCaptures`** takes `captures\opening-*` beside
+  `sessions\*`, the opening first.
+
+### The opening, end to end (2026-12-07)
+
+`build\measure\first80-o.ps1` (07:55 to 08:15 UTC; `first80-o2.log`):
+- **The programs:** the release tree built with the sources as they are, and a
+  PS2Native folder made from it by `kit.ps1`
+  (`build\measure\first80o\PS2Native`). The tree's runtime was built with
+  0.8's profile of play, which has nothing of the new interpreters' functions
+  (a release counts its profile anew).
+- **The folders:** its wizard made each of the four timed games from its disc,
+  every default accepted (`--auto`): the recompile, the opening, what it met
+  compiled.
+- **The check:** each timed session was then run whole on a copy of the folder
+  made, as its first session: VU1 on PCSX2's VU thread, drawn with Vulkan, one
+  run each. A check, not a timing.
+
+| Game | The wizard, 0.8 (A) | The wizard now | The opening's run | Its compile |
+|---|---:|---:|---:|---:|
+| Jak and Daxter | 16 s | 304 s | 254 s | 24 s |
+| Gran Turismo 3 | 13 s | 173 s | 144 s | 15 s |
+| Agent Under Fire | 317 s | 356 s | 39 s | 14 s |
+| Killzone | 116 s | 212 s | 40 s | 58 s |
+
+The opening's run is timed from its record's name to its files, its compile
+from those to the modules.
+
+- **Every folder:**
+  - the opening's record, `captures\opening-<time>`, with its five files;
+  - the record named in `merged.txt`;
+  - `work\opening` gone.
+
+| Seconds, frame 1 to the last | With the opening (one run) | Without it (P, new) | 0.8 (P) | Stock PCSX2 (P) |
+|---|---:|---:|---:|---:|
+| Jak and Daxter | 35.10 | 89.03 | 114.31 | 41.95 |
+| Gran Turismo 3 | 18.52 | 50.79 | 55.06 | 18.33 |
+| Agent Under Fire | 20.63 | 17.11 | 16.74 | 27.11 |
+| Killzone | 50.17 | 55.43 | 74.34 | 33.04 |
+
+What each first session still met for the first time (the run's report):
+- **Jak and Daxter:** 0.01% of the EE's cycles interpreted. 1,589 of its 1,776
+  blocks of VU1's micro code were compiled, and 8,149 of its 8,388 IOP blocks.
+  The run was the session at every one of its 167 fingerprints.
+- **Gran Turismo 3:** 0.05% of the EE's cycles. 268 of its 296 blocks of VU1's
+  micro code, and 8,469 of its 8,485 IOP blocks. The session at all 173
+  fingerprints.
+- **Agent Under Fire:** 208 of its 234 blocks of VU1's micro code, where the
+  openings of measurement B stopped at the prompt of an unformatted card. The
+  run left the session at frame 1,900, as every run with the VU thread on does
+  (ADR 0051): its times compare different work.
+- **Killzone:** 30 of its 577 blocks of VU1's micro code. Its opening stops at
+  "CREATE PROFILE" as in measurement B, and its VU thread still interprets
+  nearly all of the session's micro code. The session at all 186 fingerprints.
+
+What it shows:
+- Jak and Daxter's first session takes less time than stock PCSX2's, and Gran
+  Turismo 3's about as long (1% more, one run against three), both at the
+  upper bound measurement B found.
+- The wizard takes up to five minutes longer: the opening's run is most of
+  it.
+
+### The tests with every change (2026-12-07)
+
+`build\measure\first80-final.ps1` (08:16 to 08:34 UTC), with the sources as
+they are:
+- **Windows,** the development tree: 1,440 passed, none failed, skipped or
+  disabled; the tools' unit tests 4.
+- **Linux, inside WSL 2,** the development tree, the working tree carried
+  into the clone: 1,440 passed, none failed, skipped or disabled.
+
+`build\measure\first80-g.ps1`, the release tree on Windows (08:35 to 08:45
+UTC): 1,429 passed, none failed or skipped, 12 disabled. They are 0.8's eleven
+and the new `interpreters` test of the program whose comparisons are unsteady
+in a runtime built with link-time optimization (`dma/vif/stcycl`, PCSX2's
+masked unpack). The release tree inside WSL 2 (`first80-ol.ps1`, 08:59 to
+09:07 UTC): 1,428 passed, none failed or skipped, the same 12 disabled.
+
+### A defect of the opening's, found in reading it (2026-12-07)
+
+Reading the compile page for what a user's Back or close does while the
+opening runs found two faults in what had been written:
+- **Closing the wizard while the opening runs** destroyed the page with the
+  opening inside it. The opening's destructor stopped the run, and the run's
+  end then called the page, whose widgets had already been deleted: a widget
+  deletes its children before its connections go. The opening now stops
+  unannounced when it is destroyed (`Opening::~Opening`, signals blocked).
+  The build before the fix, closed so in a check, ended normally all the same
+  (exit 0): what it did was undefined, and did not show there.
+- **Back while the opening runs** put the captures back twice. The second
+  time, what had been kept was gone with `work\opening`, and the captures were
+  deleted. No folder could be played so: a folder is packaged only at
+  the last step, and Next runs the recompile again. `PutBack` now acts once.
+
+### The opening's checks (2026-12-07)
+
+`build\measure\first80-g.ps1` and `first80-close.ps1` (08:45 to 08:58 UTC), the
+plan's checks of the opening, with the release tree's wizard as fixed above,
+in a PS2Native folder of its own (`build\measure\first80g`):
+- **The four folders the wizard made end to end** (`first80o`): nothing under
+  `sessions\`, and each folder's own `ps2n-remake --before-play` finds nothing
+  to compile ("nothing new: the modules have all the sessions met").
+- **Gran Turismo 3 made five times,** every default accepted:
+
+  | The make | The wizard | The folder |
+  |---|---|---|
+  | `--no-opening` | exit 0 in 14 s | the one the others are held to |
+  | The opening's runtime stopped after 40 s | exit 0 in 55 s | the same as `--no-opening` in all 8 files compared; no record |
+  | Its runtime suspended after 40 s | exit 0 in 148 s, 95 s after it: the watchdog ends a run silent for 90 s | the same in all 8 files; no record |
+  | Its stop file written after 60 s, as Skip does | exit 0 in 87 s, 12 s after it, the compile included | the record merged and compiled |
+  | The wizard's window closed 30 s into the opening | exit 0 at once | its runtime gone, nothing of the run left; the folder not packaged, as any make left unfinished |
+
+  The files compared are the captures (the opening's record aside), the last
+  compile's record, `bios\` and `data\`, by SHA-256.
+- **A session on top of the opening:** Gran Turismo 3's timed session put into
+  the folder whose opening was ended by its stop file. Its `ps2n-remake
+  --before-play` merged both (`merged.txt`: the session, then the opening's
+  record), compiled 59 of 140 files in 13 s, and made the modules ready.
+- **Not tried:** a time limit made small (the wizard has no option for it), a
+  capture spoiled between the run and its compile, and the same opening run
+  again to see that it interprets nothing it recorded.
+- **A trap of the check itself:** .NET's `Process.CloseMainWindow` picked a
+  window Windows' input indicator gives the process (`UAC_InputIndicatorOverlayWnd`),
+  not the wizard's; the first close sent so never reached the wizard, which
+  made its folder to the end. The message is now posted to the window named
+  "PS2Native".
+
+### The opening on Linux, inside WSL 2 (2026-12-07)
+
+`build\measure\first80-ol.ps1` (08:59 to 09:10 UTC):
+- **The folder:** the release tree built in the clone, the working tree
+  carried in, and a PS2Native folder made from it by `kit.sh`
+  (`build/measure/first80o-linux` in the clone).
+- **The make:** its wizard, out of sight (Qt's offscreen platform), with
+  nothing but the system on the path and on half the processors, made Gran
+  Turismo 3 with every default accepted in 189 s. The opening ran 156 s
+  (144 s on Windows), and its compile 18 s.
+- **The folder made:** the opening's record named in `merged.txt`,
+  `work/opening` gone, nothing under `sessions/`. The record's capture of
+  micro code has the same size as the Windows opening's (293,218 bytes): it
+  got as far.
+
+### The maintainer's answers (2026-12-07)
+
+Put to them with the numbers above: commit and push the step; make 0.9 with
+it, as 0.8 was made; their folders. Their answers: "Commit and push
+(Recommended)", "Yes, make 0.9 (Recommended)", "With 0.9, once published
+(Recommended)" (ADR 0080, ADR 0081). The step is committed with the version,
+0.9.

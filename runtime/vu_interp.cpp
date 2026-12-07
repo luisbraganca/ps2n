@@ -30,6 +30,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <smmintrin.h>
@@ -86,12 +87,32 @@ namespace d = ps2n::ee::vu0::detail;
 
 // ---- plans (ps2n/vu_plan.h) -----------------------------------------------------------------
 
+// A plan's steps as the interpreter carries them out (docs/adr/0080): for each
+// step the function of the runtime's own for its kind (IStepFns below), with
+// its operands. Each of those functions carries its step out and then goes on
+// to the next step's itself, in the place of returning, so that where the
+// processor foresees which step comes next is the step before it, and not one
+// place for every step (Exec's loop). Made from the plan when the plan is
+// made; the plan's steps and its key are untouched, and this is never written
+// down or compared: it is the interpreter's alone.
+struct IStep;
+// 0, or 1 + which of the block's T bits ended the program, as Exec.
+using IStepFn = uint32_t(PS2N_VU_CC*)(step::Mem& a, const IStep* s);
+struct IStep
+{
+	IStepFn fn;
+	// The step's operands; for two steps carried out by one function (IStepPairs),
+	// the first's and then the second's.
+	uint32_t o[8];
+};
+
 // A plan, kept once however many blocks of the record have it: its steps,
 // the compiled function a build has for it, if any, and how often it ran.
 struct PlanRecord
 {
 	PlanKey key;
 	std::vector<Step> steps;
+	std::vector<IStep> isteps; // the same, as the interpreter carries them out
 	BlockFn fn = nullptr; // compiled ahead of time; null: the steps are interpreted
 	uint64_t runs = 0;
 	// Where it was first met and what its pairs were then, for a capture.
@@ -2962,6 +2983,8 @@ void FinishBlock(ShadowBlock& b)
 	}
 }
 
+void MakeISteps(PlanRecord& record);
+
 // A block's plan, made when the block is compiled: its own record if no block
 // before it had the same, and the compiled function a build has for it.
 void PlanBlock(Vu& V, ShadowBlock& b)
@@ -2992,6 +3015,7 @@ void PlanBlock(Vu& V, ShadowBlock& b)
 		record->steps = std::move(steps);
 		record->at = b.a.startPC;
 		record->words = b.a.words;
+		MakeISteps(*record);
 		if (s_useCompiled)
 		{
 			const auto compiled = s_compiled[V.index].find(key);
@@ -3079,6 +3103,299 @@ uint32_t Exec(Ctx& c, const Step* s, const Step* end)
 	return 0;
 }
 
+// ---- a plan's IStep form, carried out ---------------------------------------------------------
+
+// Whether InterpretBlock carries a plan out by its IStep form (the default),
+// or by Exec's loop over its steps, the reference the IStep form is held to
+// (docs/adr/0080).
+bool s_threaded = true;
+
+// Whether a plan's IStep form takes the functions made for a step's modes
+// where it has them (the default), or the step's own for every step: to time
+// the one against the other. Read when a plan is made.
+bool s_madeForModes = true;
+
+// Whether a plan's IStep form carries two steps that come one after the other
+// by one function where it has one for them (IStepPairOf; the default), or each
+// by its own: to time the one against the other. Read when a plan is made.
+bool s_pairs = true;
+
+#if defined(__clang__)
+// A step's function going on to the next step's, in the place of returning:
+// a jump, so that a block of any length takes no more of the host's stack.
+#define PS2N_VU_ISTEP_NEXT(a, s) [[clang::musttail]] return (s)[1].fn((a), (s) + 1)
+// Each at the start of a 64-byte line: where code lies changed the speed of
+// the same steps by 5% (docs/adr/0077).
+#define PS2N_VU_ISTEP_PLACE __attribute__((aligned(64)))
+
+// The function of each kind of step: the step's own (ps2n/vu_ops.h), on the
+// interpreter's accessor, with the operands the plan gave it.
+namespace istep
+{
+#define PS2N_VU_IARGS0
+#define PS2N_VU_IARGS1 , s->o[0]
+#define PS2N_VU_IARGS2 , s->o[0], s->o[1]
+#define PS2N_VU_IARGS3 , s->o[0], s->o[1], s->o[2]
+#define PS2N_VU_IARGS4 , s->o[0], s->o[1], s->o[2], s->o[3]
+#define PS2N_VU_IARGS5 , s->o[0], s->o[1], s->o[2], s->o[3], s->o[4]
+#define PS2N_VU_STEP(name, operands) \
+	PS2N_VU_ISTEP_PLACE uint32_t PS2N_VU_CC name(step::Mem& a, const IStep* s) \
+	{ \
+		step::name(a PS2N_VU_IARGS##operands); \
+		PS2N_VU_ISTEP_NEXT(a, s); \
+	}
+#define PS2N_VU_STEP_CONTROL(name, operands)
+#include "ps2n/vu_steps.inc"
+#undef PS2N_VU_STEP_CONTROL
+#undef PS2N_VU_STEP
+#undef PS2N_VU_IARGS0
+#undef PS2N_VU_IARGS1
+#undef PS2N_VU_IARGS2
+#undef PS2N_VU_IARGS3
+#undef PS2N_VU_IARGS4
+#undef PS2N_VU_IARGS5
+
+	PS2N_VU_ISTEP_PLACE uint32_t PS2N_VU_CC TBit(step::Mem& a, const IStep* s)
+	{
+		if (step::TBit(a, s->o[0], s->o[1]))
+			return s->o[0] + 1;
+		PS2N_VU_ISTEP_NEXT(a, s);
+	}
+
+	// The block's end: the caller's.
+	PS2N_VU_ISTEP_PLACE uint32_t PS2N_VU_CC Leave(step::Mem&, const IStep*)
+	{
+		return 0;
+	}
+
+	// ---- the upper instructions' steps, made for their modes ----
+
+	// An upper instruction's step (FMACa to FMACd) asks, every time it runs,
+	// which of its kinds it is, where its second operand comes from, whether
+	// its result goes to ACC, and how the VU clamp mode clamps each operation.
+	// For a step in the clamp modes None and Normal (PCSX2's default), a
+	// function of its own for each of those, made by the compiler from the same
+	// step with those bits as constants (the unchanged mode operand's bits in
+	// `kFold` replaced by `Mode`, which MakeISteps has found them to be); and one
+	// for a step that sets no flags, and one for a step that writes all four
+	// components. What else the mode says (the operands clamped first, the
+	// sources swapped, which Q) is still asked.
+	inline constexpr uint32_t kClampModeBits = mode::kOverflow | mode::kExtra | mode::kSign;
+	inline constexpr uint32_t kSecondBits = 3u << mode::kSecondShift;
+
+	template <StepOp Op>
+	inline constexpr uint32_t kFold = Op == StepOp::FMACa ? (mode::kKindMask | kSecondBits | mode::kToAcc | kClampModeBits)
+								 : Op == StepOp::FMACb ? (kSecondBits | mode::kSubtract | kClampModeBits)
+													   : (kSecondBits | kClampModeBits);
+
+	// How many forms of each in one clamp mode: FMACa's kinds (6), second
+	// operands (4) and whether to ACC (2); FMACb's second operands and whether
+	// it subtracts; FMACc's and FMACd's second operands. Then as many again
+	// for the other clamp mode: None first, Normal after.
+	template <StepOp Op>
+	inline constexpr uint32_t kFormsInMode = Op == StepOp::FMACa ? 6 * 4 * 2 : Op == StepOp::FMACb ? 4 * 2 : 4;
+	template <StepOp Op>
+	inline constexpr uint32_t kForms = 2 * kFormsInMode<Op>;
+
+	// The mode bits of form `form`.
+	template <StepOp Op>
+	constexpr uint32_t ModeOfForm(uint32_t form)
+	{
+		const uint32_t clamp = form >= kFormsInMode<Op> ? mode::kOverflow : 0u;
+		form %= kFormsInMode<Op>;
+		if constexpr (Op == StepOp::FMACa)
+			return (form % 6) | ((form / 6) % 4) << mode::kSecondShift | ((form / 24) ? mode::kToAcc : 0u) | clamp;
+		else if constexpr (Op == StepOp::FMACb)
+			return (form % 4) << mode::kSecondShift | ((form / 4) ? mode::kSubtract : 0u) | clamp;
+		else
+			return form << mode::kSecondShift | clamp;
+	}
+
+	// The form of mode bits `m`, or kForms<Op> where there is none.
+	template <StepOp Op>
+	uint32_t FormOfMode(uint32_t m)
+	{
+		uint32_t form;
+		const uint32_t clamp = m & kClampModeBits;
+		if (clamp == 0)
+			form = 0;
+		else if (clamp == mode::kOverflow)
+			form = kFormsInMode<Op>;
+		else
+			return kForms<Op>;
+		const uint32_t second = (m >> mode::kSecondShift) & 3;
+		if constexpr (Op == StepOp::FMACa)
+		{
+			const uint32_t kind = m & mode::kKindMask;
+			if (kind >= 6)
+				return kForms<Op>;
+			form += kind + 6 * second + ((m & mode::kToAcc) ? 24 : 0);
+		}
+		else if constexpr (Op == StepOp::FMACb)
+		{
+			form += second + ((m & mode::kSubtract) ? 4 : 0);
+		}
+		else
+		{
+			form += second;
+		}
+		return ModeOfForm<Op>(form) == (m & kFold<Op>) ? form : kForms<Op>;
+	}
+
+	template <StepOp Op, uint32_t Mode, bool Flags, bool AllFour>
+	PS2N_VU_ISTEP_PLACE uint32_t PS2N_VU_CC Fmac(step::Mem& a, const IStep* s)
+	{
+		const uint32_t code = AllFour ? (s->o[0] | (0xFu << 21)) : s->o[0];
+		const uint32_t m = (s->o[1] & ~kFold<Op>) | Mode;
+		const uint32_t fl = Flags ? s->o[2] : 0u;
+		if constexpr (Op == StepOp::FMACa)
+			step::FMACa(a, code, m, fl);
+		else if constexpr (Op == StepOp::FMACb)
+			step::FMACb(a, code, m, fl);
+		else if constexpr (Op == StepOp::FMACc)
+			step::FMACc(a, code, m, fl);
+		else
+			step::FMACd(a, code, m, fl);
+		PS2N_VU_ISTEP_NEXT(a, s);
+	}
+
+	// By form, then flags or none, then all four components or not.
+	template <StepOp Op, size_t... I>
+	constexpr std::array<IStepFn, sizeof...(I)> FmacFns(std::index_sequence<I...>)
+	{
+		return {{&Fmac<Op, ModeOfForm<Op>(static_cast<uint32_t>(I / 4)), ((I / 2) % 2) != 0, (I % 2) != 0>...}};
+	}
+	template <StepOp Op>
+	inline constexpr auto kFmacFns = FmacFns<Op>(std::make_index_sequence<kForms<Op> * 4>{});
+
+	// The function made for this upper instruction's step, or null.
+	template <StepOp Op>
+	IStepFn FmacFnOf(const Step& s)
+	{
+		const uint32_t form = FormOfMode<Op>(s.o[1]);
+		if (form >= kForms<Op>)
+			return nullptr;
+		const bool flags = s.o[2] != 0, allFour = ((s.o[0] >> 21) & 0xF) == 0xF;
+		return kFmacFns<Op>[form * 4 + (flags ? 2 : 0) + (allFour ? 1 : 0)];
+	}
+} // namespace istep
+
+// The function made for step `s`'s modes, or null where it has none.
+IStepFn MadeForModes(const Step& s)
+{
+	switch (s.op)
+	{
+		case StepOp::FMACa: return istep::FmacFnOf<StepOp::FMACa>(s);
+		case StepOp::FMACb: return istep::FmacFnOf<StepOp::FMACb>(s);
+		case StepOp::FMACc: return istep::FmacFnOf<StepOp::FMACc>(s);
+		case StepOp::FMACd: return istep::FmacFnOf<StepOp::FMACd>(s);
+		default: return nullptr;
+	}
+}
+
+// ---- two steps carried out by one function ----
+
+// Steps of these kinds come one after the other wherever microVU's code does
+// what they do: VI registers loaded where a block begins (ViLoad, ViLoad), an
+// address and the quadword loaded or stored there (Ea, LoadQ; Ea, StoreQ;
+// ViAddK, LoadQ), a VI register stepped on (EaH, ViAddK), a branch's
+// comparison (T0FromH, T0XorH; T0XorH, CondSet), a component taken into a VI
+// register (T0VfLane, ViSetT). One function carries out each such two, the
+// first's step and then the second's, as their own functions would: a step's
+// function less to go on to.
+namespace istep
+{
+#define PS2N_VU_PAIR(A, B, ...) \
+	PS2N_VU_ISTEP_PLACE uint32_t PS2N_VU_CC A##_##B(step::Mem& a, const IStep* s) \
+	{ \
+		__VA_ARGS__ \
+		PS2N_VU_ISTEP_NEXT(a, s); \
+	}
+	PS2N_VU_PAIR(ViLoad, ViLoad, step::ViLoad(a, s->o[0], s->o[1]); step::ViLoad(a, s->o[2], s->o[3]);)
+	PS2N_VU_PAIR(Ea, StoreQ, step::Ea(a, s->o[0], s->o[1], s->o[2], s->o[3], s->o[4]); step::StoreQ(a, s->o[5], s->o[6]);)
+	PS2N_VU_PAIR(Ea, LoadQ, step::Ea(a, s->o[0], s->o[1], s->o[2], s->o[3], s->o[4]); step::LoadQ(a, s->o[5], s->o[6]);)
+	PS2N_VU_PAIR(EaH, ViAddK, step::EaH(a, s->o[0], s->o[1], s->o[2]); step::ViAddK(a, s->o[3], s->o[4], s->o[5]);)
+	PS2N_VU_PAIR(ViAddK, LoadQ, step::ViAddK(a, s->o[0], s->o[1], s->o[2]); step::LoadQ(a, s->o[3], s->o[4]);)
+	PS2N_VU_PAIR(T0XorH, CondSet, step::T0XorH(a, s->o[0]); step::CondSet(a, s->o[1], s->o[2], s->o[3], s->o[4]);)
+	PS2N_VU_PAIR(T0FromH, T0XorH, step::T0FromH(a, s->o[0]); step::T0XorH(a, s->o[1]);)
+	PS2N_VU_PAIR(T0VfLane, ViSetT, step::T0VfLane(a, s->o[0], s->o[1]); step::ViSetT(a, s->o[2], s->o[3]);)
+#undef PS2N_VU_PAIR
+} // namespace istep
+
+// The function for steps `s` and `t` one after the other, with how many
+// operands the first has; null where there is none.
+struct IStepPair
+{
+	IStepFn fn = nullptr;
+	uint32_t first = 0;
+};
+IStepPair IStepPairOf(StepOp s, StepOp t)
+{
+	using O = StepOp;
+	if (s == O::ViLoad && t == O::ViLoad) return {&istep::ViLoad_ViLoad, 2};
+	if (s == O::Ea && t == O::StoreQ) return {&istep::Ea_StoreQ, 5};
+	if (s == O::Ea && t == O::LoadQ) return {&istep::Ea_LoadQ, 5};
+	if (s == O::EaH && t == O::ViAddK) return {&istep::EaH_ViAddK, 3};
+	if (s == O::ViAddK && t == O::LoadQ) return {&istep::ViAddK_LoadQ, 3};
+	if (s == O::T0XorH && t == O::CondSet) return {&istep::T0XorH_CondSet, 1};
+	if (s == O::T0FromH && t == O::T0XorH) return {&istep::T0FromH_T0XorH, 1};
+	if (s == O::T0VfLane && t == O::ViSetT) return {&istep::T0VfLane_ViSetT, 2};
+	return {};
+}
+
+// By the step's number (StepOp).
+constexpr IStepFn kIStepFns[] = {
+#define PS2N_VU_STEP(name, operands) &istep::name,
+#include "ps2n/vu_steps.inc"
+#undef PS2N_VU_STEP
+};
+static_assert(sizeof(kIStepFns) / sizeof(kIStepFns[0]) == static_cast<size_t>(StepOp::Count), "a function for every kind of step");
+
+void MakeISteps(PlanRecord& record)
+{
+	record.isteps.clear();
+	record.isteps.reserve(record.steps.size() + 1);
+	for (size_t i = 0; i < record.steps.size(); i++)
+	{
+		const Step& s = record.steps[i];
+		IStep is{};
+		if (s_pairs && i + 1 < record.steps.size())
+		{
+			const Step& t = record.steps[i + 1];
+			if (const IStepPair pair = IStepPairOf(s.op, t.op); pair.fn)
+			{
+				is.fn = pair.fn;
+				std::memcpy(is.o, s.o, pair.first * sizeof(uint32_t));
+				std::memcpy(is.o + pair.first, t.o, std::min<size_t>(kStepOperands, std::size(is.o) - pair.first) * sizeof(uint32_t));
+				record.isteps.push_back(is);
+				i++;
+				continue;
+			}
+		}
+		// Exec's loop ends a block at a step numbered past the last kind as at
+		// Leave; so does this.
+		is.fn = s.op < StepOp::Count ? kIStepFns[static_cast<size_t>(s.op)] : &istep::Leave;
+		if (s_madeForModes)
+		{
+			if (const IStepFn made = MadeForModes(s))
+				is.fn = made;
+		}
+		std::memcpy(is.o, s.o, sizeof(s.o));
+		record.isteps.push_back(is);
+	}
+	// Every plan ends with Leave. Were one not to, its form would end there
+	// all the same, as Exec's loop does at the end of the steps.
+	if (record.steps.empty() || record.steps.back().op != StepOp::Leave)
+		record.isteps.push_back(IStep{&istep::Leave, {}});
+}
+#else
+// Without clang, no function goes on to the next in the place of returning:
+// a plan is carried out by Exec's loop.
+void MakeISteps(PlanRecord&)
+{
+}
+#endif
+
 // Where the function below lies: 48 bytes past a 64-byte boundary, whatever
 // code comes before it, with those 48 bytes before its entry, never run. Its
 // speed on a first session depended on where its hottest parts fell against
@@ -3106,7 +3423,17 @@ PS2N_VU_INTERP_PLACE const Link* PS2N_VU_CC InterpretBlock(Ctx& c, const Link* b
 	c.interpreted++;
 	c.base = b->base;
 	std::memset(c.h, 0, sizeof(c.h)); // the host registers hold nothing (reset)
-	const uint32_t ended = Exec(c, plan.steps.data(), plan.steps.data() + plan.steps.size());
+	uint32_t ended;
+#if defined(PS2N_VU_ISTEP_NEXT)
+	if (s_threaded) [[likely]]
+	{
+		step::Mem a{c};
+		const IStep* is = plan.isteps.data();
+		ended = is->fn(a, is);
+	}
+	else
+#endif
+		ended = Exec(c, plan.steps.data(), plan.steps.data() + plan.steps.size());
 	if (ended)
 		return Stop(c, b, kStopTBit + ended - 1);
 	const uint32_t how = block.leave, op = block.condOp, setup = block.setup;
@@ -3640,6 +3967,101 @@ void SetCompiledBlocksEnabled(bool enabled)
 		s_vu[vu].index = vu;
 		TakeCompiled(s_vu[vu]);
 	}
+}
+
+void SetInterpreterWays(bool threaded, bool madeForModes, bool pairs)
+{
+	s_threaded = threaded;
+	s_madeForModes = madeForModes;
+	s_pairs = pairs;
+}
+
+bool WriteStepCounts(const char* path)
+{
+	std::FILE* f = std::fopen(path, "w");
+	if (!f)
+		return false;
+	static const char* const names[] = {
+#define PS2N_VU_STEP(name, operands) #name,
+#include "ps2n/vu_steps.inc"
+#undef PS2N_VU_STEP
+	};
+	constexpr size_t kinds = static_cast<size_t>(StepOp::Count);
+	auto kindOf = [](StepOp op) { return op < StepOp::Count ? static_cast<size_t>(op) : kinds; };
+	auto nameOf = [](size_t kind) { return kind < kinds ? names[kind] : "(none)"; };
+	std::fputs("# How often each kind of step of the micro code's plans was carried out by the interpreter in a run\n"
+			   "# (ps2n-host -vu-step-counts; docs/adr/0080): each interpreted plan's steps counted as often as the plan\n"
+			   "# ran, its steps after a T bit that ended the program included.\n",
+		f);
+	for (int vu = 0; vu < 2; vu++)
+	{
+		const Vu& V = s_vu[vu];
+		std::vector<uint64_t> byKind(kinds + 1, 0);
+		std::unordered_map<uint32_t, uint64_t> twos; // the kinds of two steps one after the other
+		std::unordered_map<uint64_t, uint64_t> fmac; // an upper instruction's step: its kind, mode and whether it sets flags, its components
+		uint64_t blocks = 0, steps = 0, plans = 0;
+		for (const auto& [key, record] : V.plans)
+		{
+			if (record->fn || !record->runs)
+				continue;
+			plans++;
+			blocks += record->runs;
+			size_t before = kinds;
+			for (const Step& s : record->steps)
+			{
+				const size_t kind = kindOf(s.op);
+				byKind[kind] += record->runs;
+				steps += record->runs;
+				if (before != kinds)
+					twos[static_cast<uint32_t>(before << 16 | kind)] += record->runs;
+				before = kind;
+				if (s.op == StepOp::FMACa || s.op == StepOp::FMACb || s.op == StepOp::FMACc || s.op == StepOp::FMACd)
+				{
+					const uint64_t dest = (s.o[0] >> 21) & 0xF;
+					fmac[static_cast<uint64_t>(kind) << 48 | static_cast<uint64_t>(s.o[1]) << 16 | (s.o[2] ? 1ull << 8 : 0) | dest] += record->runs;
+				}
+			}
+		}
+		std::fprintf(f, "\nVU%d: %llu plans interpreted, %llu blocks run, %llu steps, %.2f steps a block\n", vu,
+			static_cast<unsigned long long>(plans), static_cast<unsigned long long>(blocks), static_cast<unsigned long long>(steps),
+			blocks ? static_cast<double>(steps) / static_cast<double>(blocks) : 0.0);
+		if (!steps)
+			continue;
+		std::vector<std::pair<uint64_t, size_t>> order;
+		for (size_t k = 0; k <= kinds; k++)
+			if (byKind[k])
+				order.push_back({byKind[k], k});
+		std::sort(order.rbegin(), order.rend());
+		std::fputs("  by kind (share of the steps, steps):\n", f);
+		for (const auto& [count, kind] : order)
+			std::fprintf(f, "    %6.2f%% %14llu  %s\n", 100.0 * static_cast<double>(count) / static_cast<double>(steps),
+				static_cast<unsigned long long>(count), nameOf(kind));
+		std::vector<std::pair<uint64_t, uint32_t>> pairs;
+		for (const auto& [two, count] : twos)
+			pairs.push_back({count, two});
+		std::sort(pairs.rbegin(), pairs.rend());
+		std::fputs("  two kinds one after the other, the 60 most often (share of the steps, times):\n", f);
+		for (size_t i = 0; i < pairs.size() && i < 60; i++)
+			std::fprintf(f, "    %6.2f%% %14llu  %s, %s\n", 100.0 * static_cast<double>(pairs[i].first) / static_cast<double>(steps),
+				static_cast<unsigned long long>(pairs[i].first), nameOf(pairs[i].second >> 16), nameOf(pairs[i].second & 0xFFFF));
+		std::vector<std::pair<uint64_t, uint64_t>> forms;
+		for (const auto& [form, count] : fmac)
+			forms.push_back({count, form});
+		std::sort(forms.rbegin(), forms.rend());
+		std::fputs("  the upper instructions' steps by kind, mode (hex), flags set or not, components (x8 y4 z2 w1), the 60 most\n"
+				   "  often (share of the steps, times):\n",
+			f);
+		for (size_t i = 0; i < forms.size() && i < 60; i++)
+		{
+			const uint64_t form = forms[i].second;
+			std::fprintf(f, "    %6.2f%% %14llu  %s mode %05llx %s dest %llx\n", 100.0 * static_cast<double>(forms[i].first) / static_cast<double>(steps),
+				static_cast<unsigned long long>(forms[i].first), nameOf(static_cast<size_t>(form >> 48)),
+				static_cast<unsigned long long>((form >> 16) & 0xFFFFFFFFull), (form & (1ull << 8)) ? "flags" : "no-flags",
+				static_cast<unsigned long long>(form & 0xF));
+		}
+	}
+	const bool ok = std::ferror(f) == 0;
+	return std::fclose(f) == 0 && ok;
 }
 
 size_t CompiledBlockCount(int vu)

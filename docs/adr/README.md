@@ -28,10 +28,10 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1415,3 +1415,47 @@ The numbers are the records' own; each is in the list below.
     the README moved to it.
   - **0.7's release files** ("Yes"): deleted on both systems as 0.6's were,
     their logs kept, 5 GB.
+- [ADR 0080](0080-first-sessions-faster-interpreters-and-a-games-opening-compiled-first.md):
+  the maintainer's words of 2026-12-06, "Let's work on these 2 items", of two
+  routes to a faster first session, and the step's plan, which they approved.
+  - **Why:** a game's first session is the slowest thing left. Jak and Daxter's
+    timed session takes about 200 s as a first session (VU1 on the CPU thread,
+    nothing drawn), where the console takes 141 s, the compiled game 30.7 s and
+    stock PCSX2 33.9 s (both with the VU thread on).
+  - **Read as:** both routes in one step, measured first, within the rules that
+    stand (ADR 0003, 0006, 0037, 0040, 0043):
+    - the interpreters made faster without changing any result of a run, each
+      change kept only where it gains;
+    - the wizard running a game's opening and compiling what ran before the
+      game is first played, measured with nothing built and put to the
+      maintainer before it is built.
+  - **The opening, measured:** with presses, Jak and Daxter's first session in
+    35.7 s where 114.4 (stock PCSX2 41.8), Gran Turismo 3's in 18.6 where 54.8
+    (stock 18.4); Killzone and Agent Under Fire stopped at prompts and gained
+    little.
+  - **The maintainer's answers** ("Yes, with presses (Recommended)", "Up to
+    about 5 minutes (Recommended)", "On, with a Skip button (Recommended)"):
+    - the wizard runs a new game's opening, pressing START and CROSS now and
+      then on a memory card that is thrown away, for about 5 minutes at most;
+    - on by default, with Skip;
+    - then compiles what ran, before the game is first played.
+  - **Built and measured:** with the VU thread on, first sessions 22% less
+    time in Jak and Daxter, 8% in Gran Turismo 3, 25% in Killzone with the
+    faster interpreters alone, every one at the console's pace on the
+    development computer; with the opening too, Jak and Daxter 35.1 s and Gran
+    Turismo 3 18.5 s (stock PCSX2 42.0 and 18.3); compiled play unchanged;
+    every test passing on both systems.
+  - **The maintainer's answers at the step's end** ("Commit and push
+    (Recommended)", "Yes, make 0.9 (Recommended)", "With 0.9, once published
+    (Recommended)"): committed and pushed with version 0.9; 0.9 made (ADR
+    0081); their folders given 0.9's programs after it is published.
+- [ADR 0081](0081-0-9-is-released.md): the maintainer's words of 2026-12-07,
+  "Yes, make 0.9 (Recommended)" (ADR 0080's second question at the step's
+  end).
+  - **0.9** is ADR 0080 for users: the faster interpreters, and the wizard
+    playing a new game's opening and compiling what it met; made as 0.8 was,
+    by the release's scripts, its notes read by the maintainer first and
+    published at their word; then their folders, the website and the README.
+  - **The session's choices:** a pre-release; the games timed on ADR 0075's
+    copies; first sessions compared with 0.8's on folders made from the disc
+    alone, 0.9's with and without the opening.

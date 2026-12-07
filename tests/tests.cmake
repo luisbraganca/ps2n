@@ -333,6 +333,12 @@ function(ps2n_add_program_tests suite name elf expected image)
 	ps2n_add_guest_test("${suite}/lockstep/${name}" 240 "${suite};lockstep"
 		"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DLOCKSTEP=1 ${ARGN})
 
+	# Interpreters: the program interpreted by the interpreters' loops and then
+	# by their own forms of its code, the second run compared with the first at
+	# every event test (docs/adr/0080).
+	ps2n_add_guest_test("${suite}/interpreters/${name}" 240 "${suite};interpreters"
+		"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DINTERPRETERS=1 ${ARGN})
+
 	# Same as stock: the program run under stock PCSX2 with its recompilers and
 	# then compiled, the second run compared with the first at every sync point
 	# (ADR 0011). Together with lockstep that holds the interpreted run to the
@@ -352,7 +358,8 @@ function(ps2n_add_program_tests suite name elf expected image)
 	# link-time optimization (<SUITE>_UNSTEADY_WITH_RUNTIME_LTO, which says why)
 	# has its comparisons of two runs disabled there: CTest lists them as not run.
 	if(PS2N_RUNTIME_LTO AND name IN_LIST ${suite_upper}_UNSTEADY_WITH_RUNTIME_LTO)
-		set_tests_properties("${suite}/lockstep/${name}" "${suite}/same-as-stock/${name}" PROPERTIES DISABLED TRUE)
+		set_tests_properties("${suite}/lockstep/${name}" "${suite}/interpreters/${name}" "${suite}/same-as-stock/${name}"
+			PROPERTIES DISABLED TRUE)
 	endif()
 
 	# The same at PCSX2's EE cycle rates other than its default (step G17, ADR

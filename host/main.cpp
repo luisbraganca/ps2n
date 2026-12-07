@@ -234,6 +234,14 @@ namespace
 		std::string vu_programs_path; // where that provider writes a line for each program it records
 		bool vu_static = true; // whether it runs the blocks compiled ahead of time that the host has
 		std::string vu_capture_path; // where the plans of the blocks it had to interpret are written, for the recompiler
+		std::string vu_step_counts_path; // where how often its interpreter carried out each kind of step is written
+		// The interpreters carry code out by their own forms of it (the default), or by their loops, the reference
+		// (-interpreters reference; docs/adr/0080): the EE's, the VUs', or both; or the VUs' without their steps'
+		// functions made for the steps' modes and for two steps one after the other, or without the latter alone.
+		bool ee_interpreter_reference = false;
+		bool vu_interpreter_reference = false;
+		bool vu_interpreter_generic = false;
+		bool vu_interpreter_unpaired = false;
 		bool vu_require_compiled = false; // the self-test fails if a block of micro code had to be interpreted
 		bool iop_require_compiled = false; // and if a block of IOP code had to be
 		GSRendererType renderer = GSRendererType::Null;
@@ -274,6 +282,8 @@ namespace
 		std::vector<u32> marks; // frames at which the wall-clock time is noted, for the report
 		bool fast_cores = false; // keep the run on the processor's fastest cores, so that its time repeats
 		bool progress = false; // say how far the run has got, every 60 frames (a game's folder counting, ADR 0045)
+		bool met = false; // with -progress: how much code the run has met so far too (-progress met; docs/adr/0080)
+		std::string stop_path; // with -progress: the run ends, as at its frame limit, once this file is there
 		bool window = false; // play in a window: the console's speed, sound, the keyboard, a controller, a memory card
 		bool mute = false; // with -window: no sound
 		bool osd = false; // with -window: let the core draw its messages and figures over the picture
@@ -596,6 +606,15 @@ namespace
 			"  -vu-capture <file>  With -vu-ps2n (or -selftest): write what the recompiler\n"
 			"                     needs to compile the blocks of micro code that had to be\n"
 			"                     interpreted (ps2n-recomp vu).\n"
+			"  -vu-step-counts <file>  With -vu-ps2n: write how often the VU interpreter\n"
+			"                     carried out each kind of step, for measuring it.\n"
+			"  -interpreters <ways>  PS2Native's interpreters carry code out as they did\n"
+			"                     before they had ways of their own to go faster, the\n"
+			"                     reference those ways are held to: reference (all of\n"
+			"                     them), reference-ee, reference-vu; or generic-vu, the\n"
+			"                     VUs' steps each by its own function, none made for its\n"
+			"                     modes or for two steps; or unpaired-vu, none made for\n"
+			"                     two steps. Several separated by commas.\n"
 			"  -static on|off     With -ee ps2n: run code compiled ahead of time where there\n"
 			"                     is some for the executable (default on). Off, PS2Native's\n"
 			"                     interpreter runs everything.\n"
@@ -735,6 +754,10 @@ namespace
 			"                     are timed. Windows only; elsewhere it changes nothing.\n"
 			"  -progress          Say every 60 frames how many the run has had, on a line\n"
 			"                     of its own: \"ps2n-host: frame <n> of <frames>\".\n"
+			"  -progress-met      The same, and how much code the run has met so far, each\n"
+			"                     piece once: \"...; code met <n>\" (docs/adr/0080).\n"
+			"  -stop-file <file>  With -progress: the run ends, as at its frame limit,\n"
+			"                     once <file> is there (looked for every 60 frames).\n"
 			"  -modules <dir>     Before any other option: load the modules of compiled\n"
 			"                     code from <dir>, not from beside the host's executable.\n"
 			"  -module-counts <dir>  Before any other option: when the run is over, write\n"
@@ -964,6 +987,10 @@ namespace
 				o.fast_cores = true;
 			else if (is("-progress"))
 				o.progress = true;
+			else if (is("-progress-met"))
+				o.progress = o.met = true;
+			else if (is("-stop-file") && has_value)
+				o.stop_path = argv[++i];
 			else if (is("-image") && has_value)
 				o.image_id = argv[++i];
 			else if (is("-trace") && has_value)
@@ -1173,6 +1200,36 @@ namespace
 				o.vu_programs_path = argv[++i];
 			else if (is("-vu-capture") && has_value)
 				o.vu_capture_path = argv[++i];
+			else if (is("-vu-step-counts") && has_value)
+				o.vu_step_counts_path = argv[++i];
+			else if (is("-interpreters") && has_value)
+			{
+				const std::string ways = argv[++i];
+				size_t from = 0;
+				while (from <= ways.size())
+				{
+					const size_t comma = std::min(ways.find(',', from), ways.size());
+					const std::string way = ways.substr(from, comma - from);
+					from = comma + 1;
+					if (way == "reference")
+						o.ee_interpreter_reference = o.vu_interpreter_reference = true;
+					else if (way == "reference-ee")
+						o.ee_interpreter_reference = true;
+					else if (way == "reference-vu")
+						o.vu_interpreter_reference = true;
+					else if (way == "generic-vu")
+						o.vu_interpreter_generic = true;
+					else if (way == "unpaired-vu")
+						o.vu_interpreter_unpaired = true;
+					else
+					{
+						std::fprintf(stderr,
+							"ps2n-host: -interpreters takes reference, reference-ee, reference-vu, generic-vu or unpaired-vu, not '%s'\n",
+							way.c_str());
+						return false;
+					}
+				}
+			}
 			else if (is("-vu-static") && has_value)
 			{
 				const char* value = argv[++i];
@@ -1388,9 +1445,9 @@ namespace
 		// forward slashes, so every path is put in the platform's form here.
 		for (std::string* path : {&o.boot_path, &o.bios_path, &o.data_dir, &o.out_path, &o.times_path, &o.log_path, &o.capture_path,
 				 &o.bios_capture_path, &o.functions_ran_path, &o.trace_path, &o.trace_against_path, &o.sync_path, &o.sync_against_path,
-				 &o.frame_path, &o.pad_path, &o.pace_path,
+				 &o.frame_path, &o.pad_path, &o.pace_path, &o.stop_path,
 				 &o.profile_path, &o.sample_profile_path, &o.vu_report_path, &o.iop_report_path, &o.vu_programs_path, &o.vu_capture_path,
-				 &o.iop_capture_path,
+				 &o.vu_step_counts_path, &o.iop_capture_path,
 				 &o.record_dir, &o.sessions_dir, &o.input_path, &o.memcards_dir, &o.patch_archive})
 			Path::ToNativePath(path);
 
@@ -2926,6 +2983,8 @@ namespace
 				// self-test needs.
 				VMManager::SetState(VMState::Running);
 				ps2n::vu::SetCompiledBlocksEnabled(s_options.vu_static);
+				ps2n::vu::SetInterpreterWays(!s_options.vu_interpreter_reference, !s_options.vu_interpreter_generic,
+					!s_options.vu_interpreter_generic && !s_options.vu_interpreter_unpaired);
 				ps2n::vu::SetImages(ps2n_vu_images, ps2n_vu_image_count);
 				ps2n::iop::SetCompiledBlocksEnabled(s_options.iop_static);
 				ps2n::iop::SetImages(ps2n_iop_images, ps2n_iop_image_count);
@@ -3044,6 +3103,7 @@ namespace
 					ps2n::ee::SetImages(chosen.data(), chosen.size());
 					ps2n::ee::SetStaticCodeEnabled(s_options.static_code);
 					ps2n::ee::SetCallSitesEnabled(s_options.call_sites);
+					ps2n::ee::SetInterpreterReference(s_options.ee_interpreter_reference);
 					ps2n::ee::SetHostStackBudget(
 						s_options.stack_budget ? static_cast<size_t>(*s_options.stack_budget) : kCpuThreadStackSize - kCpuThreadStackReserve);
 					if (!s_options.trace_path.empty() && !ps2n::ee::StartTrace(s_options.trace_path.c_str()))
@@ -3108,6 +3168,8 @@ namespace
 				// (-vu-ps2n). The core chose its providers with the machine, and
 				// chooses again only when a recompiler is switched on or off.
 				ps2n::vu::SetCompiledBlocksEnabled(s_options.vu_static);
+				ps2n::vu::SetInterpreterWays(!s_options.vu_interpreter_reference, !s_options.vu_interpreter_generic,
+					!s_options.vu_interpreter_generic && !s_options.vu_interpreter_unpaired);
 				ps2n::vu::SetImages(ps2n_vu_images, ps2n_vu_image_count);
 				for (int vu = 0; vu < 2; vu++)
 				{
@@ -3288,6 +3350,14 @@ namespace
 							s_options.vu_capture_path.c_str());
 					else
 						std::fprintf(stderr, "ps2n-host: cannot write %s\n", s_options.vu_capture_path.c_str());
+				}
+				if (s_options.vu_ps2n && !s_options.vu_step_counts_path.empty())
+				{
+					if (ps2n::vu::WriteStepCounts(s_options.vu_step_counts_path.c_str()))
+						std::fprintf(stderr, "ps2n-host: how often the VU interpreter carried out each kind of step: %s\n",
+							s_options.vu_step_counts_path.c_str());
+					else
+						std::fprintf(stderr, "ps2n-host: cannot write %s\n", s_options.vu_step_counts_path.c_str());
 				}
 				if (s_options.window && s_frames > 1)
 				{
@@ -4293,14 +4363,43 @@ void ps2n::host::OnGuestFrame()
 
 	// How far the run has got, for what waits on it (a game's folder counting,
 	// wizard/remake_main.cpp).
+	// -stop-file: the run ends here, as at its frame limit, once the file is
+	// there (a game's opening the wizard runs, skipped: docs/adr/0080). Looked
+	// for where the progress is said.
+	bool stop_asked = false;
 	if (s_options.progress && s_frames % 60 == 0)
 	{
-		std::fprintf(stderr, "ps2n-host: frame %u of %u\n", s_frames, s_options.max_frames);
+		if (s_options.met)
+		{
+			// How much code the run has met so far, each piece once: what of the EE's,
+			// the vector units' and the IOP's code it recorded for the next compile.
+			// It stops growing where the run meets nothing new.
+			u64 met = 0;
+			if (s_options.ee == EEProvider::Ps2n)
+				met += ps2n::ee::GetStats().new_code;
+			for (int vu = 0; vu < 2; vu++)
+			{
+				if (s_options.vu_ps2n & (1u << vu))
+					met += ps2n::vu::Plans(vu).plans;
+			}
+			if (s_options.iop_ps2n)
+				met += ps2n::iop::GetStats().shapes;
+			std::fprintf(stderr, "ps2n-host: frame %u of %u; code met %llu\n", s_frames, s_options.max_frames, static_cast<unsigned long long>(met));
+		}
+		else
+		{
+			std::fprintf(stderr, "ps2n-host: frame %u of %u\n", s_frames, s_options.max_frames);
+		}
 		std::fflush(stderr);
+		if (!s_options.stop_path.empty() && FileSystem::FileExists(s_options.stop_path.c_str()))
+		{
+			std::fputs("ps2n-host: the stop file is there: the run ends here\n", stderr);
+			stop_asked = true;
+		}
 	}
 
 	// 0 frames: no limit (someone is playing in a window).
-	const bool frames_done = s_options.max_frames != 0 && s_frames >= s_options.max_frames;
+	const bool frames_done = stop_asked || (s_options.max_frames != 0 && s_frames >= s_options.max_frames);
 
 	if (s_provider_replaced || s_vu_unsupported || s_iop_unsupported || parted || marker || s_time_limit_passed.load() || frames_done ||
 		s_close_requested.load())

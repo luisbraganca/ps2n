@@ -94,6 +94,12 @@ param(
     # by PS2Native's VU provider. Without it VU1 is on the CPU thread, so that runs repeat: not with the
     # configurations that compare two runs.
     [switch]$Pcsx2VuThread,
+    # PS2Native's interpreters, or one processor's, as they were before they had ways of their own to go faster
+    # (ps2n-host -interpreters; docs\adr\0080): reference, reference-ee, reference-vu, or generic-vu, the VUs' steps
+    # each by its own function, none made for its modes. To time those ways against the reference in one build.
+    [ValidateSet('', 'reference', 'reference-ee', 'reference-vu', 'generic-vu', 'unpaired-vu')][string]$Interpreters = '',
+    # Also write how often the VU interpreter carried out each kind of step to this file (ps2n-host -vu-step-counts).
+    [string]$VuStepCounts = '',
     # Also write vu-report.txt among the run's files: what was written into the VUs' micro memory and what
     # they ran, with the counts frame by frame and the contents written beside it (ps2n-host -vu-report).
     [switch]$VuReport,
@@ -408,6 +414,8 @@ if ($Pcsx2VuThread) {
     if ($Config -in 'lockstep', 'same-as-stock') { throw "-Pcsx2VuThread is not for -Config ${Config}: two runs are compared with VU1 on the CPU thread." }
     $arguments += '-DPCSX2_VU_THREAD=1'
 }
+if ($Interpreters) { $arguments += "-DINTERPRETERS_REFERENCE=$Interpreters" }
+if ($VuStepCounts) { $arguments += "-DVU_STEP_COUNTS=$(ForCMake ([IO.Path]::GetFullPath($VuStepCounts)))" }
 if ($Config -eq 'lockstep') { $arguments += '-DLOCKSTEP=1' }
 # A game is held to the stock run in place and time at every sync point, and
 # in what it shows; where its registers differ, the host says which and how
