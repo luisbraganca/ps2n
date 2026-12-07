@@ -11716,7 +11716,7 @@ The draft and its notes were put to the maintainer. Their word: "Publish it
 ### 0.8's release files and ADR 0080's copies deleted (2026-12-07)
 
 Asked whether to delete them, the maintainer said "Yes, delete them
-(Recommended)" to each (ADR 0081). Deleted at about 12:05 UTC, after a look at
+(Recommended)" to each (ADR 0081). Deleted at about 11:52 UTC, after a look at
 what they held: on Windows no link, and no memory card or session but the
 measurements' own copies; inside WSL no memory card or session, and the
 toolchain's links, removed as links (`build\measure\release-09-delete-linux.sh`).
