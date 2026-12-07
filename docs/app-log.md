@@ -12092,3 +12092,11 @@ them (Recommended)". ADR 0082 has how they are read.
   twelve links, which pointed outside it, removed as links
   (`build\measure\pause82-delete-linux.sh`). Kept: the logs, the scripts, the pace
   records and the window checks' pictures.
+
+## 0.10 (ADR 0083)
+
+The maintainer's words of 2026-12-07, after ADR 0082 was committed and given to
+their folders: "We don't have much users, release 0.10 I'll test after. Also
+update README and update all the numbers and outdated info on the website. Also
+remove the roadmap section." 0.10 is made as 0.9 was and published once its
+checks pass; ADR 0083 has how the words are read.

@@ -31,7 +31,7 @@ The numbers are the records' own; each is in the list below.
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1500,3 +1500,13 @@ The numbers are the records' own; each is in the list below.
     it (Recommended)", "After you've tried it (Recommended)", "Yes, delete them
     (Recommended)"): committed and pushed; their folders given these programs
     to try it; a release after they have; the step's copies deleted.
+- [ADR 0083](0083-0-10-is-released.md): the maintainer's words of 2026-12-07, "We
+  don't have much users, release 0.10 I'll test after. Also update README and
+  update all the numbers and outdated info on the website. Also remove the
+  roadmap section."
+  - **0.10** is ADR 0082 for users: compiling at the menu. Made as 0.9 was, and
+    published once its checks pass, before the maintainer has tried it (their
+    answer to ADR 0082 of the same day changed); the notes not put to them
+    first.
+  - **The website and the README** brought up to date after it is published,
+    every number and the downloads, and the website's roadmap section removed.
