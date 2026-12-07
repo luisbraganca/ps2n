@@ -27,8 +27,8 @@ The numbers are the records' own; each is in the list below.
 | Commits, and sessions at work at once | 0018, 0020, 0021 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
-| How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met) |
+| How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081 |
@@ -1473,3 +1473,30 @@ The numbers are the records' own; each is in the list below.
   - **0.8's release files and the step's copies** ("Yes, delete them
     (Recommended)", to each): deleted on both systems, their logs and results
     kept; the next release's `-Earlier` is the game in 0.9's `check` folder.
+- [ADR 0082](0082-a-game-compiles-at-the-menu-at-the-players-word-and-plays-it-compiled.md):
+  the maintainer's words of 2026-12-07, asking whether a game could compile
+  what a session met when the player pauses, in the menu over the game, and
+  then go on running it compiled; and the step's plan, which they approved.
+  - **Read as:** the menu offers to compile what the session met that is not
+    compiled yet, at the player's word; the game waits in the menu while it
+    compiles (ADR 0037 holds), and what it compiled is loaded into the running
+    game. That changes ADR 0043's third decision; the compile after a session
+    and before a start stay (ADR 0040).
+  - **No compiler of PS2 code in the game's process** (ADR 0003): the folder's
+    own compile, `ps2n-remake` with its toolchain (ADR 0034), as between
+    sessions; what is new is its modules loaded into the running game.
+  - **A session in which the player compiled at the menu runs again as
+    itself,** checked at every fingerprint; the proof first, before the menu
+    is built.
+  - **Built and checked:** on the four timed games every session compiled at
+    the menu, at one frame or two, with PCSX2's VU thread and without, the
+    session at every fingerprint; a first compile 11 to 61 s, a second a few
+    seconds; a compile that fails, is stopped or cannot be loaded leaving the
+    game as it was; in a window, compiled then rebooted, and cancelled then
+    closed; every test passing on both systems, 72 tests of a new kind
+    (`modules-swapped`) among them; Jak and Daxter compiled at the menu inside
+    WSL 2 as on Windows.
+  - **The maintainer's answers** ("Commit and push (Recommended)", "Now, to try
+    it (Recommended)", "After you've tried it (Recommended)", "Yes, delete them
+    (Recommended)"): committed and pushed; their folders given these programs
+    to try it; a release after they have; the step's copies deleted.

@@ -60,6 +60,9 @@ param(
     [string]$Renderer = '',
     # The game's patches, when not its default (game.ps1 -Patches).
     [string]$Patches = '',
+    # The runtime of a game's folder in the place of the build tree's (game.ps1 -Runtime): its menu then offers
+    # to compile what the session met where the folder can compile (docs/adr/0082).
+    [string]$Runtime = '',
     # How long the session may take to end after the last step.
     [int]$ExitWait = 60
 )
@@ -174,6 +177,7 @@ $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $
 if ($WindowSize) { $arguments += @('-WindowSize', $WindowSize) }
 if ($Renderer) { $arguments += @('-Renderer', $Renderer) }
 if ($Patches) { $arguments += @('-Patches', $Patches) }
+if ($Runtime) { $arguments += @('-Runtime', (Resolve-Path -LiteralPath $Runtime).Path) }
 $commandLine = ($arguments | ForEach-Object { if ($_ -match '[\s()]') { '"' + $_ + '"' } else { $_ } }) -join ' '
 $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $commandLine -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput $log -RedirectStandardError (Join-Path $OutDir 'session.err')

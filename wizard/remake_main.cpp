@@ -29,10 +29,15 @@
 // (work/stop-profile), what it did kept.
 //
 //   ps2n-remake [--before-play] [<the game's folder>]      by default the folder it is in
+//   ps2n-remake --paused [<the game's folder>]
 //
 // It ends with 0 when what there was is compiled, or there was nothing; 3 when
 // it was left for later; 1 when it could not compile, its window having said
 // why. Before the game starts, only 0 lets it start.
+//
+// --paused is the game's runtime having it compile at the menu over the game,
+// while the game waits (docs/adr/0082; RunPaused): no window, what it does
+// written on its output for the runtime, which loads the modules it links.
 
 #include "pipeline.h"
 #include "platform.h"
@@ -66,6 +71,8 @@
 #include <QtWidgets/QWidget>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <functional>
 #include <memory>
 
@@ -426,10 +433,172 @@ namespace
 		QPushButton* m_button = nullptr;
 		bool m_ended = false;
 	};
+
+	// The modules of a round ready for the launcher, which takes the newest
+	// such folder (`modules`, work/next-<time>): "ready" written there last,
+	// naming them. False when that cannot be written.
+	bool MarkReady(const QString& modules)
+	{
+		QSaveFile ready(QDir(modules).filePath(QStringLiteral("ready")));
+		QString names;
+		for (const char* kind : {"game", "bios", "vu", "iop"})
+			names += ps2n::wizard::platform::Module(QString::fromLatin1(kind)) + QLatin1Char('\n');
+		return ready.open(QIODevice::WriteOnly) && ready.write(names.toUtf8()) >= 0 && ready.commit();
+	}
+
+	// --paused [<the game's folder>]: what a session met compiled at the menu over
+	// the game, while the game waits (docs/adr/0082). The game's runtime starts it
+	// and reads what it writes on its output, a line at a time:
+	//   stage <what>             what it does now
+	//   progress <done> <total>  the files compiled so far
+	//   ready <folder>           the modules linked there, "ready" written: the
+	//                            runtime loads them, and the launcher puts them in
+	//                            place at the next start, as after a session
+	//   nothing                  the modules have all that the folder's records hold
+	//   later                    stopped (work/stop-paused), what it compiled kept
+	//   failed <why>             not compiled; work/remake.log says what it did
+	// No window, and never the compile for how the game is played (ADR 0045),
+	// which comes after a session. It ends with 0 (ready, or nothing), 3 (later)
+	// or 1 (failed).
+	int RunPaused(int argc, char* argv[])
+	{
+		QCoreApplication app(argc, argv);
+		QString given;
+		const QStringList arguments = QCoreApplication::arguments();
+		for (qsizetype i = 1; i < arguments.size(); i++)
+		{
+			if (arguments[i] != QStringLiteral("--paused"))
+				given = arguments[i];
+		}
+		const QDir folder(QDir(given.isEmpty() ? QCoreApplication::applicationDirPath() : given).absolutePath());
+		const QDir work(folder.filePath(QStringLiteral("work")));
+		QDir().mkpath(work.path());
+
+		const auto tell = [](const QString& line) {
+			const QByteArray bytes = (line + QLatin1Char('\n')).toUtf8();
+			std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stdout);
+			std::fflush(stdout);
+		};
+		QFile log(work.filePath(QStringLiteral("remake.log")));
+		const bool logging =
+			log.open(QIODevice::WriteOnly | QIODevice::Text | (log.size() > (1 << 20) ? QIODevice::Truncate : QIODevice::Append));
+		const auto say = [&log, logging](const QString& text) {
+			if (!logging)
+				return;
+			log.write((QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss  ")) + text + QLatin1Char('\n')).toUtf8());
+			log.flush();
+		};
+		say(QStringLiteral("at the menu over the game, which waits (docs/adr/0082)"));
+
+		QLockFile lock(work.filePath(QStringLiteral("remake.lock")));
+		lock.setStaleLockTime(0);
+		if (!lock.tryLock(0))
+		{
+			say(QStringLiteral("another compile of the game's runs: not compiled now"));
+			tell(QStringLiteral("failed ") + QObject::tr("Another compile of the game is running."));
+			return 1;
+		}
+		ps2n::wizard::Recipe recipe;
+		QString error;
+		if (!ps2n::wizard::ReadRecipe(folder, &recipe, &error))
+		{
+			say(error);
+			tell(QStringLiteral("failed ") + error);
+			return 1;
+		}
+
+		// What a round that did not end left behind goes, as before a round
+		// after a session.
+		for (const QString& next : work.entryList({QStringLiteral("next-*")}, QDir::Dirs | QDir::NoDotAndDotDot))
+		{
+			if (!QFileInfo::exists(QDir(work.filePath(next)).filePath(QStringLiteral("ready"))))
+				QDir(work.filePath(next)).removeRecursively();
+		}
+		const QString modules =
+			work.filePath(QStringLiteral("next-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
+		const QString stop = work.filePath(QStringLiteral("stop-paused"));
+		QFile::remove(stop);
+
+		ps2n::wizard::Pipeline pipeline;
+		bool stopped = false;
+		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::newCode, &app,
+			[&]() { say(QStringLiteral("new code met: compiling it into %1").arg(QDir::toNativeSeparators(modules))); });
+		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::stage, &app, [&](const QString& what) {
+			say(what);
+			tell(QStringLiteral("stage ") + what);
+		});
+		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::progress, &app,
+			[&](int done, int total) { tell(QStringLiteral("progress %1 %2").arg(done).arg(total)); });
+		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::line, &app, [&](const QString& text) { say(text); });
+		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::finished, &app, [&](bool ok, const QString& why) {
+			if (stopped)
+				return;
+			if (!ok)
+			{
+				say(QStringLiteral("not compiled: ") + why);
+				tell(QStringLiteral("failed ") + QString(why).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+				app.exit(1);
+				return;
+			}
+			if (pipeline.nothingNew())
+			{
+				say(QStringLiteral("nothing new: the modules have all the records met"));
+				tell(QStringLiteral("nothing"));
+				app.exit(0);
+				return;
+			}
+			if (!MarkReady(modules))
+			{
+				// Not for the launcher to take: the next round compiles it all again.
+				QFile::remove(work.filePath(QStringLiteral("compiled-from.txt")));
+				const QString why_not = QObject::tr("%1 cannot be written.").arg(QDir::toNativeSeparators(QDir(modules).filePath(QStringLiteral("ready"))));
+				say(QStringLiteral("not compiled: ") + why_not);
+				tell(QStringLiteral("failed ") + why_not);
+				app.exit(1);
+				return;
+			}
+			say(QStringLiteral("ready: the game loads them at the menu, and its next start puts them in place"));
+			tell(QStringLiteral("ready ") + QDir::toNativeSeparators(modules));
+			app.exit(0);
+		});
+
+		// Cancel at the menu: what was compiled stays (objects newer than their
+		// sources are not compiled again), what was being linked goes with the
+		// round, and the compile after the session, or before the next start,
+		// does the rest.
+		QTimer watch;
+		QObject::connect(&watch, &QTimer::timeout, &app, [&]() {
+			if (stopped || !QFileInfo::exists(stop))
+				return;
+			stopped = true;
+			pipeline.cancel();
+			QFile::remove(stop);
+			say(QStringLiteral("left for later at the menu: the game compiles it after the session, or before it next starts"));
+			tell(QStringLiteral("later"));
+			app.exit(3);
+		});
+		watch.start(200);
+
+		QTimer::singleShot(0, &app, [&]() {
+			ps2n::wizard::PipelineInput input = ps2n::wizard::InputOf(folder, recipe);
+			input.modules = modules;
+			pipeline.start(input);
+		});
+		const int code = app.exec();
+		lock.unlock();
+		return code;
+	}
 } // namespace
 
 int main(int argc, char* argv[])
 {
+	// Compiling at the menu over the game: no window (RunPaused).
+	for (int i = 1; i < argc; i++)
+	{
+		if (std::strcmp(argv[i], "--paused") == 0)
+			return RunPaused(argc, argv);
+	}
+
 	QApplication app(argc, argv);
 	QApplication::setApplicationName(QStringLiteral("PS2Native"));
 	QApplication::setQuitOnLastWindowClosed(false);
@@ -568,13 +737,7 @@ int main(int argc, char* argv[])
 	};
 	// The modules of the round ready for the launcher, which takes the newest
 	// such folder. False when that cannot be written.
-	const auto mark_ready = [&]() {
-		QSaveFile ready(QDir(modules).filePath(QStringLiteral("ready")));
-		QString names;
-		for (const char* kind : {"game", "bios", "vu", "iop"})
-			names += ps2n::wizard::platform::Module(QString::fromLatin1(kind)) + QLatin1Char('\n');
-		return ready.open(QIODevice::WriteOnly) && ready.write(names.toUtf8()) >= 0 && ready.commit();
-	};
+	const auto mark_ready = [&]() { return MarkReady(modules); };
 
 	// ---- The game compiled for how its user plays it (docs/adr/0045) -------------
 	const QDir count_dir(work.filePath(QStringLiteral("count")));

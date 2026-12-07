@@ -157,6 +157,18 @@
 #   MODULES    a folder the host loads the modules of compiled code from, in the
 #              place of its own (ps2n-host -modules): a game's folder, for a host
 #              of a build tree that makes modules
+#   SWAP_MODULES  "<frame>;<folder>": at that frame, the modules of compiled
+#              code in the folder put in the place of those in use, as a game's
+#              folder compiling at the menu does (ps2n-host -swap-modules;
+#              docs/adr/0082)
+#   COMPILE_AT a frame: there, what the menu's Compile new code does, without
+#              the menu, in the game's folder the host is in (ps2n-host
+#              -compile-at; docs/adr/0082)
+#   SWAP       with a host whose compiled code is in modules: the program run
+#              compiled, then again with its modules loaded once more from
+#              another folder halfway, at an event test, and put in the place of
+#              those in use; the second run is compared with the first at every
+#              event test (docs/adr/0082)
 #   SYNC       also write sync.txt in the scratch directory: the run's record of
 #              sync points (ps2n-host -sync), which a stock run can write too
 #   SYNC_AGAINST  the sync.txt of an earlier run, to compare this run with; what
@@ -188,7 +200,7 @@ foreach(required IN ITEMS HOST WORK_DIR)
 		message(FATAL_ERROR "guest_test.cmake: ${required} is not set")
 	endif()
 endforeach()
-foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SAME_AS_STOCK)
+foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SWAP SAME_AS_STOCK)
 	if(NOT DEFINED ${flag})
 		set(${flag} 0)
 	endif()
@@ -520,6 +532,14 @@ endif()
 if(DEFINED MODULES AND NOT "${MODULES}" STREQUAL "")
 	list(APPEND limits -modules "${MODULES}")
 endif()
+if(DEFINED SWAP_MODULES AND NOT "${SWAP_MODULES}" STREQUAL "")
+	list(GET SWAP_MODULES 0 swap_frame)
+	list(GET SWAP_MODULES 1 swap_dir)
+	list(APPEND limits -swap-modules "${swap_frame}" "${swap_dir}")
+endif()
+if(DEFINED COMPILE_AT AND NOT "${COMPILE_AT}" STREQUAL "")
+	list(APPEND limits -compile-at "${COMPILE_AT}")
+endif()
 
 # PS2Native's VU provider, in the runs PS2Native makes (never the stock run
 # another is compared with). The core underneath is given its recompiler,
@@ -574,6 +594,83 @@ if(DEFINED SYNC_AGAINST AND NOT "${SYNC_AGAINST}" STREQUAL "")
 endif()
 if(DEFINED SYNC_DETAIL AND NOT "${SYNC_DETAIL}" STREQUAL "")
 	list(APPEND limits -sync-detail ${SYNC_DETAIL})
+endif()
+
+if(SWAP)
+	# The program run compiled, then again with the modules of compiled code
+	# loaded once more from another folder at its event test halfway and put in
+	# the place of those in use (docs/adr/0082); the second run is held to the
+	# first at every event test. The modules are the host's own, copied once for
+	# every test of the tree (Windows would answer with those loaded for the same
+	# file), under a lock: tests run side by side.
+	get_filename_component(host_dir "${HOST}" DIRECTORY)
+	set(swap_dir "${host_dir}/swap-modules")
+	# (GUARD PROCESS: a script run with -P has no file to guard, and CMake 3.31
+	# ends at GUARD FILE there, with an access violation.)
+	file(LOCK "${host_dir}/swap-modules.lock" GUARD PROCESS TIMEOUT 600 RESULT_VARIABLE locked)
+	if(NOT locked STREQUAL "0")
+		message(FATAL_ERROR "The copy of the modules for swapping could not be locked: ${locked}")
+	endif()
+	file(GLOB modules LIST_DIRECTORIES false "${host_dir}/ps2n-game.*" "${host_dir}/ps2n-bios.*" "${host_dir}/ps2n-vu.*" "${host_dir}/ps2n-iop.*")
+	list(FILTER modules INCLUDE REGEX "\\.(dll|so)$")
+	list(LENGTH modules module_count)
+	if(NOT module_count EQUAL 4)
+		message(FATAL_ERROR "The host at ${HOST} has ${module_count} modules of compiled code beside it, not 4")
+	endif()
+	file(MAKE_DIRECTORY "${swap_dir}")
+	foreach(module IN LISTS modules)
+		get_filename_component(module_name "${module}" NAME)
+		if(NOT EXISTS "${swap_dir}/${module_name}" OR "${module}" IS_NEWER_THAN "${swap_dir}/${module_name}")
+			file(COPY_FILE "${module}" "${swap_dir}/${module_name}")
+		endif()
+	endforeach()
+	file(LOCK "${host_dir}/swap-modules.lock" RELEASE)
+
+	message("--- compiled ---")
+	ps2n_run("-reference"
+		-out "${WORK_DIR}/guest-reference.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		-trace "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The compiled run ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). Log: ${WORK_DIR}/core-reference.log")
+	endif()
+
+	# Its event tests: one line each in its record, those of its registers begin
+	# with a space.
+	file(STRINGS "${WORK_DIR}/reference.trace" tests REGEX "^[0-9]")
+	list(LENGTH tests event_tests)
+	math(EXPR halfway "(${event_tests} + 1) / 2")
+	if(halfway LESS 1)
+		set(halfway 1)
+	endif()
+
+	message("--- compiled, the modules swapped at event test ${halfway} of ${event_tests} ---")
+	ps2n_run(""
+		-out "${WORK_DIR}/guest.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		-swap-modules-event ${halfway} "${swap_dir}"
+		-trace "${WORK_DIR}/swapped.trace"
+		-trace-against "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The run with the modules swapped ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). "
+			"Records of both runs: ${WORK_DIR}/reference.trace, ${WORK_DIR}/swapped.trace. Log: ${WORK_DIR}/core.log")
+	endif()
+	if(NOT host_report MATCHES "event test ${halfway}: the modules of compiled code in [^\n]* put in the place of those in use")
+		message(FATAL_ERROR "The modules were not swapped at event test ${halfway} (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core.log")
+	endif()
+
+	execute_process(
+		COMMAND "${CMAKE_COMMAND}" -E compare_files "${WORK_DIR}/guest-reference.txt" "${WORK_DIR}/guest.txt"
+		RESULT_VARIABLE differs)
+	if(NOT differs STREQUAL "0")
+		message(FATAL_ERROR "The two runs printed different output: ${WORK_DIR}/guest-reference.txt, ${WORK_DIR}/guest.txt")
+	endif()
+
+	file(REMOVE "${WORK_DIR}/reference.trace" "${WORK_DIR}/swapped.trace")
+	message("The run with the modules swapped at event test ${halfway} and the run without are the same, event test by event test")
+	return()
 endif()
 
 if(INTERPRETERS)

@@ -444,6 +444,49 @@ namespace
 		FlushCache();
 	}
 
+	// The images of the executable whose CRC is `crc`, of those the host gave:
+	// its own, that of the code it ran outside its own (as runs captured it),
+	// and those of the executables it loads itself.
+	struct ExecutableImages
+	{
+		const ImageInfo* image = nullptr;
+		const ImageInfo* outside = nullptr;
+		std::vector<const ImageInfo*> loaded;
+	};
+
+	ExecutableImages ImagesOf(u32 crc)
+	{
+		ExecutableImages found;
+		for (size_t i = 0; i < s_image_count; i++)
+		{
+			const ImageInfo* image = s_images[i];
+			if (image->crc != crc)
+				continue;
+			if (image->kind == ps2n::ee::kImageExecutable)
+				found.image = image;
+			else if (image->kind == ps2n::ee::kImageOutside)
+				found.outside = image;
+			else if (image->kind == ps2n::ee::kImageLoaded)
+				found.loaded.push_back(image);
+		}
+		return found;
+	}
+
+	// Puts in use the image of the code the executable ran outside its own,
+	// and after it those of other versions of that code at the same addresses
+	// (docs/adr/0057). Returns how many functions those others have.
+	u32 UseOutside(const ImageInfo& outside)
+	{
+		Use(outside);
+		u32 other_functions = 0;
+		for (u32 i = 0; i < outside.layer_count; i++)
+		{
+			Use(*outside.layers[i]);
+			other_functions += outside.layers[i]->function_count;
+		}
+		return other_functions;
+	}
+
 	// Chooses the image of the executable that has just reached its entry
 	// point. The BIOS's stay in use.
 	void SelectImage()
@@ -451,20 +494,10 @@ namespace
 		const u32 crc = VMManager::GetCurrentCRC();
 
 		std::erase_if(s_in_use, [](const InUse& u) { return u.image->kind != ps2n::ee::kImageBios; });
-		s_image = nullptr;
-		s_loaded.clear();
-		const ImageInfo* outside = nullptr; // the code it ran outside its own, as runs captured it
-		for (size_t i = 0; i < s_image_count; i++)
-		{
-			if (s_images[i]->crc != crc)
-				continue;
-			if (s_images[i]->kind == ps2n::ee::kImageExecutable)
-				s_image = s_images[i];
-			else if (s_images[i]->kind == ps2n::ee::kImageOutside)
-				outside = s_images[i];
-			else if (s_images[i]->kind == ps2n::ee::kImageLoaded)
-				s_loaded.push_back(s_images[i]);
-		}
+		const ExecutableImages found = ImagesOf(crc);
+		s_image = found.image;
+		s_loaded = found.loaded;
+		const ImageInfo* outside = found.outside;
 		s_dispatching = s_static_enabled && !s_in_use.empty();
 		s_stats.image = s_image;
 		FlushCache();
@@ -485,15 +518,7 @@ namespace
 			(s_image->settings & ps2n::ee::kFpuFull) ? ", its FPU instructions those of the clamping mode Full" : "");
 		if (outside && (outside->function_count || outside->layer_count))
 		{
-			Use(*outside);
-			// And the images of other versions of that code at the same
-			// addresses, after it (docs/adr/0057).
-			u32 other_functions = 0;
-			for (u32 i = 0; i < outside->layer_count; i++)
-			{
-				Use(*outside->layers[i]);
-				other_functions += outside->layers[i]->function_count;
-			}
+			const u32 other_functions = UseOutside(*outside);
 			Console.WriteLn(Color_StrongGreen, "ps2n: and of the code it ran outside its executable: %u functions at %08X-%08X%s",
 				outside->function_count, outside->text_start, outside->text_end,
 				outside->layer_count ?
@@ -507,6 +532,19 @@ namespace
 		}
 	}
 
+	// The CRC the BIOS's images are chosen by: the whole ROM's.
+	u32 RomCrc()
+	{
+		u32 crc = 0;
+		for (u32 i = 0; i + 4 <= Ps2MemSize::Rom; i += 4)
+		{
+			u32 word;
+			std::memcpy(&word, eeMem->ROM + i, 4);
+			crc ^= word;
+		}
+		return crc;
+	}
+
 	// Puts the BIOS's images in use, from the first instruction on: those
 	// made from the ROM the machine has, which the CRC of the whole ROM tells.
 	void UseBios()
@@ -515,14 +553,7 @@ namespace
 		if (!eeMem)
 			return;
 
-		u32 crc = 0;
-		for (u32 i = 0; i + 4 <= Ps2MemSize::Rom; i += 4)
-		{
-			u32 word;
-			std::memcpy(&word, eeMem->ROM + i, 4);
-			crc ^= word;
-		}
-
+		const u32 crc = RomCrc();
 		bool any = false;
 		for (size_t i = 0; i < s_image_count; i++)
 		{
@@ -910,6 +941,10 @@ namespace
 		}
 	}
 
+	// What is called once at an event test, for checks (SetEventTestHook).
+	void (*s_event_hook)() = nullptr;
+	u64 s_event_hook_at = 0;
+
 	// Runs the core's event test. cpuRegs.pc is the next instruction.
 	void RunEventTest()
 	{
@@ -919,6 +954,12 @@ namespace
 
 		s_stats.event_tests++;
 		RecordEventTest();
+		if (s_event_hook && s_stats.event_tests == s_event_hook_at) [[unlikely]]
+		{
+			const auto hook = s_event_hook;
+			s_event_hook = nullptr;
+			hook();
+		}
 		_cpuEventTest_Shared();
 
 		if (s_exit_requested)
@@ -2316,6 +2357,166 @@ void ps2n::ee::SetImages(const ImageInfo* const* images, size_t count)
 	s_images = images;
 	s_image_count = count;
 	FlushCache();
+}
+
+namespace
+{
+	// The block starts interpreted in the code of `from`, noted for the
+	// capture, noted in that of `to`, which takes its place: the session's
+	// capture says what it had to interpret, whatever was compiled meanwhile.
+	void CarryMissing(const ImageInfo* from, const ImageInfo* to)
+	{
+		if (!from || !to || from == to)
+			return;
+		const auto it = s_missing.find(from);
+		if (it == s_missing.end())
+			return;
+		std::vector<u64>& bits = s_missing[to];
+		bits.resize(((to->text_end - to->text_start) / 4 + 63) / 64, 0);
+		for (size_t i = 0; i < it->second.size(); i++)
+		{
+			for (u64 word = it->second[i]; word; word &= word - 1)
+			{
+				u32 bit = 0;
+				for (u64 b = word; !(b & 1); b >>= 1)
+					bit++;
+				const u32 pc = from->text_start + static_cast<u32>(i * 64 + bit) * 4;
+				const u32 offset = (pc - to->text_start) / 4;
+				if (pc - to->text_start < to->text_end - to->text_start)
+					bits[offset / 64] |= 1ull << (offset % 64);
+			}
+		}
+	}
+
+	// The functions of `image` that ran while another image of the same code
+	// was in use, by the image's id and the function's start (MarkRan): each
+	// is listed once among the functions that ran.
+	void TakeFunctionsRan(const ImageInfo& image)
+	{
+		std::vector<u64>& bits = s_ran_bits[&image];
+		bits.assign((image.function_count + 63) / 64, 0);
+		for (const ps2n::ee::FunctionRan& ran : s_ran_order)
+		{
+			if (std::strcmp(ran.image, image.id) != 0)
+				continue;
+			const FunctionInfo* f = FunctionOf(image, ran.start);
+			if (!f || f->start != ran.start)
+				continue;
+			const size_t i = static_cast<size_t>(f - image.functions);
+			bits[i / 64] |= 1ull << (i % 64);
+		}
+	}
+} // namespace
+
+void ps2n::ee::ReplaceImagesInUse()
+{
+	const std::vector<InUse> before = s_in_use;
+	const ImageInfo* const image_before = s_image;
+
+	// The executable whose images SelectImage() chose, by its CRC, which every
+	// image of its has (ImageInfo::crc), its own, the code it ran outside it and
+	// the executables it loads itself; none before its entry point.
+	std::optional<u32> crc;
+	for (const InUse& was : before)
+	{
+		if (was.image->kind != ps2n::ee::kImageBios)
+		{
+			crc = was.image->crc;
+			break;
+		}
+	}
+	if (!crc && !s_loaded.empty())
+		crc = s_loaded.front()->crc;
+	if (!crc && s_after_entry)
+		crc = VMManager::GetCurrentCRC();
+
+	s_in_use.clear();
+	s_image = nullptr;
+	s_loaded.clear();
+
+	// The BIOS's, as UseBios() chose them: by the CRC of the ROM, once it has
+	// looked.
+	u32 bios = 0;
+	if (s_bios_looked_for && eeMem)
+	{
+		const u32 crc = RomCrc();
+		for (size_t i = 0; i < s_image_count; i++)
+		{
+			if (s_images[i]->kind == ps2n::ee::kImageBios && s_images[i]->crc == crc)
+			{
+				Use(*s_images[i]);
+				bios++;
+			}
+		}
+	}
+
+	// The executable's, as SelectImage() chose them at its entry point. And of
+	// the executables it loads itself, those that were in use, each by its own
+	// CRC.
+	u32 outside_functions = 0;
+	if (crc)
+	{
+		const ExecutableImages found = ImagesOf(*crc);
+		s_image = found.image;
+		s_loaded = found.loaded;
+		if (s_image)
+		{
+			Use(*s_image);
+			if (found.outside && (found.outside->function_count || found.outside->layer_count))
+				outside_functions = found.outside->function_count + UseOutside(*found.outside);
+		}
+		for (const InUse& was : before)
+		{
+			if (was.image->kind != ps2n::ee::kImageLoaded)
+				continue;
+			for (const ImageInfo* image : s_loaded)
+			{
+				if (image->program_crc != was.image->program_crc || std::strcmp(image->id, was.image->id) != 0 ||
+					InUseImage(image))
+					continue;
+				Use(*image);
+				s_loaded_uses[image] += s_loaded_uses[was.image];
+				CarryMissing(was.image, image);
+				break;
+			}
+		}
+	}
+
+	// What was noted of the images replaced, carried to those in their place.
+	CarryMissing(image_before, s_image);
+	for (const InUse& u : s_in_use)
+		TakeFunctionsRan(*u.image);
+
+	// What compiled code of images no longer in use was told of blocks whose
+	// words it compares itself (Checked): the records go free.
+	for (u32 id = 1; id < ps2n::ee::kCheckedLimit; id++)
+	{
+		Checked& c = s_checked[id];
+		if (!c.place || *c.place != id || InUseImage(c.image))
+			continue;
+		*c.place = 0;
+		if (Block* block = static_cast<Block*>(c.block); block && block->cache == c.place)
+			block->cache = nullptr;
+	}
+
+	s_dispatching = s_static_enabled && !s_in_use.empty();
+	s_stats.image = s_image;
+	FlushCache();
+
+	// Frames of the images used until now must not continue: each block they
+	// would go on to is asked about again, of the images now in use.
+	s_unwind_requested = true;
+
+	Console.WriteLn(Color_StrongGreen, "ps2n: compiled code put in the place of what was in use: %s%s; %u images of the BIOS",
+		s_image ? fmt::format("{}, {} functions", s_image->name, s_image->function_count).c_str() : "no executable's",
+		outside_functions ? fmt::format(", and {} functions of the code it ran outside its executable", outside_functions).c_str() : "",
+		bios);
+}
+
+void ps2n::ee::SetEventTestHook(uint64_t event_test, void (*hook)())
+{
+	s_event_hook_at = event_test;
+	s_event_hook = hook;
 }
 
 void ps2n::ee::SetStaticCodeEnabled(bool enabled)

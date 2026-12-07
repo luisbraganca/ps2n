@@ -64,6 +64,17 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
   what the newer programs change (ADR 0072, ADR 0073: inline assembly in
   `ps2n/asm.h` alone), after a session only the files of the code it met (ADR
   0074), and a speed step (ADR 0075).
+- **Compiling at the menu** (ADR 0082, 2026-12-07; built and checked, in no
+  release): where a session has met code not compiled yet, the menu over the
+  game offers to compile it while the game waits, and the game goes on running
+  it compiled. What the session met is written down as a record of its own
+  (`captures\paused-<time>`), the folder's own compile runs without a window
+  (`ps2n-remake --paused`), and its modules are loaded beside those in use and
+  put in their place (`host/compile_at_menu.cpp`, `SwapGameModules`,
+  `ee::ReplaceImagesInUse`): the record of the blocks PCSX2 would have formed is
+  kept, so a session in which the player compiled so runs again as itself.
+  `-swap-modules`, `-swap-modules-event` and `-compile-at` do it for checks; the
+  `modules-swapped` tests hold it to the run without.
 - **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
   slower: the event test in integers, the mixer's reverb and IRQ tests, its
   voices prefetched, the VU thread kicked less often or its ring asked for
@@ -112,9 +123,10 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,440 in the development trees on both systems; 1,429 (Windows)
-  and 1,428 (Linux) in the trees a release is made from, where twelve
-  comparisons are disabled; none skipped.
+- **Tests:** 1,440 in the development trees on both systems; 1,501 (Windows)
+  and 1,500 (Linux) in the trees a release is made from, where thirteen
+  comparisons are disabled; none skipped. Since ADR 0082 those trees have the
+  `modules-swapped` kind, 72 tests (0.9's had 1,429 and 1,428, twelve disabled).
 - **Speed, as 0.9 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play made anew: Jak and Daxter 0.91 times its time,
@@ -293,8 +305,8 @@ They hold whatever the task. The decision each comes from is in
 | Giving the maintainer's game folders new programs | `docs/development.md`, "The maintainer's game folders brought up to date" |
 | Running anything long, or opening a window | `docs/development.md`, "Batches on a computer someone is playing on" |
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
-| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074 |
-| The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060 |
+| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082 |
+| The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060, ADR 0082 |
 | A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |
 | The website or the README | `docs/site/README.md`; ADR 0014 |

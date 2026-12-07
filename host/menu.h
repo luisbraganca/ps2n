@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // PS2Native's menu over a game played in its window (docs/adr/0060): Esc
-// opens it, and the game waits while it is open. Resume, Controls (for each
-// of two players, what each of the controller's buttons and sticks is on the
-// keyboard and on a controller: docs/adr/0064), Graphics card (which one
-// draws the game), Reboot and Quit (each asking first: what was not saved in
-// the game is lost). The window's close button opens it on Quit's question.
-// The only settings a player changes once a game is made: the rest is as the
-// wizard made it.
+// opens it, and the game waits while it is open. Resume; Compile new code,
+// where the session has met code not compiled yet (docs/adr/0082:
+// compile_at_menu.h); Controls (for each of two players, what each of the
+// controller's buttons and sticks is on the keyboard and on a controller:
+// docs/adr/0064), Graphics card (which one draws the game), Reboot and Quit
+// (each asking first: what was not saved in the game is lost). The window's
+// close button opens it on Quit's question. The only settings a player
+// changes once a game is made: the rest is as the wizard made it.
 //
 // It is drawn into the game's picture with the ImGui of PCSX2's renderer, by
 // PS2Native's own code, never with PCSX2's own menus (docs/adr/0012). The

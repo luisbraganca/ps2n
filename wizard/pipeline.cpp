@@ -564,13 +564,22 @@ namespace ps2n::wizard
 		// Where what was met is written down: each session's folder; and, before
 		// them, the record of the game's opening the wizard ran before the game
 		// was first played (captures/opening-<time>, docs/adr/0080), which came
-		// first. Each by the name merged.txt knows it by.
+		// first. Among the sessions, in the order of their times, what a session
+		// had met when the player compiled it at the menu over the game
+		// (captures/paused-<time>, docs/adr/0082). Each by the name merged.txt
+		// knows it by.
 		std::vector<std::pair<QString, QString>> sources;
 		const QDir captures(own);
 		for (const QString& opening : captures.entryList({QStringLiteral("opening-*")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
 			sources.push_back({opening, captures.filePath(opening)});
+		std::vector<std::pair<QString, std::pair<QString, QString>>> timed; // by the time in the name
 		for (const QString& session : sessions.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
-			sources.push_back({session, sessions.filePath(session)});
+			timed.push_back({session, {session, sessions.filePath(session)}});
+		for (const QString& paused : captures.entryList({QStringLiteral("paused-*")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+			timed.push_back({paused.mid(7), {paused, captures.filePath(paused)}});
+		std::stable_sort(timed.begin(), timed.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		for (const auto& [time, source] : timed)
+			sources.push_back(source);
 		for (const auto& [session, where] : sources)
 		{
 			const QDir from_dir(where);

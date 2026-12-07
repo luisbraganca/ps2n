@@ -59,6 +59,12 @@ namespace ps2n::iop
 			BlockFn fn = nullptr; // the function a build compiled for it, if any
 			uint64_t runs = 0; // of the blocks that had it and are gone
 			uint64_t formed = 0;
+			// It ran interpreted before the compiled blocks there are now were
+			// given (SetImages while the machine runs: a game's folder compiling
+			// at the menu, docs/adr/0082): a capture still has it, and the report
+			// counts those runs as interpreted.
+			bool interpreted = false;
+			uint64_t interpreted_runs = 0;
 		};
 
 		struct KeyHash
@@ -974,7 +980,7 @@ namespace ps2n::iop
 			st.shapesCompiled += compiled ? 1 : 0;
 			st.shapesInterpreted += (!compiled && n) ? 1 : 0;
 			st.runs += n;
-			st.runsInterpreted += compiled ? 0 : n;
+			st.runsInterpreted += compiled ? record.interpreted_runs : n;
 			st.instructions += n * record.words.size();
 		}
 		return st;
@@ -992,6 +998,23 @@ namespace ps2n::iop
 
 	void SetImages(const ImageInfo* const* images, size_t count)
 	{
+		// Given while the machine runs: what ran interpreted until now is kept
+		// for the capture, and the blocks the record holds take the compiled
+		// functions there are now, as those formed from now on do.
+		{
+			std::vector<uint64_t> runs(s_shapes.size(), 0);
+			for (const Block* b : s_blocks)
+				runs[b->shape] += b->runs;
+			for (size_t i = 0; i < s_shapes.size(); i++)
+			{
+				ShapeRecord& record = *s_shapes[i];
+				if (!(record.fn && s_compiled_enabled) && record.runs + runs[i])
+				{
+					record.interpreted = true;
+					record.interpreted_runs = record.runs + runs[i];
+				}
+			}
+		}
 		s_compiled.clear();
 		for (size_t i = 0; i < count; i++)
 		{
@@ -1006,6 +1029,20 @@ namespace ps2n::iop
 		{
 			auto fn = s_compiled.find(record->key);
 			record->fn = fn == s_compiled.end() ? nullptr : fn->second;
+		}
+		for (Block* b : s_blocks)
+		{
+			const ShapeRecord& record = *s_shapes[b->shape];
+			if (record.fn && s_compiled_enabled)
+			{
+				b->fn = record.fn;
+				b->flags |= kCompiled;
+			}
+			else
+			{
+				b->fn = Interpret;
+				b->flags &= ~kCompiled;
+			}
 		}
 	}
 
@@ -1040,7 +1077,7 @@ namespace ps2n::iop
 		{
 			const ShapeRecord& record = *s_shapes[i];
 			const bool compiled = record.fn && s_compiled_enabled;
-			if (all || (!compiled && record.runs + runs[i]))
+			if (all || (!compiled && record.runs + runs[i]) || record.interpreted)
 				records.push_back(&record);
 		}
 		std::sort(records.begin(), records.end(), [](const ShapeRecord* x, const ShapeRecord* y) {

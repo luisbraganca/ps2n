@@ -833,6 +833,42 @@ compiles it into that executable's image. `tests/programs/loader.s` loads two
 programs of its own over the same addresses, as the game does
 (`programs/loaded/loader`).
 
+### Images compiled again while the machine runs
+
+A game's folder may compile, at the menu over the game, what the session has
+met, and load the modules while the game waits (ADR 0082). The new modules
+hold the same images compiled again with more code in them. Nothing of the
+machine changes, so nothing of the record changes either: the blocks PCSX2
+would have formed stay as they were formed, whatever runs them from then on.
+What changes is only which code carries a block out.
+
+- **The EE** (`ee::ReplaceImagesInUse`, after `SetImages` with the new list): in
+  the place of each image in use, the image of the new list chosen as before:
+  the BIOS's by the ROM's CRC, the executable's, the code it ran outside it and
+  its layers by the CRC of those in use, an executable it loaded itself that was
+  in use by its own CRC. The caches of what compiled code may enter are emptied
+  (`FlushCache`), the records of blocks whose words compiled code of the images
+  replaced compared itself are freed, and the frames of that code are left at
+  the event test that follows (`s_unwind_requested`), as when another executable
+  starts. A block's `body`, decided against an image no longer in use, is decided
+  again when compiled code next asks about it. The block starts interpreted in
+  the images replaced, and the functions of theirs that ran, are carried to the
+  new images, so that the session's capture and its order of functions are what
+  they would have been.
+- **The vector units** (`vu::SetImages`): every plan met takes the compiled
+  function there is now for its key, and every block of every program the
+  record holds its plan's, VU1's thread having first done what it was given.
+  Only the interpreter counts a plan's runs, so the capture still has every plan
+  that ran interpreted.
+- **The IOP** (`iop::SetImages`): every shape met takes its compiled function,
+  and so does every block the record holds. A shape that ran interpreted before
+  is marked so (`ShapeRecord::interpreted`), for the capture.
+
+The modules in use before stay loaded until the program ends: a compiled frame
+of theirs may be on the stack below the event test, and blocks may still point
+into their tables. `-swap-modules <frame> <folder>` does it at a frame, for
+checks: a session run so is the session at every fingerprint.
+
 ## What is not compiled, and how it shows
 
 Nothing is interpreted or delegated silently. `ps2n-host` prints after a run:

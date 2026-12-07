@@ -11735,3 +11735,337 @@ toolchain's links, removed as links (`build\measure\release-09-delete-linux.sh`)
   counted in the step (`first80\runtime-80.profdata`).
 - **The next release's `-Earlier`** is the game in 0.9's `check` folder, on each
   system.
+
+## Compiling at the menu (ADR 0082)
+
+The maintainer asked on 2026-12-07 whether a game could compile, when the player
+pauses in the menu over the game, what the session has met that is not compiled
+yet, and then go on running it compiled, "pseudo on-demmand compilation". The
+session answered that it could, as medium work, most of it checks, and put a
+plan to them, which they approved; ADR 0082 has their words and how they are
+read.
+
+### What it builds on (2026-12-07)
+
+Read before anything was changed:
+- **The run does not change when compiled code takes over.** Time is counted by
+  the blocks PCSX2's recompiler would have formed, whatever carries them out
+  (ADR 0011), and the record of those blocks (`runtime/rec_blocks.h`) is the
+  runtime's, not the modules'.
+- **The EE's provider already puts images in use while a game runs:** the
+  executable's at its entry point (`SelectImage`), and an executable the game
+  loads itself when memory holds its code (`AdoptLoaded`). Each time it leaves
+  the frames of the code no longer in use (`s_unwind_requested`, checked after
+  every event test compiled code reaches), which is always safe, and a block
+  whose image is no longer in use is identified again when compiled code next
+  asks about it.
+- **The vector units' and the IOP's providers** give the blocks they have met the
+  compiled code there is, whenever they are given another list of it
+  (`SetImages`). The IOP's blocks keep their function themselves, which had to be
+  given to them too.
+- **The modules are loaded once,** before the machine is made (`LoadGameModules`
+  in `host/main.cpp`), from beside the runtime or `-modules`.
+- **A folder's own compile** compiles only what is new: under a second to 12 s for
+  what one session met (ADR 0074), and 14 to 58 s for what an opening of 40 s to 4
+  minutes met (ADR 0080), into `work\next-<time>`, which the launcher puts in place
+  at the next start.
+- **The menu** holds the machine between two frames on the CPU thread
+  (`HoldForMenu`), inside the frame's event test.
+
+### The proof: modules put in place partway through a session (2026-12-07)
+
+Before the menu was built: the runtime given `ee::ReplaceImagesInUse`, the IOP's
+`SetImages` giving its blocks their functions, and a host option for checks,
+`-swap-modules <frame> <folder>` (`game.ps1 -SwapModules`), which loads the
+modules of a folder at a frame and puts them in the place of those in use.
+
+`build\measure\pause82-proof.ps1` (13:24 to 13:42 UTC; `pause82-proof.log`), on
+the hidden desktop:
+- **The programs:** the module tree built with the change, and a PS2Native folder
+  made from it (`build\measure\pause82\PS2Native`).
+- **The folders:** its wizard made Jak and Daxter and Gran Turismo 3 from their
+  discs without the opening (`--no-opening`), so that a first session interprets
+  much (A). A full copy of each (A-compiled) ran the game's timed session once;
+  what it interpreted was given to the copy as a session's and compiled by the
+  copy's own compile (Jak and Daxter 25 s, Gran Turismo 3 17 s).
+- **The runs:** the timed session run again whole on A, VU1 on PCSX2's VU thread
+  and on the CPU thread: without a swap; with A-compiled's modules put in place at
+  frame 1,800 and at frame 5,400; and on A-compiled itself.
+
+Every run was the session at every fingerprint: Jak and Daxter's 167 of 167, Gran
+Turismo 3's 173 of 173, 18 runs of 18 (the two first runs included). Windows loaded
+the second set of modules, of the same names, from the other folder as modules of
+their own. Seconds from frame 1 to the last, and the part of the EE's cycles
+interpreted:
+
+| | No swap | Swap at 1,800 | Swap at 5,400 | Compiled from the start |
+|---|---:|---:|---:|---:|
+| **VU1 on PCSX2's VU thread** | | | | |
+| Jak and Daxter | 88.17 (58.56%) | 36.54 (3.72%) | 64.17 (33.70%) | 31.69 (0.00%) |
+| Gran Turismo 3 | 48.28 (27.44%) | 19.93 (0.33%) | 33.19 (15.12%) | 18.93 (0.00%) |
+| **VU1 on the CPU thread** | | | | |
+| Jak and Daxter | 149.44 | 59.01 | 110.60 | 55.39 |
+| Gran Turismo 3 | 56.72 | 22.26 | 35.06 | 21.18 |
+
+- **After the swap nothing was interpreted:** in every stretch of 300 frames after
+  it, the EE's, the IOP's and the vector units' parts interpreted were 0.000%
+  (`pause82\pace\*.txt`). The parts in the table are what ran before the swap.
+- **The first stretch after the swap had longer frames** (Jak and Daxter at 1,800:
+  71 ms at most, where 8 ms before and after): every block met so far is compared
+  with the new images once, as it is asked about again.
+- **A fault of the report's, found there and put right:** in the stretch of the
+  swap, the IOP's part interpreted read 214,784,810,783,654%. The IOP counted a
+  block shape's runs as compiled once it had compiled code, the runs before
+  included, so its count of runs interpreted came down at the swap. Each shape now
+  keeps the runs it had interpreted (`ShapeRecord::interpreted_runs`), and the
+  count only grows.
+- **One run each,** beside nothing else but the maintainer's wizard, open and idle:
+  a check, not a timing.
+
+### Compiling at the menu, built (2026-12-07)
+
+- **The menu** (`host/menu.cpp`): "Compile new code" under Resume, where the
+  session has met code no module in use has (`compile_at_menu::Pending`: the EE's
+  pieces recorded for the next compile, the plans of micro code and the IOP's
+  blocks that ran interpreted, more of any than when modules were last put in
+  place). Its page offers it ("Code met for the first time runs slower until it
+  is compiled. Compile it now, while the game waits?"), shows the compile under
+  way with a bar of the files compiled, and says how it ended: "Compiled: the
+  game runs it at full speed from now on.", with Resume reached first; "It could
+  not be compiled", with why; or "Compiling cancelled". Esc or Cancel asks it to
+  stop; closing the menu, by Quit or the window's close button, stops a compile
+  still running first (`compile_at_menu::Finish`).
+- **The notice over the picture,** where the folder can compile: "It may be
+  slower now. Press Esc to compile it, or PS2Native compiles it when you close
+  the game."
+- **`host/compile_at_menu.cpp`:** the record written in `work\paused-<time>` and
+  moved among the captures whole; `ps2n-remake --paused` started and read; the
+  modules put in place when it says `ready`. Where they cannot be loaded, their
+  `ready` and `work\compiled-from.txt` go, so that the next start compiles again.
+- **`host/child_process.cpp`:** a program started without a window and read a
+  line at a time without waiting: on Windows in a job object that ends it, and
+  everything it started, with the job, and ends without Windows' error box any
+  of them that meets an exception it does not handle; on Linux in a process group
+  of its own.
+- **`ps2n-remake --paused`** (`wizard/remake_main.cpp`, `RunPaused`): the folder's
+  compile without a window (`QCoreApplication`) and without the compile for how
+  the game is played (ADR 0045), its lock taken, saying what it does on its
+  output; `work\stop-paused` stops it.
+- **`Pipeline::mergeCaptures`** takes `captures\paused-*` among the sessions, in
+  the order of their times.
+- **`host/main.cpp`:** the session's capture writers taken out of the end of the
+  run's report (`WriteEeCapture`, `WriteBiosCapture`, `WriteFunctionsRan`), and
+  used for the record too (`WritePausedRecord`), VU1's thread having done what it
+  was given; `SwapGameModules` for both systems, refusing a module the system
+  answers with from those already loaded, and on Windows asking the loader for no
+  box of its own; the checks' options `-swap-modules`, `-swap-modules-event` and
+  `-compile-at` (one frame or several).
+- **The runtime:** `ee::ReplaceImagesInUse` and `ee::SetEventTestHook`; the IOP's
+  blocks given their compiled functions with the shapes', and the runs of a shape
+  interpreted before kept (`interpreted`, `interpreted_runs`); the VU's capture
+  takes every plan that ran interpreted.
+- **A test of a new kind,** in the trees that make modules: `modules-swapped`,
+  for every program the `interpreters` kind runs. The program run compiled, then
+  again with the tree's modules, copied once into `ps2n\bin\swap-modules` (under
+  a lock: tests run side by side), put in place at its event test halfway; the
+  second run held to the first at every event test.
+- **The scripts:** `game.ps1 -SwapModules '<frame>=<folder>'` and `-CompileAt
+  <frames>`, `window-check.ps1 -Runtime`.
+
+### Compiling at the menu, checked without a window (2026-12-07)
+
+`build\measure\pause82-checks.ps1` (13:54 to 14:45 UTC; `pause82-checks.log`), on
+the hidden desktop:
+- **The programs:** both Windows trees built with every change, and a PS2Native
+  folder made from the module tree (`build\measure\pause82b\PS2Native`).
+- **The folders:** its wizard made the four timed games from their discs without
+  the opening; each run on a fresh copy of the folder made.
+- **The runs:** each game's timed session run whole as a first session: without
+  compiling; compiling at the menu at frame 1,800, at frame 5,400, and at both
+  (`-CompileAt`: the record written, the folder's compile run without a window,
+  its modules put in place, the machine held meanwhile); VU1 on PCSX2's VU thread
+  and on the CPU thread, Agent Under Fire on the CPU thread alone (with the thread
+  its runs do not repeat, ADR 0051). Then, on the copy compiled at frame 1,800
+  (VU thread on), the session's own record as it wrote it at its end given to the
+  folder as a session's, the folder's compile before its next start, its modules
+  put in place as the launcher puts them, and the session run again on it.
+
+Every run was the session at every fingerprint: 32 of 32 (Jak and Daxter's 167,
+Gran Turismo 3's 173, Agent Under Fire's 180, Killzone's 186).
+
+Seconds from frame 1 to the last, the compile at the menu included (the machine
+held while it compiles), with VU1 on PCSX2's VU thread (Agent Under Fire on the
+CPU thread); the compile's seconds; the part of the EE's cycles interpreted:
+
+| | Without | At 1,800 | At 5,400 | At both | After the session |
+|---|---:|---:|---:|---:|---:|
+| Jak and Daxter | 87.6 (58.56%) | 61.6, 23.1 (4.35%) | 88.9, 23.7 (33.70%) | 72.3, 23.3 + 11.6 (4.09%) | 32.1 (0.00%) |
+| Gran Turismo 3 | 51.2 (31.84%) | 49.6, 11.1 (21.65%) | 53.0, 11.2 (22.77%) | 56.2, 10.9 + 9.6 (17.81%) | 19.7 (0.00%) |
+| Agent Under Fire | 34.2 (0.56%) | 49.2, 16.4 (0.20%) | 40.8, 14.9 (0.40%) | 52.5, 14.4 + 13.1 (0.20%) | 21.9 (0.00%) |
+| Killzone | 54.5 (0.24%) | 110.9, 60.8 (0.19%) | 102.0, 60.5 (0.21%) | 104.1, 60.7 + 4.3 (0.19%) | 33.2 (0.00%) |
+
+With VU1 on the CPU thread: Jak and Daxter 151.7, 85.0, 134.5, 95.9; Gran Turismo
+3 59.1, 57.4, 61.8, 69.5; Killzone 74.6, 129.6, 118.1, 118.7; the compiles as long.
+
+- **A first compile at the menu takes what the compile of a game's opening took**
+  (ADR 0080): it compiles the files of everything the session has met so far, at
+  either frame the same files: Jak and Daxter 301 of 369, Gran Turismo 3 68 of
+  138, Agent Under Fire 42 to 44 of 454, Killzone 60 of 122. A second compile in
+  the same session took only what was new: 4 to 12 s.
+- **What it gains depends on when the game meets its code.** Jak and Daxter meets
+  most of this session's code in its first 1,800 frames: compiled there, the
+  session ran in 38.5 s besides the compile's 23.1, where 87.6 s without it.
+  Gran Turismo 3 meets much of
+  it later, and Killzone's micro code too (7% of the vector units' blocks still
+  interpreted after the compile at 1,800): there it gained little in this
+  session. Agent Under Fire interprets almost nothing on this computer.
+- **The compile after the session** compiled only what the session met after the
+  compile at the menu: Jak and Daxter 70 of 370 files in 12 s, Gran Turismo 3 60
+  of 139 in 18 s, Agent Under Fire 36 of 454 in 14 s, Killzone 37 of 122 in 28 s.
+  The session then ran with nothing interpreted.
+- **The folder after a compile at the menu:** its record in
+  `captures\paused-<time>` (five files), named in `merged.txt`, and the modules
+  in a ready `work\next-<time>`; after two, two of each, the launcher taking the
+  newer.
+- **The pace records** after the fix of the IOP's count: no part interpreted above
+  100% anywhere; after the compile the parts are those of code met after it (the
+  IOP's 0.01 to 0.07%).
+- **One run each,** beside nothing else but the maintainer's wizard, open and idle:
+  a check, not a timing.
+
+### A fault of a measurement script's, and what it touched (2026-12-07)
+
+The first run of the faults' batch (`pause82-faults.ps1`, 14:45 UTC) looked its
+game's line up by piping `Read-List` into `Where-Object`, which passes the whole
+list on as one object, so that `$row[1]`, meant to be Jak and Daxter's disc
+image, was Gran Turismo 3's line:
+- **Its first step,** which takes away the folder the wizard made of the game to
+  make it again, matched the measurement folder of Gran Turismo 3 that the
+  checks had made (`build\measure\pause82b\PS2Native\games\Gran Turismo 3 -
+  A-Spec`), and deleted it. Its copies were kept, and nothing needed it any more.
+- **The wizard it then started** was given the line as one `--image` path, which
+  names nothing, and waited at its message on the hidden desktop. The line holds
+  the path of the session of the maintainer's own Gran Turismo 3 folder the
+  timings run (`timed.txt`), only as part of that string.
+- **Found** a minute later by the wizard's idleness; the batch and its wizard
+  stopped (both the session's own). The maintainer's Gran Turismo 3 folder was
+  looked at: nothing in it written or made since 14:44 (its last change, 11:43,
+  is the 0.9 update's).
+- **Put right:** the batches look the line up with `foreach`, as the release's
+  scripts do, stop where its disc image is not there, and match a folder by the
+  exact `image=` line of its `make.txt`.
+
+### When compiling at the menu goes wrong (2026-12-07)
+
+`build\measure\pause82-faults.ps1` (14:48 to 14:56 UTC; `pause82-faults.log`): on
+fresh copies of the Jak and Daxter folder the checks made, its timed session run
+whole with VU1 on the CPU thread, something going wrong at frame 1,800:
+
+| Fault | What the runtime said | The run |
+|---|---|---|
+| The copy's compiler taken away | not compiled, in 0.2 s: "The toolchain is not whole: ...\clang-cl.exe is missing." | 151.1 s, the session at all 167 fingerprints |
+| `ps2n-remake` stopped 3 s into its compile | not compiled, in 3.1 s: "The game's compile ended with -1." | 156.7 s, the same |
+| `-SwapModules` from a folder whose `ps2n-game.dll` is 4,096 bytes of 0x5A | cannot load it (error 193); the modules could not be put in place | 150.6 s, the same |
+
+In each the game went on as it was, interpreting, and the copy kept no
+modules marked ready. The record written for the first two stays among the
+captures, for the next compile. No box of Windows' showed: the hidden desktop's
+watch, which stops a runtime with a box open, stopped none.
+
+### The menu in a window (2026-12-07)
+
+`build\measure\pause82-window.ps1`: a first session of a fresh copy of the Jak
+and Daxter folder, in a window of 1280 by 720 on the measurement's hidden
+desktop, muted, drawn with Direct3D 12 so that it can be photographed, its own
+runtime (`window-check.ps1 -Runtime`), keys sent at set seconds.
+
+- **The first run (14:57 UTC)** showed the page offered, compiling (its stage
+  said, a bar moving to and fro before the files are counted) and compiled
+  (25.4 s), and the game went on with the modules. The session written down,
+  run again without a window and without compiling, was the session at every
+  one of its 38 fingerprints.
+- **A fault of the menu's, found there:** when a compile ended, its page changed
+  under the same window, and no item took the focus (on the other pages, the
+  item a page reaches first has it as the page appears). The next key gave it the
+  focus and did nothing else, so the keys meant for Back, then Reboot, ended on
+  the first page, and Reboot was never chosen. A player on the keyboard or a
+  controller would have met the same. Each stage of the page is now a window of
+  its own: offered, Compile has the focus; under way, Cancel; ended, Resume (or
+  Back where it failed or was cancelled).
+- **A controller connected to this computer** was given to that run's player
+  1, as a game gives one where the controls are the defaults (ADR 0060). The
+  runs after it write the game's controls beforehand, keys only, so that no
+  controller of this computer's is given anything (as `players-64.ps1` did).
+- **The run again with the fix (21:17 UTC), the controls written beforehand:** no
+  controller given to anyone. The menu opened at 43 s; Compile new code; its page
+  offered, Compile reached first; compiled in 24.5 s; the page that says so with
+  Resume reached first; Back to the first page, which no longer offered to
+  compile; Reboot, its question with Back reached first, Reboot chosen: the game
+  rebooted at frame 1,973 and came back to its title, running on the modules
+  compiled at the menu. The session written down (4,653 frames, the compile at the
+  menu and the reboot in it), run again without a window and without compiling,
+  was the session at every one of its 93 fingerprints, the reboot at the same
+  frame.
+- **A second fault of the menu's, found by the cancel run (21:23 UTC):** after a
+  compile was cancelled, its page kept saying so: Compile new code chosen again
+  opened "Compiling cancelled", and the key meant for Compile chose its Back. A
+  compile that has ended is now forgotten when its page is left
+  (`compile_at_menu::Acknowledge`), and the page offers to compile again.
+- **The cancel run with that fix (21:27 UTC):** no controller given. Compile new
+  code; Compile; Esc 4 s into the compile: "Compiling cancelled", with Back
+  reached first, the compile stopped after 4.2 s. Back; the first page offered it
+  again, reached first; Compile; 7 s in, the bar at 159 of 257 files, the window's
+  close button pressed twice, 4 s apart: the second press was taken as Quit chosen
+  on its question (only a press while the question shows is), and the game
+  ended, its compile stopped first (after 11.2 s). The photograph taken just
+  before the second press still showed the compile's page: on the hidden desktop,
+  under twenty compiles at once, its picture lags. The copy's compile before its
+  next start then compiled what the two stopped compiles had left, 68 of 370
+  files, in 12 s. The session written down, run again without compiling, was the
+  session at every one of its 39 fingerprints.
+
+### Every test on Windows (2026-12-07)
+
+`build\measure\pause82-tests.ps1`, with every change (21:30 to 22:05 UTC):
+- **The development tree:** 1,440 passed, none failed, skipped or disabled; the
+  tools' unit tests 4.
+- **The tree that makes modules:** 1,501 passed, none failed or skipped, 13
+  disabled: 0.9's twelve, and the new kind's run of the program whose
+  comparisons are unsteady with link-time optimization (`dma/vif/stcycl`). The
+  1,501 are 0.9's 1,429 and 72 `modules-swapped`.
+- **A fault of the new kind's own, found by its first run:** every
+  `modules-swapped` test ended within 0.02 s, ctest saying SEGFAULT: CMake 3.31
+  stops with an access violation at `file(LOCK ... GUARD FILE)` in a script run
+  with `-P`, which has no file to guard. The lock taken around the copy of the
+  modules is now `GUARD PROCESS`, released after the copy.
+
+### Linux, inside WSL 2 (2026-12-07)
+
+`build\measure\pause82-linux.ps1` (22:04 to 22:24 UTC; `pause82-linux.log`,
+`pause82-linux-check2.log`), the working tree carried into the clone:
+- **The development tree:** 1,440 passed, none failed, skipped or disabled; the
+  tools' unit tests 4.
+- **The tree that makes modules:** 1,500 passed, none failed or skipped, 13
+  disabled (0.9's twelve, and the new kind's run of the same program); 0.9's
+  1,428 and 72 `modules-swapped`.
+- **A PS2Native folder** made from it by `kit.sh`
+  (`build/measure/pause82-linux/PS2Native`); its wizard made Jak and Daxter from
+  its disc without the opening, out of sight, on half the processors.
+- **The timed session run whole on two copies,** VU1 on PCSX2's VU thread:
+  without compiling, 141.7 s from frame 1 to the last, 58.57% of the EE's cycles
+  interpreted; compiling at the menu at frame 1,800 (`-compile-at`), 64.1 s, 22.0
+  of them compiling (301 of 369 files, ten at a time), 4.35% interpreted. Both
+  were the session at every one of its 167 fingerprints. Linux loaded the second
+  set of modules, of the same names, from the other folder as objects of their
+  own (`dlopen`).
+- **The first run of the check** ran nothing: its script had not put the BIOS in
+  the environment (`PS2N_BIOS`), which the runs take it from.
+- **The clone given back to its commit** after (`build\measure\pause82-wsl-clean.sh`).
+
+### The maintainer's answers (2026-12-07)
+
+Asked, with every check done, whether to commit and push, whether their game
+folders get these programs now, whether to make a release, and whether to delete
+the step's copies, the maintainer answered "Commit and push (Recommended)", "Now,
+to try it (Recommended)", "After you've tried it (Recommended)" and "Yes, delete
+them (Recommended)". ADR 0082 has how they are read.

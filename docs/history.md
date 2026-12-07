@@ -1156,3 +1156,22 @@ about 200 s. Timed alone, Jak and Daxter's first session takes 35.5 s where
 0.77 and 0.93 of stock PCSX2's time, 0.96 under WSL 2). The maintainer's
 folders took its programs without compiling anything, and the website and the
 README moved to it. docs/app-log.md, "0.9 (ADR 0081)".
+
+The maintainer then asked whether a game could compile what a session had met
+when the player pauses, in the menu over the game, and go on running it
+compiled (ADR 0082). It could, because nothing of a run depends on what carries
+its blocks out. Where a session has met code not yet compiled, the menu now
+offers to compile it while the game waits: what the session met is written
+down as a record of its own, the game's folder compiles it with its own
+toolchain and no window, and the modules it links are loaded beside those in
+use and put in their place, the runtime keeping its record of the blocks PCSX2
+would have formed. Every session in which this was done, at one frame or two,
+with PCSX2's VU thread and without, on the four timed games, ran again as
+itself at every fingerprint. A first compile at the menu takes what a game's
+opening's compile takes (11 to 61 s), a second in the same session a few
+seconds; Jak and Daxter, which meets most of its code early, ran its session in
+61.6 s, 23.1 of them compiling at frame 1,800, where 87.6 s without. A compile
+that fails, is stopped or cannot be loaded leaves the game as it was, and a
+window check found two faults of the menu's page, put right before the step
+ended.
+docs/app-log.md, "Compiling at the menu (ADR 0082)".

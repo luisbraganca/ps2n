@@ -185,7 +185,14 @@ param(
     # A folder the host loads the modules of compiled code from, in the place of its own (ps2n-host -modules): a
     # game's folder, for the host of a build tree that makes modules, as the runtime built to count what it runs
     # (scripts\windows\runtime-profile.ps1). Nothing is written into that folder.
-    [string]$Modules = ''
+    [string]$Modules = '',
+    # '<frame>=<folder>': at that frame, the modules of compiled code in the folder put in the place of those in
+    # use, as a game's folder compiling at the menu does (ps2n-host -swap-modules; docs/adr/0082). The run goes on
+    # as it would have: a session run again so is the session at every fingerprint.
+    [string]$SwapModules = '',
+    # A frame, or several separated by commas: there, what the menu's Compile new code does, without the menu (ps2n-host -compile-at;
+    # docs/adr/0082): with -Runtime, in that game's folder.
+    [string]$CompileAt = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -388,6 +395,11 @@ if ($Replay) {
     }
 }
 if ($Modules) { $arguments += "-DMODULES=$(ForCMake (Resolve-Path -LiteralPath $Modules).Path)" }
+if ($SwapModules) {
+    if ($SwapModules -notmatch '^(\d+)=(.+)$') { throw "-SwapModules takes '<frame>=<folder>'." }
+    $arguments += "-DSWAP_MODULES=$($Matches[1]);$(ForCMake (Resolve-Path -LiteralPath $Matches[2]).Path)"
+}
+if ($CompileAt) { $arguments += "-DCOMPILE_AT=$CompileAt" }
 if ($TimeProfile) { $arguments += '-DPROFILE=1' }
 if ($FunctionsRan) { $arguments += '-DFUNCTIONS_RAN=1' }
 if ($SampleProfile) { $arguments += '-DSAMPLE_PROFILE=1' }

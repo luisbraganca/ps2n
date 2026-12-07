@@ -24,6 +24,7 @@
 
 #include "menu.h"
 
+#include "compile_at_menu.h"
 #include "host_state.h"
 #include "menu_sound.h"
 #include "window.h"
@@ -111,6 +112,10 @@ namespace ps2n::host::menu
 			std::vector<std::string> adapters; // the graphics cards for the game's renderer
 			bool adapters_read = false;
 			std::string message; // what was last done, said
+			// Compiling at the menu what the session met (docs/adr/0082): whether
+			// it is offered, and where a compile has got.
+			bool compile_offered = false;
+			compile_at_menu::Status compile;
 		};
 
 		// ---- the CPU thread's ----
@@ -122,6 +127,9 @@ namespace ps2n::host::menu
 		std::atomic<bool> s_open{false}; // read by the window's thread too (IsOpen)
 		bool s_quit = false;
 		bool s_reboot = false;
+		// The session has met code not compiled yet, as the menu opened or as a
+		// compile ended: the first page offers to compile it (docs/adr/0082).
+		bool s_compile_offered = false;
 		bool s_ask_quit = false; // the close button asked for the menu: it opens on Quit's question
 		std::string s_title;
 		std::string s_message;
@@ -154,6 +162,7 @@ namespace ps2n::host::menu
 			Reboot,
 			Controls,
 			GraphicsCard,
+			Compile,
 		};
 		Shown s_shown;
 		Page s_page = Page::Main;
@@ -168,6 +177,9 @@ namespace ps2n::host::menu
 		int s_main_default = 0; // Resume, Controls, Graphics card, Reboot, Quit
 		bool s_show_focus = false;
 		bool s_adapters_asked = false;
+		// The stage of a compile at the menu the Compile page last showed: a new
+		// one shows the focus anew (DrawCompile).
+		compile_at_menu::Status::Stage s_compile_stage_shown = compile_at_menu::Status::Stage::Idle;
 
 		// The item the pointer is over and the one the keys or a controller have
 		// reached, last frame and this one: a tick sounds when either moves to
@@ -386,6 +398,8 @@ namespace ps2n::host::menu
 			shown.adapters = s_adapters;
 			shown.adapters_read = s_adapters_read;
 			shown.message = s_message;
+			shown.compile_offered = s_compile_offered;
+			shown.compile = compile_at_menu::Current();
 
 			const std::vector<std::pair<std::string, std::string>> devices = InputManager::EnumerateDevices();
 			const auto name_of = [&devices](std::string_view id) -> std::string {
@@ -529,6 +543,48 @@ namespace ps2n::host::menu
 			}
 			(reboot ? s_reboot : s_quit) = true;
 			s_open = false;
+		}
+
+		// Compiling at the menu what the session met (docs/adr/0082): begun, or
+		// refused, the page saying why.
+		void StartCompile()
+		{
+			std::string why;
+			if (!compile_at_menu::Start(&why))
+			{
+				s_message = why;
+				sound::Play(Sound::Back);
+			}
+			PostShown();
+		}
+
+		// Asked to stop: what it compiled is kept for the next compile.
+		void CancelCompile()
+		{
+			compile_at_menu::Cancel();
+			PostShown();
+		}
+
+		// At each of the menu's frames while it compiles: how far it has got,
+		// shown again where that changed; when it has ended, whether there is
+		// still something to compile.
+		void FollowCompile()
+		{
+			using Stage = compile_at_menu::Status::Stage;
+			const compile_at_menu::Status before = compile_at_menu::Current();
+			if (before.stage != Stage::Running)
+				return;
+			const compile_at_menu::Status now = compile_at_menu::Poll();
+			if (now.stage != Stage::Running)
+			{
+				s_compile_offered = compile_at_menu::Pending();
+				sound::Play((now.stage == Stage::Done || now.stage == Stage::Nothing) ? Sound::Choose : Sound::Back);
+				PostShown();
+				return;
+			}
+			if (now.done != before.done || now.total != before.total || now.what != before.what ||
+				static_cast<int>(now.seconds) != static_cast<int>(before.seconds))
+				PostShown();
 		}
 
 		// The controls as they are now kept in the game's folder, in PCSX2's own
@@ -1136,6 +1192,8 @@ namespace ps2n::host::menu
 				s_main_default = 3;
 			else if (page == Page::Quit)
 				s_main_default = 4;
+			else if (page == Page::Compile)
+				s_main_default = 5;
 			s_page = page;
 			s_from_close = false;
 			s_page_changed = true;
@@ -1149,6 +1207,23 @@ namespace ps2n::host::menu
 		// where the window's close button asked it (Close() sounds then).
 		void Back()
 		{
+			// While it compiles, back is the compile stopped, its page staying.
+			if (s_page == Page::Compile && s_shown.compile.stage == compile_at_menu::Status::Stage::Running)
+			{
+				sound::Play(Sound::Back);
+				Do([]() { CancelCompile(); });
+				return;
+			}
+			// Leaving the page of a compile that has ended: it is forgotten, and the
+			// page offers to compile again where there is still something to.
+			if (s_page == Page::Compile && s_shown.compile.stage != compile_at_menu::Status::Stage::Idle)
+			{
+				s_shown.compile = {};
+				Do([]() {
+					compile_at_menu::Acknowledge();
+					PostShown();
+				});
+			}
 			if (s_page == Page::Main || (s_page == Page::Quit && s_from_close))
 			{
 				Do([]() { s_open = false; });
@@ -1172,6 +1247,12 @@ namespace ps2n::host::menu
 				if (Item("##resume", "Resume", {}, 0.0f, false, std::nullopt))
 					Do([]() { s_open = false; });
 				default_here(0);
+				if (s_shown.compile_offered)
+				{
+					if (Item("##compile", "Compile new code"))
+						GoTo(Page::Compile);
+					default_here(5);
+				}
 				if (Item("##controls", "Controls"))
 					GoTo(Page::Controls);
 				default_here(1);
@@ -1372,6 +1453,118 @@ namespace ps2n::host::menu
 			EndPanel();
 		}
 
+		// Compiling what the session met, while the game waits (docs/adr/0082):
+		// offered, under way with how far it has got, or ended.
+		void DrawCompile()
+		{
+			using Stage = compile_at_menu::Status::Stage;
+			const compile_at_menu::Status& status = s_shown.compile;
+			// Each stage a window of its own, so that the item it reaches first
+			// has the focus as it appears, as a page's first item has: offered,
+			// Compile; under way, Cancel; ended, Resume or Back.
+			const char* window = status.stage == Stage::Idle      ? "##ps2n-compile" :
+								 status.stage == Stage::Running   ? "##ps2n-compile-running" :
+																	"##ps2n-compile-ended";
+			if (s_compile_stage_shown != status.stage)
+			{
+				s_compile_stage_shown = status.stage;
+				s_show_focus = true;
+				s_quiet_frames = std::max(s_quiet_frames, 4);
+			}
+			if (BeginPanel(window, Px(640.0f), 0.0f))
+			{
+				switch (status.stage)
+				{
+					case Stage::Idle:
+						Text(28.0f, kWhite, "Compile new code");
+						Gap(4.0f);
+						Text(20.0f, kDim, "Code met for the first time runs slower until it is compiled. Compile it now, while the game waits?", true);
+						Hint("It takes from a few seconds to a few minutes, every processor at work. The game goes on where it is "
+							 "afterwards: nothing is lost.");
+						if (!s_shown.message.empty())
+						{
+							Gap(4.0f);
+							Text(18.0f, kWhite, s_shown.message, true);
+						}
+						Gap(14.0f);
+						if (Item("##compile-yes", "Compile"))
+							Do([]() { StartCompile(); });
+						if (Item("##compile-no", "Back", {}, 0.0f, false, std::nullopt))
+							Back();
+						Hint("Esc: back");
+						break;
+
+					case Stage::Running:
+					{
+						Text(28.0f, kWhite, "Compiling new code");
+						Gap(4.0f);
+						Text(18.0f, kDim, status.what.empty() ? std::string_view(" ") : std::string_view(status.what), true);
+						Gap(10.0f);
+						// The files compiled, of those to compile; before there are any,
+						// a bar that moves to and fro.
+						const float fraction = status.total > 0 ?
+												   static_cast<float>(status.done) / static_cast<float>(status.total) :
+												   -1.0f * static_cast<float>(ImGui::GetTime());
+						ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0xFF, 0xFF, 0xFF, 0x18));
+						ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kBlue);
+						ImGui::PushStyleColor(ImGuiCol_Text, kWhite);
+						ImGui::PushFont(ImGuiManager::GetStandardFont(), Px(17.0f));
+						const std::string overlay = status.total > 0 ? fmt::format("{} of {} files", status.done, status.total) : std::string();
+						ImGui::ProgressBar(fraction, ImVec2(-FLT_MIN, Px(26.0f)), overlay.empty() ? "" : overlay.c_str());
+						ImGui::PopFont();
+						ImGui::PopStyleColor(3);
+						Gap(4.0f);
+						Text(17.0f, kDim, fmt::format("{} s", static_cast<int>(status.seconds)));
+						Gap(10.0f);
+						if (Item("##compile-cancel", "Cancel", {}, 0.0f, false, std::nullopt))
+							Back();
+						ImGui::SetItemDefaultFocus();
+						Hint("Esc: cancel. What was compiled is kept.");
+						break;
+					}
+
+					case Stage::Done:
+					case Stage::Nothing:
+						Text(28.0f, kWhite, status.stage == Stage::Done ? "Compiled" : "Nothing new to compile");
+						Gap(4.0f);
+						Text(20.0f, kDim,
+							status.stage == Stage::Done ? "The game runs it at full speed from now on." :
+														  "The game had all of it compiled already.",
+							true);
+						Gap(14.0f);
+						if (Item("##compile-resume", "Resume", {}, 0.0f, false, std::nullopt))
+							Do([]() { s_open = false; });
+						ImGui::SetItemDefaultFocus();
+						if (Item("##compile-back", "Back", {}, 0.0f, false, std::nullopt))
+							Back();
+						Hint("Esc: back");
+						break;
+
+					case Stage::Failed:
+					case Stage::Cancelled:
+						Text(28.0f, kWhite, status.stage == Stage::Failed ? "It could not be compiled" : "Compiling cancelled");
+						Gap(4.0f);
+						if (status.stage == Stage::Failed && !status.what.empty())
+						{
+							Text(18.0f, kWhite, status.what, true);
+							Gap(4.0f);
+						}
+						Text(20.0f, kDim,
+							status.stage == Stage::Failed ?
+								"The game goes on as it was, and PS2Native compiles it when you close the game." :
+								"What was compiled is kept. The rest is compiled when you close the game.",
+							true);
+						Gap(14.0f);
+						if (Item("##compile-back", "Back", {}, 0.0f, false, std::nullopt))
+							Back();
+						ImGui::SetItemDefaultFocus();
+						Hint("Esc: back");
+						break;
+				}
+			}
+			EndPanel();
+		}
+
 		void Draw()
 		{
 			if (!ImGui::GetCurrentContext() || !ImGuiManager::GetStandardFont())
@@ -1403,6 +1596,7 @@ namespace ps2n::host::menu
 				case Page::Reboot: DrawLeave(true); break;
 				case Page::Controls: DrawControls(); break;
 				case Page::GraphicsCard: DrawGraphicsCard(); break;
+				case Page::Compile: DrawCompile(); break;
 			}
 			s_asking_quit.store(s_page == Page::Quit);
 
@@ -1621,6 +1815,7 @@ namespace ps2n::host::menu
 			std::lock_guard lock(s_actions_mutex);
 			s_actions.clear();
 		}
+		s_compile_offered = compile_at_menu::Pending();
 		PostShown(true, s_ask_quit);
 		s_ask_quit = false;
 		if (s_pointer_x >= 0.0f)
@@ -1631,6 +1826,7 @@ namespace ps2n::host::menu
 	bool Tick()
 	{
 		RunActions();
+		FollowCompile();
 		if (s_capture.row >= 0)
 		{
 			if (s_capture.done)
@@ -1676,6 +1872,9 @@ namespace ps2n::host::menu
 			std::lock_guard lock(s_actions_mutex);
 			s_actions.clear();
 		}
+		// A compile still running (the game quit while it compiled) stopped
+		// first: what it compiled is kept for the compile after the session.
+		compile_at_menu::Finish();
 		sound::Play(Sound::Close);
 		MTGS::RunOnGSThread([]() {
 			s_page = Page::Main;

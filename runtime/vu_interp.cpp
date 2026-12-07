@@ -4099,10 +4099,13 @@ bool WriteCapture(const char* path)
 	for (int vu = 0; vu < 2; vu++)
 	{
 		// In the order of their keys, so that the same run writes the same file.
+		// Those that ran interpreted (only InterpretBlock counts a plan's runs),
+		// those given compiled code since among them: a game's folder compiling at
+		// the menu (SetImages; docs/adr/0082).
 		std::vector<const PlanRecord*> records;
 		for (const auto& [key, record] : s_vu[vu].plans)
 		{
-			if (!record->fn && record->runs)
+			if (record->runs)
 				records.push_back(record.get());
 		}
 		std::sort(records.begin(), records.end(), [](const PlanRecord* x, const PlanRecord* y) { return x->key < y->key; });

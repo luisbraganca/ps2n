@@ -30,6 +30,25 @@ namespace ps2n::ee
 	/// execution starts; the array must stay valid.
 	void SetImages(const ImageInfo* const* images, size_t count);
 
+	/// After SetImages() while the machine runs, with images of the same code
+	/// compiled again with more of it (a game's folder compiling at the menu,
+	/// docs/adr/0082): puts in use, in the place of each image in use, the one
+	/// of the new list that SetImages() would have chosen there, and leaves the
+	/// frames of the code no longer in use. The record of the blocks PCSX2
+	/// would have formed is kept as it is, so the run goes on as it would have.
+	/// What was noted of the images replaced, for the capture and the order of
+	/// the functions that ran, is carried to those in their place. On the CPU
+	/// thread, between two blocks (at an event test); the images replaced must
+	/// stay where they are until the machine stops.
+	void ReplaceImagesInUse();
+
+	/// For checks: `hook` is called once, at event test number `event_test` of
+	/// the run (the first is 1), before the core's event test: between two
+	/// blocks, the IOP between two of its own, where modules can be put in the
+	/// place of those in use as at a frame (ps2n-host -swap-modules-event,
+	/// docs/adr/0082). A program too short for a frame has many event tests.
+	void SetEventTestHook(uint64_t event_test, void (*hook)());
+
 	/// Whether compiled code is used at all. Off, everything is interpreted,
 	/// which a run must be indistinguishable from. On by default.
 	void SetStaticCodeEnabled(bool enabled);

@@ -513,6 +513,46 @@ folder no session has been merged into runs it. `ps2n-wizard --no-opening`
 leaves it out: for checks, and for a first session compared with a release
 before it, whose folders had no opening.
 
+A game compiles at the menu over it, at the player's word, what the session
+has met that is not compiled yet (ADR 0082; `host/compile_at_menu.cpp`,
+`ps2n-remake --paused`). The menu offers "Compile new code" where the session
+has met code no module in use has (the EE's pieces recorded for the next
+compile, the plans and IOP blocks run interpreted). Chosen, with the machine
+held as the menu holds it:
+- **The record:** what the session met so far is written down into a record of
+  its own, `captures\paused-<time>`, the five files a session writes (written in
+  `work` and moved there whole). The folder's merge takes it among the sessions,
+  in the order of their times. Not into the session's own folder: a session
+  named in `merged.txt` is not merged again, and its whole record, written when
+  it ends, would be left out.
+- **The compile:** the folder's own, without a window, writes what it does on its
+  output (`stage <what>`, `progress <done> <total>`, `ready <folder>`,
+  `nothing`, `later`, `failed <why>`), which the menu shows, and links the
+  modules into `work\next-<time>`. Cancel, or Esc, asks it to stop
+  (`work\stop-paused`); what it compiled is kept. It is run with everything it
+  starts in a job object on Windows, a process group of its own on Linux
+  (`host/child_process.cpp`).
+- **The switch:** the modules linked are loaded beside those in use, which stay
+  loaded until the game ends, and put in their place (`SwapGameModules` in
+  `host/main.cpp`): the EE's provider puts in use, in the place of each image it
+  had in use, that image of the new modules (`ee::ReplaceImagesInUse`), the
+  record of the blocks PCSX2 would have formed kept as it is and the frames of the
+  code replaced left; the vector units' and the IOP's providers give the blocks
+  they have met the compiled code there is now (`SetImages`). The run goes on as
+  it would have, and a session in which the player compiled so runs again as
+  itself.
+- **After the session:** its own record is written whole, what was compiled at
+  the menu included (the VU's plans that ran interpreted, the IOP's blocks marked
+  so, the EE's block starts carried to the new images). The compile after it
+  compiles only what came after the switch, and the launcher puts the newest
+  modules in place at the next start, as before.
+
+For checks: `ps2n-host -swap-modules <frame> <folder>` loads the modules of a
+folder at a frame and puts them in place (`game.ps1 -SwapModules
+'<frame>=<folder>'`); `-compile-at <frame>` does at a frame what the menu's
+item does, without the menu, in the game's folder the runtime is in
+(`game.ps1 -CompileAt <frame>`).
+
 The game never starts with anything left to compile: before the
 runtime, the launcher runs `ps2n-remake --before-play`, which compiles
 what is left in the same window (and waits for a compile already
@@ -802,7 +842,11 @@ every event test, the IOP's state in the fingerprint), `interpreters` (ADR
 0080: every processor's code interpreted, first by the interpreters as they
 were, `ps2n-host -interpreters reference`, then by the ways of their own they
 have since to go faster, the second run compared with the first at every
-event test), `same-as-stock`
+event test), in the trees that make modules `modules-swapped` (ADR 0082: the
+program run compiled, then again with the tree's modules, copied once into
+`ps2n\bin\swap-modules`, put in the place of those in use at the event test
+halfway, `ps2n-host -swap-modules-event`; the second run compared with the
+first at every event test), `same-as-stock`
 (ADR 0011: the compiled run compared with a stock run at every sync
 point: place, cycle count, the IOP's PC and cycle count, and the
 registers, VU0's, VU1's and the IOP's among them), for the `programs`
@@ -886,7 +930,7 @@ fifty pages, on a thread whose stack Windows commits a page at a time.
 A failing test's files are in `build\windows-clang\ps2n\tests\<test name>`:
 `core.log` (PCSX2's log), `guest.txt`, `actual.txt`.
 
-A `lockstep` or `interpreters` failure names the event test where the runs
+A `lockstep`, `interpreters` or `modules-swapped` failure names the event test where the runs
 part, a `same-as-stock` failure the sync point. The execution model's "Comparing
 two runs" says how to go from there (`ps2n-host -sync`, `-sync-against`,
 `-sync-detail`; they work under stock PCSX2 too).

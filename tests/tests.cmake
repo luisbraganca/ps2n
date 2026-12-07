@@ -339,6 +339,19 @@ function(ps2n_add_program_tests suite name elf expected image)
 	ps2n_add_guest_test("${suite}/interpreters/${name}" 240 "${suite};interpreters"
 		"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DINTERPRETERS=1 ${ARGN})
 
+	# Modules swapped: the program run compiled, and again with the modules of
+	# compiled code loaded once more from another folder halfway, at an event
+	# test, and put in the place of those in use, the second run compared with
+	# the first at every event test (docs/adr/0082). Only where the compiled code
+	# is in modules.
+	if(PS2N_GAME_MODULE)
+		ps2n_add_guest_test("${suite}/modules-swapped/${name}" 240 "${suite};modules-swapped"
+			"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DSWAP=1 ${ARGN})
+		if(PS2N_RUNTIME_LTO AND name IN_LIST ${suite_upper}_UNSTEADY_WITH_RUNTIME_LTO)
+			set_tests_properties("${suite}/modules-swapped/${name}" PROPERTIES DISABLED TRUE)
+		endif()
+	endif()
+
 	# Same as stock: the program run under stock PCSX2 with its recompilers and
 	# then compiled, the second run compared with the first at every sync point
 	# (ADR 0011). Together with lockstep that holds the interpreted run to the
