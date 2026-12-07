@@ -12069,3 +12069,26 @@ folders get these programs now, whether to make a release, and whether to delete
 the step's copies, the maintainer answered "Commit and push (Recommended)", "Now,
 to try it (Recommended)", "After you've tried it (Recommended)" and "Yes, delete
 them (Recommended)". ADR 0082 has how they are read.
+
+### Their folders, and the copies deleted (2026-12-07)
+
+- **The commit:** `cee3508`, at 22:30 UTC, pushed.
+- **Their folders,** at their word (22:30 to 22:33 UTC; `update-games-82.log`,
+  `build\wsl\update-games-82.log`): their PS2Native folder made again from the
+  commit, then each of its ten game folders brought up to date by its wizard.
+  Two of the ten the maintainer had made that day with 0.9's wizard: Jak 3, and
+  Silent Hill 2 – Director's Cut. Each compiled nothing (its own compile found
+  nothing new, in a second); Primal's modules, compiled after its session of that
+  morning and waiting for its next start, were put in place. The start of a
+  session of each of the six that have one (900 frames), run again with the new
+  programs, was the session at 18 of 18 fingerprints. Asked again, the wizard
+  changed nothing, and no memory card changed. Inside WSL, the PS2Native folder
+  made again from the commit; it has no game.
+- **The copies deleted** (22:31 UTC): on Windows 62 folders, 28.9 GB, after a look
+  for links (none): the PS2Native folders and games of `build\measure\pause82`
+  and `pause82b`, the copies the checks ran on, and the runs' folders under
+  `build\windows-clang\ps2n\tests\game` and `build\game`. Inside WSL
+  `build/measure/pause82-linux`'s PS2Native folder, copies and runs, 2.4 GB, its
+  twelve links, which pointed outside it, removed as links
+  (`build\measure\pause82-delete-linux.sh`). Kept: the logs, the scripts, the pace
+  records and the window checks' pictures.

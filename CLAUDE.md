@@ -103,8 +103,9 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have 0.9's programs since 2026-12-07, at the
-  maintainer's word; nothing was compiled.
+  their ten game folders have the programs of `cee3508` (0.9 and compiling at
+  the menu, ADR 0082) since 2026-12-07, at the maintainer's word, to try it;
+  nothing was compiled. A release with it waits until they have tried it.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
@@ -119,7 +120,9 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
   on both systems. Jak's disc stays, and its two sessions still in use are
   kept in `build\measure\sessions\jak`. Their game folders are in
   `build\kit\games`: eight folders of seven of those games (Agent Under Fire
-  has two). Inside WSL, `build/PS2Native/games` has none.
+  has two), and two the maintainer made on 2026-12-07 with 0.9's wizard, Jak 3
+  and Silent Hill 2 – Director's Cut. Inside WSL, `build/PS2Native/games` has
+  none.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.

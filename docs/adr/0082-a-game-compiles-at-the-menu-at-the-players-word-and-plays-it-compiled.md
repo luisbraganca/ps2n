@@ -197,3 +197,22 @@ How they are read:
   checks made (`build\measure\pause82`, `pause82b`, the runs' folders in the
   build trees, inside WSL `build/measure/pause82-linux`); their logs, scripts
   and pictures kept.
+
+## Done the same day
+
+- **The commit:** `cee3508`, pushed.
+- **Their folders** (`scripts\windows\update-games.ps1`, `update-games.sh`
+  inside WSL): their PS2Native folders made again from the commit, their
+  licences naming it; their ten game folders given its programs, two of them
+  made by the maintainer that day with 0.9's wizard (Jak 3 and Silent Hill 2 –
+  Director's Cut). Nothing was compiled; Primal's compile after its session of
+  that morning, waiting, was put in place as its next start would have. The
+  start of a session of each of the six that have one, run again with the new
+  programs, was the session at 18 of 18 fingerprints; the wizard asked again
+  changed nothing; no memory card changed. Inside WSL the PS2Native folder
+  alone, which has no game.
+- **The copies deleted:** on Windows 62 folders, 28.9 GB (the PS2Native folders,
+  games and copies of `build\measure\pause82` and `pause82b`, and the runs'
+  folders); inside WSL `build/measure/pause82-linux`'s, 2.4 GB, its links
+  removed as links. No link was among them on Windows. The logs, scripts, pace
+  records and pictures are kept.
