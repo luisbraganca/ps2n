@@ -1459,3 +1459,17 @@ The numbers are the records' own; each is in the list below.
   - **The session's choices:** a pre-release; the games timed on ADR 0075's
     copies; first sessions compared with 0.8's on folders made from the disc
     alone, 0.9's with and without the opening.
+  - **Made and timed:** every test passing in both release trees, none
+    skipped; each download's wizard made Jak and Daxter with the opening and
+    the session ran whole from it as the session; against stock PCSX2 v2.9.198
+    with its VU thread on, Jak and Daxter 0.91, Gran Turismo 3 0.99, Agent
+    Under Fire 0.77, Killzone 0.93, under WSL 2 Jak and Daxter 0.96; first
+    sessions 35.5 s where 0.8's took 111.0 s (Jak and Daxter) and 18.7 s where
+    54.7 s (Gran Turismo 3).
+  - **The maintainer's answer** ("Publish it (Recommended)"): published by the
+    session, the notes as drafted; their PS2Native folders made again from the
+    release and their game folders given its programs, nothing compiled; the
+    website and the README moved to it.
+  - **0.8's release files and the step's copies** ("Yes, delete them
+    (Recommended)", to each): deleted on both systems, their logs and results
+    kept; the next release's `-Earlier` is the game in 0.9's `check` folder.

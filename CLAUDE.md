@@ -43,32 +43,27 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
-- **Released:** 0.8, a pre-release, on 2026-12-05: the tag `v0.8` on
-  `d410161` (ADR 0079), with PCSX2 v2.9.198 and, since 0.7:
-  - the vector units' interpreter pinned 48 bytes past a 64-byte boundary in
-    every build, its loop's head aligned to 32 bytes (ADR 0077;
-    `runtime/vu_interp.cpp`, `PS2N_VU_INTERP_PREFIX` to measure another
-    place): Jak and Daxter's first session on Windows 201 s, where 0.7's
-    runtime takes 210 to 212 s;
-  - two changes to PCSX2's code (ADR 0078, `patches/pcsx2` 0003 and 0004),
-    neither changing a result of a run: the VU thread's ring cursors on cache
-    lines of their own, the read positions of the VU and GS threads' rings
-    kept where they show the room; the films' colour conversion two rows at a
-    time in AVX2. Built as a release is, against the same without them: Jak
-    and Daxter −5.2%, Gran Turismo 3 −2.8%, Agent Under Fire −2.4%, Killzone
-    −1.4%.
+- **Released:** 0.9, a pre-release, on 2026-12-07: the tag `v0.9` on
+  `30a89a8` (ADR 0081), with PCSX2 v2.9.198 and, since 0.8, ADR 0080's step: a
+  new game's first session made faster by two routes.
+  - **Faster interpreters,** no result of a run changed: the VU's steps
+    carried out by functions of their own, made for their clamping modes, the
+    commonest pairs by one; the EE's blocks linked to the next, their steps by
+    functions of their own. The old ones stay as the reference
+    (`-interpreters reference`), and the `interpreters` tests hold the new
+    ones to them.
+  - **The wizard plays a new game's opening by itself** and compiles what it
+    met (the maintainer's answers of 2026-12-07: with presses, up to about 5
+    minutes, on by default with Skip; `--no-opening` for checks and for first
+    sessions compared with a version without it).
 
-  0.7 (2026-12-04, ADR 0076) brought updates that compile again only what
-  the newer programs change (ADR 0072), a file only where its code changes
-  (ADR 0073: inline assembly goes into `ps2n/asm.h` and no other header);
-  after a session, only the files of the code it met (ADR 0074: each file of
-  a game's code holds what the runtime says of its own functions' blocks; the
-  code outside an executable is in a file for each 64 KB of addresses); and a
-  speed step (ADR 0075): loops a program only waits in let pass
-  (`PS2N_BLOCK_END_WAIT`, `waitLoopRounds`), the GS's own registers read as
-  changing nothing, the IOP's idle loop carried out by its provider, a
-  device's access straight to the core's function, blocks compared with
-  memory four words at a time.
+  0.8 (2026-12-05, ADR 0079) brought the vector units' interpreter at one place
+  in every build (ADR 0077; `PS2N_VU_INTERP_PREFIX` to measure another) and
+  two changes to PCSX2's code for speed (ADR 0078, `patches/pcsx2` 0003 and
+  0004). 0.7 (2026-12-04, ADR 0076) brought updates that compile again only
+  what the newer programs change (ADR 0072, ADR 0073: inline assembly in
+  `ps2n/asm.h` alone), after a session only the files of the code it met (ADR
+  0074), and a speed step (ADR 0075).
 - **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
   slower: the event test in integers, the mixer's reverb and IRQ tests, its
   voices prefetched, the VU thread kicked less often or its ring asked for
@@ -83,28 +78,10 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
   and stays off. Changes to PCSX2's code are tried from a folder of their own
   (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`; docs/development.md,
   "Build") and held to the tree without them by `build\measure\same-78.ps1`.
-- **0.9 is being made** (ADR 0081, the maintainer's word of 2026-12-07), as
-  0.8 was: the draft's notes go to them before anything is published; then
-  their folders, the website and the README. It is ADR 0080's step, committed
-  and pushed with the version: a new game's first session made faster by two
-  routes.
-  - **Faster interpreters,** no result of a run changed: the VU's steps
-    carried out by functions of their own, made for their clamping modes, the
-    commonest pairs by one; the EE's blocks linked to the next, their steps by
-    functions of their own. The old ones stay as the reference
-    (`-interpreters reference`), and the `interpreters` tests hold the new
-    ones to them. First sessions with the VU thread on: Jak and Daxter −22%,
-    Gran Turismo 3 −8%, Killzone −25%, every one at the console's pace on this
-    computer; compiled play unchanged.
-  - **The wizard plays a new game's opening by itself** and compiles what it
-    met (the maintainer's answers of 2026-12-07: with presses, up to about 5
-    minutes, on by default with Skip; `--no-opening` for checks). Jak and
-    Daxter's first session then about 35 s (stock PCSX2 42), Gran Turismo 3's
-    18.5 (18.3), for up to five minutes more in the wizard.
-
-  `docs/app-log.md`, "First sessions (ADR 0080)"; the copies are in
-  `build\measure\first80`, `first80o` and `first80g`, and inside WSL in
-  `build/measure/first80o-linux`.
+- **Release files:** only 0.9's are kept (`build\release\0.9`, and inside
+  WSL); the next release's `-Earlier` is the game in its `check` folder. 0.8's
+  and ADR 0080's measurement copies were deleted on 2026-12-07 at the
+  maintainer's word, their logs and results kept (ADR 0081).
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -115,7 +92,7 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eight game folders have 0.8's programs since 2026-12-05, at the
+  their eight game folders have 0.9's programs since 2026-12-07, at the
   maintainer's word; nothing was compiled.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
@@ -135,24 +112,27 @@ As of 2026-12-07. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests,** since ADR 0080: 1,440 in the development trees on
-  both systems; 1,429 (Windows) and 1,428 (Linux) in the trees a release is
-  made from, where twelve comparisons are disabled; none skipped. 0.8's: 1,367;
-  1,357 and 1,356, eleven disabled.
-- **Speed, as 0.8 has it,** on the maintainer's sessions, against stock PCSX2
+- **Tests:** 1,440 in the development trees on both systems; 1,429 (Windows)
+  and 1,428 (Linux) in the trees a release is made from, where twelve
+  comparisons are disabled; none skipped.
+- **Speed, as 0.9 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play made anew: Jak and Daxter 0.91 times its time,
-  Gran Turismo 3 0.99, Agent Under Fire 0.77, Killzone 0.92, every game less
-  than stock PCSX2's time; under WSL 2, Jak and Daxter 0.96 (0.7: 0.95, 1.01,
-  0.78, 0.94; 0.98). What measures: the three
-  threads' processor time in a run's report, `scripts\windows\time-turns.ps1`,
+  Gran Turismo 3 0.99, Agent Under Fire 0.77, Killzone 0.93, every game less
+  than stock PCSX2's time; under WSL 2, Jak and Daxter 0.96 (0.8: 0.91, 0.99,
+  0.77, 0.92; 0.96). A new game's first session: Jak and Daxter 35.5 s where
+  0.8's took 111.0 s and stock PCSX2 41.8 s, Gran Turismo 3 18.7 s where 54.7 s
+  and 18.3 s; without the opening 22% and 7% less than 0.8's, and every first
+  session at the console's pace on the development computer. What measures:
+  the three threads' processor time in a run's report,
+  `scripts\windows\time-turns.ps1`,
   line tables in a folder's own compile (`PS2N_LINE_TABLES`), the profile's
   lines of the runtime and the core, and what called the system's functions.
   Why Jak and Daxter's compiled run on Windows took about 3% more with 0.5 than
   with 0.4 is not known, and at the maintainer's word it is not looked into
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), used for 0.5 to 0.8; this file cut.
+  (`b542370`), used for 0.5 to 0.9; this file cut.
 - **Dates:** from 2026-12-11, read whether PCSX2's issue 15185 has a reply,
   and tell the maintainer (ADR 0010); issue 15223, opened on 2026-11-22,
   likewise from 2026-12-22; issue 15292, opened on 2026-12-06, from

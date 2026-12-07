@@ -11548,3 +11548,190 @@ it, as 0.8 was made; their folders. Their answers: "Commit and push
 (Recommended)", "Yes, make 0.9 (Recommended)", "With 0.9, once published
 (Recommended)" (ADR 0080, ADR 0081). The step is committed with the version,
 0.9.
+
+## 0.9 (ADR 0081)
+
+0.9 is ADR 0080 for users. Made as docs/development.md has it ("A release");
+its notes went to the maintainer before it was published.
+
+### Made and tried (2026-12-07)
+
+The version was committed and pushed with ADR 0080's changes and records as
+`30a89a8` (09:34 UTC). Every part ran from that commit, the tree differing from
+it in no file:
+
+- **Windows:** `release.ps1 -Parts
+  first,training,profile,build,test,kit,unpacked,earlier` on the hidden desktop,
+  09:35 to 10:08 UTC (`build\measure\release-09-a.ps1`).
+- **Linux:** inside WSL `release.sh` with the same parts, 09:35 to 10:16
+  (`release-09-linux.ps1`). Its clone was first given back to its commit
+  (`build\measure\wsl-clone-clean-09.sh`): ADR 0080's checks had carried the
+  Windows tree's files into it with `-Sync tree`.
+- **The logs** are in `build\release` (`release-0.9a.log`),
+  `build\release\0.9\logs`, `build\wsl` (`release-0.9.log`) and, inside WSL,
+  `build/release/0.9/logs`.
+
+**The training folders,** seven on each system, were brought up to date by the
+wizard of a first PS2Native folder made from the tree. Each one's own
+`ps2n-remake --before-play` found "nothing new" (1 to 2 s): 0.9's recompiler and
+headers are 0.8's.
+
+**The runtime's profile of play,** counted anew from the same seven training
+runs, every run of a session the session at every fingerprint compared:
+- **Windows:** 396 s; 5,583 functions (0.8's: 5,239), the new interpreters'
+  among them.
+- **Linux:** 732 s.
+- **The release trees** were built with them: 76 s on Windows, 81 s on Linux.
+  The profiles before are kept beside them
+  (`build\pgo\runtime-windows-before-0.9.profdata`,
+  `build/pgo/runtime-linux-before-0.9.profdata`).
+
+**The tests,** none skipped:
+- Windows' release tree, 1,429 passed and 12 disabled;
+- Linux's release tree, 1,428 passed and 12 disabled; its development tree,
+  1,440 of 1,440;
+- the tools' unit tests, 4 of 4 on each;
+- the disabled ones are the comparisons of `dma/vif/stcycl` in a runtime built
+  with link-time optimization, ADR 0080's new `interpreters` test of it among
+  them.
+
+**The downloads.**
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `PS2Native-0.9-windows-x64.zip` | 115,535,825 | `6918419aaff450dc6f7fe5eda5731162076e68ddadb8b9bbd4897604753ef504` |
+| `PS2Native-0.9-linux-x64.tar.xz` | 145,138,896 | `412a7b02deb6b2f9ccccbfa7d32da2f255c01678820e189bdbfff13a3b55af54` |
+
+- **The folders:** 494 files on Windows, 599 on Linux, as many as 0.8's.
+
+**Each download, unpacked elsewhere:**
+- **Its runtime** read Primal's `.chd` with nothing but the system on `PATH`.
+- **Its wizard** made Jak and Daxter from the disc image, every default
+  accepted, the game's opening played and compiled: 331 s on Windows, 309 s
+  inside WSL, while the other system worked beside it. Asked again, it found
+  the folder up to date.
+- **The maintainer's session** (`build\measure\sessions\jak\20261119-110909`)
+  ran whole from the folder made as the session at every one of its 167
+  fingerprints: 88 s on Windows and 62 s inside WSL (VU1 on the CPU thread,
+  nothing drawn), with 0.01% and 0.02% of the EE's cycles interpreted. 0.8's
+  check took about 200 s so.
+- **A copy of the folder 0.8's download made** was brought up to date by 0.9's
+  wizard; its own `ps2n-remake --before-play` found "nothing new", with no
+  module made, on both systems: 0.9's recompiler is 0.8's byte for byte, on
+  Windows too. The start of the session ran from it as the session: 18 of 18
+  fingerprints on Windows, 12 of 12 inside WSL.
+
+### Timed (2026-12-07)
+
+Alone on the computer (`build\measure\release-09-time.ps1`, 10:16 to 11:09 UTC),
+ten rounds in turns, against stock PCSX2 v2.9.198 built as its releases are,
+with its VU thread on, the compiled game with VU1 on PCSX2's VU thread:
+
+| Game | Stock PCSX2 | 0.9 | Times stock's time | 0.8 |
+|---|---:|---:|---:|---:|
+| Jak and Daxter | 33.75 s | 30.70 s | 0.91 | 0.91 |
+| Gran Turismo 3 | 18.35 s | 18.09 s | 0.99 | 0.99 |
+| Agent Under Fire | 26.80 s | 20.52 s | 0.77 | 0.77 |
+| Killzone | 33.08 s | 30.85 s | 0.93 | 0.92 |
+| Jak and Daxter, inside WSL 2 | 36.02 s | 34.69 s | 0.96 | 0.96 |
+
+Every run was the session at every fingerprint but Agent Under Fire's, which
+with the VU thread on is in none (ADR 0051). Compiled play is as 0.8 has it.
+
+### First sessions against 0.8's (2026-12-07)
+
+`build\measure\release-09-first.ps1` (11:09 to 11:39 UTC), alone on the
+computer. 0.9's download as the release unpacked it was copied without its
+games, and its wizard made Jak and Daxter and Gran Turismo 3 twice, every
+default accepted: with `--no-opening` (14 s and 12 s) and with the opening
+(260 s and 164 s). Each was put beside the folder 0.8's download had made of the
+game (measurement A, `build\measure\first80`). The timed sessions then ran as
+first sessions, three rounds in turns, VU1 on PCSX2's VU thread, drawn with
+Vulkan (`first80-turns-F09.log`):
+
+| Seconds | 0.8 | 0.9 without the opening | 0.9 | Stock PCSX2 |
+|---|---:|---:|---:|---:|
+| Jak and Daxter | 110.96 | 87.05 (−21.6%, 0.4%) | 35.48 | 41.75 |
+| Gran Turismo 3 | 54.66 | 50.69 (−7.3%, 0.3%) | 18.74 | 18.25 |
+
+- **Against stock PCSX2** (its VU thread on): Jak and Daxter's first session
+  takes 0.85 of its time, Gran Turismo 3's 1.03.
+- **Against the console's pace,** Jak and Daxter's 28 stretches of 300 frames:
+  0.8's slower than the console in 6 (at worst 1.43 times its time); 0.9's in
+  none, without the opening (at worst 0.95 times) or with it (0.44).
+
+### The notes and the draft (2026-12-07)
+
+The notes, `build\release\notes-0.9.md`, were written from 0.8's and these
+records. The draft, a pre-release on `30a89a8`, was made by `release.ps1 -Parts
+draft` (11:40 UTC): both files, GitHub giving them the sizes above. Nothing
+was public, and there was no tag.
+
+### Published, and the maintainer's folders (2026-12-07)
+
+The draft and its notes were put to the maintainer. Their word: "Publish it
+(Recommended)" (ADR 0081).
+
+- **Published** at 11:41:21 UTC by the session (`gh release edit v0.9
+  --draft=false`), a pre-release, the tag `v0.9` on `30a89a8`.
+- **Their PS2Native folders** made again from `30a89a8` (`release.ps1 -Parts
+  theirs`, 3 s; `release.sh --parts theirs`, 4 s), their game folders as they
+  were (`build\measure\release-09-theirs.ps1`). Each was then compared with its
+  download file for file, its games and PCSX2's patches aside: `build\kit`
+  holds the zip's 494 files and `build/PS2Native` inside WSL the tarball's 599
+  (`build\measure\compare-09-linux.sh`), the same bytes (and modes, on Linux),
+  and no other file.
+- **Their game folders** given its programs by that folder's wizard and checked
+  (`update-games.ps1 -Parts saves,update,remake,check,again`, 11:43 to 11:44
+  UTC). A first run was given the parts unquoted from inside PowerShell, which
+  made them an array, and did nothing; the second, the list quoted, did all.
+  Each folder's own `ps2n-remake --before-play` had nothing to compile, 1 s
+  each.
+
+| Folder | Compiled | Its start run again |
+|---|---|---|
+| 007 - Agent Under Fire (nine executables) | nothing | 900 frames of its session of 2026-11-17 22:44, 18 of 18 fingerprints |
+| Agent Under Fire | nothing | 900 frames of 2026-11-17 18:57, 18 of 18 |
+| Gran Turismo 3 | nothing | 900 frames of 2026-11-18 10:27, 18 of 18 |
+| Killzone | nothing | 900 frames of 2026-11-17 22:18, 18 of 18 |
+| Primal | nothing | 900 frames of 2026-12-05 11:01, 18 of 18 |
+| Resident Evil – Code: Veronica X | nothing | no session yet |
+| Secret Agent Clank | nothing | no session yet |
+| SSX Tricky | nothing | 900 frames of 2026-11-27 15:42, 18 of 18 |
+
+- **Asked again,** the wizard found every folder up to date and changed nothing.
+- **Memory cards and sessions** are as they were.
+- **The opening** runs for no folder brought up to date: only a game made new
+  plays it.
+- **Counting once more:** none of this update; SSX Tricky's still counts once
+  more after its next session of 3 minutes, as it was waiting to since 0.7's
+  update.
+- **The website and the README** moved to 0.9: the downloads, the descriptions,
+  the hero, the platforms' lines, Phase 5's paragraph with 0.9's figures, the
+  roadmap's lead (nine releases), the wizard's steps with the opening, the
+  tests' count (1,440), and the date at the foot. The chart of a game's first
+  session, which had 0.2's first sessions of other lengths (2026-11-22), now
+  has 0.9's against 0.8's and stock PCSX2's, from the table above.
+
+### 0.8's release files and ADR 0080's copies deleted (2026-12-07)
+
+Asked whether to delete them, the maintainer said "Yes, delete them
+(Recommended)" to each (ADR 0081). Deleted at about 12:05 UTC, after a look at
+what they held: on Windows no link, and no memory card or session but the
+measurements' own copies; inside WSL no memory card or session, and the
+toolchain's links, removed as links (`build\measure\release-09-delete-linux.sh`).
+
+- **0.8's release files:** on Windows 1.8 GB of `build\release\0.8` (the folder
+  for others, both downloads, `check`, `first-kit`, `from-earlier`, `shots`);
+  inside WSL 3.12 GB of `build/release/0.8` (the folder for others, the
+  tarball, `check`, `first-kit`, `from-earlier`). Their logs, and inside WSL the
+  pace record, are kept.
+- **ADR 0080's and 0.9's measurement copies:** on Windows about 34 GB, the
+  PS2Native folders and games of `build\measure\first80`, `first80o`,
+  `first80g` and `first09` and the trial trees `tree-f80`, `tree-p80` and
+  `tree-count80`; inside WSL 1.29 GB, `build/measure/first80o-linux`'s
+  PS2Native folder. Kept beside them: the logs, the scripts, the pictures, the
+  VU step counts (`first80\vu-steps-*.txt`), the press scripts and the profile
+  counted in the step (`first80\runtime-80.profdata`).
+- **The next release's `-Earlier`** is the game in 0.9's `check` folder, on each
+  system.

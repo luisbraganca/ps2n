@@ -28,20 +28,22 @@ and nothing generated from them is.
 
 ## Download
 
-**PS2Native 0.8**, a pre-release, published on 2026-12-05:
-[the release, with its notes](https://github.com/luisbraganca/ps2n/releases/tag/v0.8).
+**PS2Native 0.9**, a pre-release, published on 2026-12-07:
+[the release, with its notes](https://github.com/luisbraganca/ps2n/releases/tag/v0.9).
 
 | | File | Runs on |
 |---|---|---|
-| Windows | `PS2Native-0.8-windows-x64.zip` | Windows 10 (version 1803 or later) or Windows 11, 64-bit |
-| Linux | `PS2Native-0.8-linux-x64.tar.xz` | 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later) |
+| Windows | `PS2Native-0.9-windows-x64.zip` | Windows 10 (version 1803 or later) or Windows 11, 64-bit |
+| Linux | `PS2Native-0.9-linux-x64.tar.xz` | 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later) |
 
 Nothing to install: unpack it and start **PS2Native**. Its wizard takes five
 steps: the game's disc image, in any format PCSX2 plays; the BIOS; the
 settings, which are PCSX2's own pages for the game; the recompile, a few
-minutes; and the game's folder, which plays the game from then on. A game
-made with an earlier version is brought up to date from the wizard's first
-step ("Games made earlier..."): one made with 0.7 takes 0.8's programs
+minutes, then the game's opening played by itself, out of sight, and
+compiled too, so that the first session finds it compiled (Skip ends it);
+and the game's folder, which plays the game from then on. A game made with
+an earlier version is brought up to date from the wizard's first step
+("Games made earlier..."): one made with 0.7 or 0.8 takes 0.9's programs
 without compiling anything, one made earlier compiles itself again before
 it next starts.
 
@@ -62,16 +64,22 @@ as far as their menus. Every other game is untried and may not work.
   PCSX2 gives the console's second vector unit (VU1) a thread of its own by
   default, on a computer with three cores or more, and PS2Native does too
   since 0.3, wherever PCSX2 would. On the maintainer's own sessions played
-  back, a compiled game as 0.8 has it takes 0.77 to 0.99 times the time of
+  back, a compiled game as 0.9 has it takes 0.77 to 0.99 times the time of
   stock PCSX2 2.9.198 with its VU thread on, built as PCSX2's releases are
   (Jak and Daxter 0.91, Gran Turismo 3 0.99, Agent Under Fire 0.77, Killzone
-  0.92), compiled with the counts of how it is played made anew: every game
-  timed less than stock PCSX2's time. Jak and Daxter gains most from 0.8's
-  two changes to PCSX2's own code: the work PCSX2's main thread hands to the
-  VU thread no longer goes through memory both threads write. A game's first
-  sessions, while code met for the first time is interpreted, take as long as
-  with 0.6 again; with 0.7 they took about 5% longer, the vector units'
-  interpreter lying where the processor ran it more slowly. 0.7 took 0.78 to
+  0.93), compiled with the counts of how it is played made anew: every game
+  timed less than stock PCSX2's time, as with 0.8 (0.91, 0.99, 0.77, 0.92).
+  0.9 makes a new game's first session much faster: the wizard plays the
+  game's opening and compiles what it met before the game is first played,
+  and the interpreters run what is left faster. Jak and Daxter's first
+  session takes 35.5 s where 0.8's took 111.0 s and stock PCSX2's 41.8 s,
+  Gran Turismo 3's 18.7 s where 54.7 s and 18.3 s; without the opening, 0.9's
+  interpreters alone take 22% and 7% less than 0.8's. Jak and Daxter gained
+  most from 0.8's two changes to PCSX2's own code: the work PCSX2's main
+  thread hands to the VU thread no longer goes through memory both threads
+  write. With 0.8 a game's first sessions took as long as with 0.6 again;
+  with 0.7 they took about 5% longer, the vector units' interpreter lying
+  where the processor ran it more slowly. 0.7 took 0.78 to
   1.01 times the time of stock PCSX2 so (0.95, 1.01, 0.78, 0.94), Agent Under
   Fire gaining most from its loops that a program only waits in, which pass
   at once. 0.6 took 0.94 to 1.02 times the time of
@@ -86,7 +94,7 @@ as far as their menus. Every other game is untried and may not work.
   with VU1 on its main thread too).
 - **Linux x64.** Built and tested only inside WSL 2 (Ubuntu 22.04) so far,
   every test passing there, and games made and played there. One game was
-  timed, Jak and Daxter: as 0.8 has it, 0.96 times the time of stock PCSX2
+  timed, Jak and Daxter: as 0.9 and 0.8 have it, 0.96 times the time of stock PCSX2
   with its VU thread on, where 0.7, 0.6 and 0.5 took 0.98 times it, 0.4 0.96
   times, 0.3 0.99 times and 0.2 about 2.2 times. The menu over a game, the second
   controller and the hiding pointer have not yet been tried in a game's window
@@ -94,11 +102,12 @@ as far as their menus. Every other game is untried and may not work.
   Nothing is known to work on a Linux machine of its own yet.
 - **What a compiled game is held to.** A run on PS2Native is compared with
   the same run on stock PCSX2 at every point where the two can be compared,
-  and with recordings made on a console: 1,367 tests.
+  and with recordings made on a console: 1,440 tests.
 - **No recompiler for PS2 code is in a game's folder.** Code a session meets
   for the first time (some games load theirs from their data) runs
   interpreted, slower, with a notice over the picture, and is compiled when
-  you close the game.
+  you close the game. A new game's opening, played by the wizard, is
+  compiled before its first session.
 
 What was done and measured, step by step: the proof of concept
 ([docs/poc-log.md](docs/poc-log.md)), the first games
@@ -150,7 +159,7 @@ or later ([LICENSE](LICENSE)). It builds on PCSX2 (GPL-3.0 or later,
 Copyright PCSX2 Dev Team), which is included as PCSX2 released it, as a
 submodule under `third_party/pcsx2`. PS2Native's own changes to PCSX2's code
 are the patches in [patches/pcsx2](patches/pcsx2/), each saying what it
-changes and why; 0.8 has all four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
+changes and why; 0.8 and 0.9 have all four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
 download's `licences` folder has the licence of everything in it, and where
 the source of each is.
 

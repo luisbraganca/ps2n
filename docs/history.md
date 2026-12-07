@@ -1145,3 +1145,14 @@ session then took about 35 s and Gran Turismo 3's 18.5, as long as stock
 PCSX2's or less, for up to five minutes more in the wizard. Killzone's opening
 stops where its profile wants a name typed in. docs/app-log.md, "First sessions
 (ADR 0080)".
+
+0.9 was made and tried as 0.8 was, and published on 2026-12-07 at the
+maintainer's word ("Publish it (Recommended)", ADR 0081). Each download's
+wizard made Jak and Daxter with its opening, and the maintainer's session then
+ran whole from that folder as the session, in 88 s where 0.8's check had taken
+about 200 s. Timed alone, Jak and Daxter's first session takes 35.5 s where
+0.8's took 111.0 s and stock PCSX2, its VU thread on, 41.8 s, and Gran Turismo
+3's 18.7 s where 54.7 s and 18.3 s; compiled play is as 0.8 has it (0.91, 0.99,
+0.77 and 0.93 of stock PCSX2's time, 0.96 under WSL 2). The maintainer's
+folders took its programs without compiling anything, and the website and the
+README moved to it. docs/app-log.md, "0.9 (ADR 0081)".
