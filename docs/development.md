@@ -1355,7 +1355,13 @@ What has gone wrong before:
   the downloads of 0.5 were tried with.
 - **The disc in another format** (`-Disc`, `--disc`) is Primal's `.chd`, in
   `C:\ps2\primal`, since Silent Hill 3's was deleted (ADR 0065).
-- **GitHub shows a file's size in binary megabytes.**
+- **GitHub shows a file's size in binary megabytes,** rounded to the nearest
+  (145,253,068 bytes, 138.52 of them, show as 139 MB).
+- **The draft's tag is made on the commit checked out** (`--target` is
+  `HEAD`), and `-Parts draft`, like `theirs`, refuses a tree with changes. Make
+  the draft before committing anything after the release's commit, and set
+  aside the records written since (`git stash push -- <files>`) while it runs
+  (0.10, 2026-12-08).
 - **A correction to a published release's notes** is marked as a correction,
   and nothing else of the release is touched.
 

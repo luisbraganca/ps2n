@@ -1510,3 +1510,15 @@ The numbers are the records' own; each is in the list below.
     first.
   - **The website and the README** brought up to date after it is published,
     every number and the downloads, and the website's roadmap section removed.
+  - **Made, timed and published:** every test passing in both release trees,
+    none skipped (1,501 and 1,500, thirteen disabled); each download's wizard
+    made Jak and Daxter and the session ran whole from it as the session;
+    against stock PCSX2 v2.9.198 with its VU thread on, Jak and Daxter 0.92,
+    Gran Turismo 3 0.99, Agent Under Fire 0.76, Killzone 0.94, under WSL 2 Jak
+    and Daxter 0.97. Published on 2026-12-08, the tag `v0.10` on `888c9f7`;
+    the website and the README moved to it, the roadmap removed.
+  - **Then, asked:** "Yes, give them 0.10 (Recommended)" (their PS2Native
+    folders made again from `888c9f7`, the same files as the downloads, and
+    their ten game folders given its programs, nothing compiled, every session
+    checked) and "Yes, delete them (Recommended)" (0.9's release files on both
+    systems, their logs kept).

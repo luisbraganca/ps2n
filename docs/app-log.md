@@ -11911,7 +11911,8 @@ With VU1 on the CPU thread: Jak and Daxter 151.7, 85.0, 134.5, 95.9; Gran Turism
   (ADR 0080): it compiles the files of everything the session has met so far, at
   either frame the same files: Jak and Daxter 301 of 369, Gran Turismo 3 68 of
   138, Agent Under Fire 42 to 44 of 454, Killzone 60 of 122. A second compile in
-  the same session took only what was new: 4 to 12 s.
+  the same session took only what was new: 4 to 13 s (Agent Under Fire's 13.1 s;
+  corrected at 0.10's release from "4 to 12 s", which the table does not bear out).
 - **What it gains depends on when the game meets its code.** Jak and Daxter meets
   most of this session's code in its first 1,800 frames: compiled there, the
   session ran in 38.5 s besides the compile's 23.1, where 87.6 s without it.
@@ -12100,3 +12101,168 @@ their folders: "We don't have much users, release 0.10 I'll test after. Also
 update README and update all the numbers and outdated info on the website. Also
 remove the roadmap section." 0.10 is made as 0.9 was and published once its
 checks pass; ADR 0083 has how the words are read.
+
+### Made and tried (2026-12-07)
+
+The version was committed and pushed with ADR 0083's record as `888c9f7` (22:58
+UTC). Every part ran from that commit, the tree differing from it in no file:
+
+- **Windows:** `release.ps1 -Parts
+  first,training,profile,build,test,kit,unpacked,earlier` on the hidden desktop,
+  22:58 to 23:31 UTC (`build\measure\release-10-a.ps1`).
+- **Linux:** inside WSL `release.sh` with the same parts, 22:58 to 23:39
+  (`release-10-linux.ps1`); its clone at the commit, no file differing from it.
+- **The logs** are in `build\release` (`release-0.10a.log`),
+  `build\release\0.10\logs`, `build\wsl` (`release-0.10.log`) and, inside WSL,
+  `build/release/0.10/logs`.
+
+**The training folders,** seven on each system, were brought up to date by the
+wizard of a first PS2Native folder made from the tree. Each one's own
+`ps2n-remake --before-play` found "nothing new" (1 s): 0.10's recompiler and
+headers are 0.9's.
+
+**The runtime's profile of play,** counted anew from the same seven training
+runs, every run of a session the session at every fingerprint compared:
+- **Windows:** 392 s; 5,593 functions (0.9's: 5,583).
+- **Linux:** 732 s; 5,258 functions.
+- **The release trees** were built with them: 75 s on Windows, 80 s on Linux.
+  The profiles before are kept beside them
+  (`build\pgo\runtime-windows-before-0.10.profdata`,
+  `build/pgo/runtime-linux-before-0.10.profdata`).
+
+**The tests,** none skipped:
+- Windows' release tree, 1,501 passed and 13 disabled;
+- Linux's release tree, 1,500 passed and 13 disabled; its development tree,
+  1,440 of 1,440;
+- the tools' unit tests, 4 of 4 on each;
+- the disabled ones are the comparisons of `dma/vif/stcycl` in a runtime built
+  with link-time optimization, ADR 0082's new `modules-swapped` test of it among
+  them.
+
+**The downloads.**
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `PS2Native-0.10-windows-x64.zip` | 115,572,640 | `4320cf4418405a7f6e65ccfdf1bf4214d0703e9fd91228854cb39793fa592368` |
+| `PS2Native-0.10-linux-x64.tar.xz` | 145,253,068 | `5f0fc1d5eb8dcd5b5abddf02f1ffb88dfc5d1bbe6141e40d4eb7c1a1ea5e45af` |
+
+- **The folders:** 494 files on Windows, 599 on Linux, as many as 0.9's.
+
+**Each download, unpacked elsewhere:**
+- **Its runtime** read Primal's `.chd` with nothing but the system on `PATH`.
+- **Its wizard** made Jak and Daxter from the disc image, every default
+  accepted, the game's opening played and compiled: 327 s on Windows, 308 s
+  inside WSL, while the other system worked beside it. Asked again, it found
+  the folder up to date.
+- **The maintainer's session** (`build\measure\sessions\jak\20261119-110909`)
+  ran whole from the folder made as the session at every one of its 167
+  fingerprints: 91 s on Windows and 61 s inside WSL (VU1 on the CPU thread,
+  nothing drawn), with 0.01% and 0.02% of the EE's cycles interpreted.
+- **A copy of the folder 0.9's download made** was brought up to date by 0.10's
+  wizard; its own `ps2n-remake --before-play` found "nothing new", with no
+  module made, on both systems. The start of the session ran from it as the
+  session: 18 of 18 fingerprints on Windows, 12 of 12 inside WSL.
+
+### Timed (2026-12-08)
+
+Alone on the computer (`build\measure\release-10-time.ps1`, 23:39 UTC on
+2026-12-07 to 00:32 on 2026-12-08), ten rounds in turns, against stock PCSX2
+v2.9.198 built as its releases are, with its VU thread on, the compiled games
+with VU1 on PCSX2's VU thread (`time-games.ps1 -Rounds 10 -Mark R10`;
+`build\release\release-0.10-time.log`). The measurement folders' modules are
+those 0.9 was timed with, of 2026-12-05, each run by the release's runtime and
+by stock PCSX2's:
+
+| Game | Stock PCSX2 (s) | Compiled (s) | Ratio | 0.9's | The session at every fingerprint |
+|---|---:|---:|---:|---:|---|
+| Jak and Daxter | 33.57 | 30.73 | 0.92 | 0.91 | in 20 of 20 runs |
+| Gran Turismo 3 | 18.36 | 18.18 | 0.99 | 0.99 | in 20 of 20 |
+| Agent Under Fire | 26.67 | 20.39 | 0.76 | 0.77 | in 0 of 20, as with 0.9: its runs with the VU thread on part from the session |
+| Killzone | 33.16 | 31.04 | 0.94 | 0.93 | in 20 of 20 |
+
+- **Inside WSL** (`release.sh --parts stock,time --rounds 10`,
+  `build\wsl\release-0.10-time.log`): Jak and Daxter 35.55 s where stock PCSX2
+  took 36.79 s, 0.97 (0.9's: 0.96), every run the session at every one of its
+  167 fingerprints.
+- **Each ratio is within a hundredth of 0.9's.**
+
+### The notes, the draft, and published (2026-12-08)
+
+- **The notes,** `build\release\notes-0.10.md`, were written from 0.9's and these
+  records. At the maintainer's word they were not put to them first (ADR 0083).
+- **The draft,** a pre-release on `888c9f7`, was made by `release.ps1 -Parts
+  draft` (00:34 UTC). The records written since that commit (this section's
+  first part, and ADR 0083's) were set aside while it ran (`git stash`) and put
+  back: the draft part refuses a tree with changes, and makes its tag on the
+  commit checked out. GitHub gave the files 110 MB and 139 MB.
+- **Published** at 00:34:37 UTC by the session (`gh release edit v0.10
+  --draft=false`), a pre-release, the tag `v0.10` on `888c9f7`.
+
+### The website and the README (2026-12-08)
+
+At the maintainer's word: "update README and update all the numbers and
+outdated info on the website. Also remove the roadmap section" (ADR 0083).
+
+- **The roadmap section removed,** with its link in the navigation, its script
+  (the line drawn as far as the work had come) and its styles. "Read more" takes
+  its lighter band and points to docs/history.md for the phases; the closing
+  section's top edge no longer dissolves from a dark band. What the roadmap's
+  platforms' lines said of Linux is now in the download section's "What to
+  know".
+- **0.10 wherever a version is named:** the download (files, sizes, SHA-256),
+  the descriptions, the hero, the closing words, the date at the foot.
+- **Compiling at the menu** wherever the page said that code met for the first
+  time is compiled when the game closes: the download's five steps, "Code that
+  no one saw coming" and its loop, "What is static", the ADR 0040 card. "The
+  same run" says that a session compiled so runs again as itself; the note of
+  the chart of first sessions has the compiles' seconds.
+- **The first chart** had 0.2's ratios of 2026-11-22 against stock PCSX2 with VU1
+  on its main thread, and stock PCSX2's default as a third bar. It now has,
+  against stock PCSX2 with its VU thread on, 0.2's ratios and 0.10's.
+- **"Measured"** says in its lead which computer and which stock PCSX2; the
+  tests' tile has 1,501 and 1,500 with thirteen not run, and the interpreters'
+  tile what 0.9 gained.
+- **"One loop, both sides"** shows the code `ps2n-recomp` 0.12.0 writes
+  (`PS2N_BLOCK_START(blocks[10], …)`), generated again to check: it had shown
+  an earlier version's `(10, …)`.
+- **docs/site/README.md's table** of where each number comes from lost the
+  roadmap's rows, 55 rows now 27. The README has 0.10's numbers, each release's
+  own left to its notes and to this log.
+- **Looked at** in headless Brave with reduced motion: the script ran without
+  an error, the bands alternate, and the charts' bars stand where their
+  numbers say.
+
+### Their folders given 0.10, and 0.9's release files deleted (2026-12-08)
+
+Asked once 0.10 was published, the maintainer answered "Yes, give them 0.10
+(Recommended)" and "Yes, delete them (Recommended)" (ADR 0083). Done at 09:10
+UTC (`build\measure\release-10-theirs.ps1`), the records written since
+`888c9f7` set aside while it ran:
+
+- **Their PS2Native folders** made again from `888c9f7` (`release.ps1 -Parts
+  theirs`, 9 s; `release.sh --parts theirs`, 4 s), their game folders as they
+  were. Each was then compared with its download file for file, its games and
+  PCSX2's patches aside: `build\kit` holds the zip's 494 files and
+  `build/PS2Native` inside WSL the tarball's 599
+  (`build\measure\compare-10-linux.sh`), the same bytes (and modes, on Linux),
+  and no other file.
+- **Their ten game folders** given its programs by that folder's wizard and
+  checked (`update-games.ps1 -Parts saves,update,remake,check,again`, 70 s;
+  `build\measure\update-games-0.10.log`). They had `cee3508`'s programs since
+  the night before. Each folder's own `ps2n-remake --before-play` had nothing
+  to compile, 1 s each. The start of a session of each of the six that have
+  one (007 – Agent Under Fire, Agent Under Fire, Gran Turismo 3, Killzone,
+  Primal and SSX Tricky), run again with the new programs, was the session at
+  18 of 18 fingerprints; Jak 3, Resident Evil – Code: Veronica X, Secret Agent
+  Clank and Silent Hill 2 – Director's Cut have no session yet. Asked again,
+  the wizard changed nothing; no memory card changed, and every session is
+  there. SSX Tricky still counts once more after its next session of 3
+  minutes, as it has waited to since 0.7's update.
+- **0.9's release files deleted** (09:13 UTC), after a look at what they held:
+  no memory card and no session on either system. Inside WSL eight links to the
+  maintainer's BIOS dumps, removed as links first, the dumps looked at after and
+  as they were (`build\measure\release-10-delete-09-linux.sh`); on Windows no
+  link or other reparse point. Deleted: the PS2Native folder, the downloads, the
+  `check`, `first-kit` and `from-earlier` folders, and on Windows the wizard's
+  pictures (`shots`): 1.94 GB on Windows and 3.25 GB inside WSL. Kept: the logs,
+  and inside WSL the pace record (`check-pace.txt`), as for 0.8.

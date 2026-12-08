@@ -1168,10 +1168,18 @@ use and put in their place, the runtime keeping its record of the blocks PCSX2
 would have formed. Every session in which this was done, at one frame or two,
 with PCSX2's VU thread and without, on the four timed games, ran again as
 itself at every fingerprint. A first compile at the menu takes what a game's
-opening's compile takes (11 to 61 s), a second in the same session a few
-seconds; Jak and Daxter, which meets most of its code early, ran its session in
+opening's compile takes (11 to 61 s), a second in the same session 4 to
+13 s; Jak and Daxter, which meets most of its code early, ran its session in
 61.6 s, 23.1 of them compiling at frame 1,800, where 87.6 s without. A compile
 that fails, is stopped or cannot be loaded leaves the game as it was, and a
 window check found two faults of the menu's page, put right before the step
 ended.
 docs/app-log.md, "Compiling at the menu (ADR 0082)".
+
+0.10 brought it to users the same night: the maintainer asked for it released
+at once, to try it afterwards (ADR 0083). It was made and tried as 0.9 was, and
+published on 2026-12-08. Every test passed in both release trees, and compiled
+play took 0.92, 0.99, 0.76 and 0.94 of stock PCSX2's time, each within a
+hundredth of 0.9's (0.97 under WSL 2). At the maintainer's word the website lost
+its roadmap, whose story is this file's, and its numbers moved to 0.10.
+docs/app-log.md, "0.10 (ADR 0083)".

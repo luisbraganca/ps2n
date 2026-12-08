@@ -123,8 +123,6 @@
 
 	// ---- Navigation and the progress line ---------------------------------------
 
-	let updateTimeline = null;
-
 	function initNav() {
 		const nav = $('#nav');
 		const bar = $('.progress');
@@ -139,7 +137,6 @@
 			nav.classList.toggle('is-stuck', y > 12);
 			const max = root.scrollHeight - window.innerHeight;
 			if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? clamp(y / max, 0, 1) : 0).toFixed(4) + ')';
-			if (updateTimeline) updateTimeline();
 		}
 		function request() {
 			if (queued) return;
@@ -865,26 +862,6 @@
 		Motion.sub(sync);
 	}
 
-	// ---- The roadmap's line, drawn as far as the work has come -----------------------
-
-	function initTimeline() {
-		const list = $('[data-timeline]');
-		if (!list) return;
-		const now = $('.phase.is-now', list);
-		updateTimeline = function () {
-			const r = list.getBoundingClientRect();
-			if (!r.height) return;
-			// The line stops at the phase that is in progress.
-			const reach = now ? clamp((now.offsetTop + 14) / r.height, 0, 1) : 1;
-			let p = reach;
-			if (Motion.on) p = Math.min(reach, clamp((window.innerHeight * 0.66 - r.top) / r.height, 0, 1));
-			list.style.setProperty('--p', p.toFixed(4));
-		};
-		updateTimeline();
-		Motion.sub(updateTimeline);
-		onResize(updateTimeline);
-	}
-
 	// ---- The switch in the footer ------------------------------------------------------
 
 	function initMotionSwitch() {
@@ -908,7 +885,6 @@
 	}
 
 	[
-		initTimeline,
 		initNav,
 		initReveal,
 		initScramble,

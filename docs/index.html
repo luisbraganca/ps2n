@@ -11,7 +11,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PS2Native: PlayStation 2 games as native applications</title>
-<meta name="description" content="PS2Native converts PlayStation 2 games into native applications by ahead-of-time static recompilation. The game's code is translated to C++ and compiled on your computer; the console around it is the core of PCSX2. Pre-release 0.9, for Windows and Linux.">
+<meta name="description" content="PS2Native converts PlayStation 2 games into native applications by ahead-of-time static recompilation. The game's code is translated to C++ and compiled on your computer; the console around it is the core of PCSX2. Pre-release 0.10, for Windows and Linux.">
 <meta name="theme-color" content="#0A1022">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://luisbraganca.github.io/ps2n/">
@@ -20,7 +20,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PS2Native">
 <meta property="og:title" content="PS2Native: PlayStation 2 games as native applications">
-<meta property="og:description" content="Ahead-of-time static recompilation of PlayStation 2 games, on the core of PCSX2. Pre-release 0.9, for Windows and Linux.">
+<meta property="og:description" content="Ahead-of-time static recompilation of PlayStation 2 games, on the core of PCSX2. Pre-release 0.10, for Windows and Linux.">
 <meta property="og:url" content="https://luisbraganca.github.io/ps2n/">
 <meta property="og:image" content="https://luisbraganca.github.io/ps2n/site/brand/ps2native-social-1280x640.png">
 <meta property="og:image:width" content="1280">
@@ -67,7 +67,6 @@
 				<li><a href="#same-run">The same run</a></li>
 				<li><a href="#measured">Measured</a></li>
 				<li><a href="#static">What is static</a></li>
-				<li><a href="#roadmap">Roadmap</a></li>
 				<li><a href="#docs">Docs</a></li>
 			</ul>
 		</nav>
@@ -100,14 +99,14 @@
 		<div class="cta" data-enter style="--i:4">
 			<a class="btn btn--primary" href="#download">
 				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.75v8.5m-3.5-3.5L8 10.25l3.5-3.5M2.25 11.5v1.25c0 .83.67 1.5 1.5 1.5h8.5c.83 0 1.5-.67 1.5-1.5V11.5"/></svg>
-				Download 0.9
+				Download 0.10
 			</a>
 			<a class="btn btn--ghost" href="https://github.com/luisbraganca/ps2n" rel="noopener">
 				<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
 				Source on GitHub
 			</a>
 		</div>
-		<p class="pill" data-enter style="--i:5"><span class="pill__dot" aria-hidden="true"></span>0.9, a pre-release (2026-12-07): tried with nine games on Windows, and on Linux under WSL 2</p>
+		<p class="pill" data-enter style="--i:5"><span class="pill__dot" aria-hidden="true"></span>0.10, a pre-release (2026-12-08): tried with nine games on Windows, and on Linux under WSL 2</p>
 	</div>
 	<a class="hero__cue" href="#idea" aria-label="On to the idea"><i></i><i></i><i></i></a>
 	<div class="dissolve" data-dissolve="#070B18" aria-hidden="true"><canvas></canvas></div>
@@ -179,8 +178,8 @@
 	<div class="container">
 		<div class="section__head" data-reveal>
 			<p class="eyebrow"><span data-scramble>02 &middot; Download</span></p>
-			<h2>PS2Native 0.9</h2>
-			<p class="section__lead">The ninth preview, published on 2026-12-07. It compiles a PlayStation 2 game you own into a native program for your computer and plays it on PCSX2's core. You bring the game's disc image and a BIOS dumped from your own console: PS2Native ships neither. Nothing to install: unpack it and start PS2Native.</p>
+			<h2>PS2Native 0.10</h2>
+			<p class="section__lead">The tenth preview, published on 2026-12-08. It compiles a PlayStation 2 game you own into a native program for your computer and plays it on PCSX2's core. New in it: code a game meets for the first time can be compiled from the menu over the game, while the game waits, and the game goes on running it compiled. You bring the game's disc image and a BIOS dumped from your own console: PS2Native ships neither. Nothing to install: unpack it and start PS2Native.</p>
 		</div>
 
 		<div class="dl" data-spot>
@@ -193,12 +192,12 @@
 						<p class="dl__for">Windows 10 (version 1803 or later) or Windows 11, 64-bit</p>
 					</div>
 				</div>
-				<a class="btn btn--primary dl__btn" href="https://github.com/luisbraganca/ps2n/releases/download/v0.9/PS2Native-0.9-windows-x64.zip">
+				<a class="btn btn--primary dl__btn" href="https://github.com/luisbraganca/ps2n/releases/download/v0.10/PS2Native-0.10-windows-x64.zip">
 					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.75v8.5m-3.5-3.5L8 10.25l3.5-3.5M2.25 11.5v1.25c0 .83.67 1.5 1.5 1.5h8.5c.83 0 1.5-.67 1.5-1.5V11.5"/></svg>
 					Download for Windows
 				</a>
-				<p class="dl__file"><code>PS2Native-0.9-windows-x64.zip</code> &middot; 110 MB</p>
-				<p class="dl__sum"><span>SHA-256</span> 6918419aaff450dc6f7fe5eda5731162076e68ddadb8b9bbd4897604753ef504</p>
+				<p class="dl__file"><code>PS2Native-0.10-windows-x64.zip</code> &middot; 110 MB</p>
+				<p class="dl__sum"><span>SHA-256</span> 4320cf4418405a7f6e65ccfdf1bf4214d0703e9fd91228854cb39793fa592368</p>
 			</article>
 			<article class="card dl__card" data-reveal style="--d:110">
 				<span class="card__px" aria-hidden="true"></span>
@@ -209,12 +208,12 @@
 						<p class="dl__for">64-bit, glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later). Tried only under WSL 2 so far</p>
 					</div>
 				</div>
-				<a class="btn btn--primary dl__btn" href="https://github.com/luisbraganca/ps2n/releases/download/v0.9/PS2Native-0.9-linux-x64.tar.xz">
+				<a class="btn btn--primary dl__btn" href="https://github.com/luisbraganca/ps2n/releases/download/v0.10/PS2Native-0.10-linux-x64.tar.xz">
 					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.75v8.5m-3.5-3.5L8 10.25l3.5-3.5M2.25 11.5v1.25c0 .83.67 1.5 1.5 1.5h8.5c.83 0 1.5-.67 1.5-1.5V11.5"/></svg>
 					Download for Linux
 				</a>
-				<p class="dl__file"><code>PS2Native-0.9-linux-x64.tar.xz</code> &middot; 138 MB &middot; unpack it with <code>tar -xf</code>, then start <code>./PS2Native</code></p>
-				<p class="dl__sum"><span>SHA-256</span> 412a7b02deb6b2f9ccccbfa7d32da2f255c01678820e189bdbfff13a3b55af54</p>
+				<p class="dl__file"><code>PS2Native-0.10-linux-x64.tar.xz</code> &middot; 139 MB &middot; unpack it with <code>tar -xf</code>, then start <code>./PS2Native</code></p>
+				<p class="dl__sum"><span>SHA-256</span> 5f0fc1d5eb8dcd5b5abddf02f1ffb88dfc5d1bbe6141e40d4eb7c1a1ea5e45af</p>
 			</article>
 		</div>
 
@@ -228,7 +227,7 @@
 					<li>The recompile</li>
 					<li>The game's folder</li>
 				</ol>
-				<p>The disc image in any format PCSX2 plays, PCSX2's own settings pages, a recompile of a few minutes with the game's opening played out of sight and compiled too, and a folder that plays the game, started from the program named after it. Code a session still meets for the first time runs interpreted and is compiled when you close the game.</p>
+				<p>The disc image in any format PCSX2 plays, PCSX2's own settings pages, a recompile of a few minutes with the game's opening played out of sight and compiled too, and a folder that plays the game, started from the program named after it. Code a session still meets for the first time runs interpreted until it is compiled: from the menu over the game (Esc, then Compile new code), while the game waits, or when you close the game.</p>
 			</div>
 			<div class="plain" data-reveal style="--d:110">
 				<h3>What it needs</h3>
@@ -243,13 +242,14 @@
 				<h3>What to know</h3>
 				<ul class="dl__list">
 					<li>Tried with nine games: Killzone, 007: Agent Under Fire, Gran Turismo 3: A-Spec, Jak and Daxter, Silent Hill 3 and Primal, the European releases, and SSX Tricky, Resident Evil – Code: Veronica X and Secret Agent Clank, the American ones, the last two as far as their menus. Every other game is untried and may not work</li>
-					<li>A game made with an earlier version keeps its programs until you bring it up to date: unpack 0.9 beside your earlier folder, and in its first step choose "Games made earlier...". A game made with 0.7 or 0.8 takes 0.9's programs without compiling anything; one made earlier compiles itself again before it next starts; its saves and settings stay</li>
+					<li>A game made with an earlier version keeps its programs until you bring it up to date: unpack 0.10 beside your earlier folder, and in its first step choose "Games made earlier...". A game made with 0.7, 0.8 or 0.9 takes 0.10's programs without compiling anything; one made earlier compiles itself again before it next starts; its saves and settings stay</li>
+					<li>Linux has been built and tested only under WSL 2 (Ubuntu 22.04) on the development computer, where games were made and played. The menu over a game, compiling from it, the second controller and the hiding pointer have not yet been tried in a game's window there, and nothing is known to work on a Linux machine of its own yet</li>
 					<li>The programs are not code-signed: Windows warns the first time</li>
 					<li>A game's folder holds code translated from your game and your BIOS. It is yours alone: do not share it</li>
 				</ul>
 			</div>
 		</div>
-		<p class="dl__all" data-reveal><a href="https://github.com/luisbraganca/ps2n/releases/tag/v0.9" rel="noopener">The release's notes</a> &middot; <a href="https://github.com/luisbraganca/ps2n/releases" rel="noopener">Every release</a> &middot; free software under the GPL, version 3, with the licence of everything in each download inside it</p>
+		<p class="dl__all" data-reveal><a href="https://github.com/luisbraganca/ps2n/releases/tag/v0.10" rel="noopener">The release's notes</a> &middot; <a href="https://github.com/luisbraganca/ps2n/releases" rel="noopener">Every release</a> &middot; free software under the GPL, version 3, with the licence of everything in each download inside it</p>
 	</div>
 </section>
 
@@ -318,14 +318,14 @@
 		<div class="loop">
 			<div data-reveal="left">
 				<h3>Code that no one saw coming</h3>
-				<p>Some code does not exist until the game runs: some games load their code from their data. Some is reached in ways no analysis can see. It is interpreted, slower, and a notice over the picture says so; when the game closes, its folder compiles it, in a window that can leave it for later. A game never starts with anything left to compile, and nothing is interpreted silently.</p>
+				<p>Some code does not exist until the game runs: some games load their code from their data. Some is reached in ways no analysis can see. It is interpreted, slower, and a notice over the picture says so. From the menu over the game it can be compiled there and then, while the game waits, and the game goes on running it compiled; otherwise its folder compiles it when the game closes, in a window that can leave it for later. The game never compiles while it plays, never starts with anything left to compile, and interprets nothing silently.</p>
 				<p class="loop__fact"><span class="big">463</span><span class="arrow" aria-hidden="true">&rarr;</span><span class="sr-only">down to</span><span class="big">0</span><br>places in Killzone's executable where a first build had to interpret, and where it had to after one rebuild. <span class="when">First 4,200 frames, 2026-11-11</span></p>
 			</div>
 			<ol class="ring" data-reveal="right" aria-label="The loop">
 				<li><b>Play</b>What was compiled runs compiled. What was not runs interpreted.</li>
 				<li><b>Note</b>The session writes down every block it had to interpret.</li>
-				<li><b>Compile</b>When the game closes, its folder compiles those blocks.</li>
-				<li><b>Play on</b>The next start has them, and nothing is left to compile.</li>
+				<li><b>Compile</b>From the menu, while the game waits, or when it closes, its folder compiles those blocks.</li>
+				<li><b>Play on</b>The game runs them compiled from then on, and never starts with anything left to compile.</li>
 			</ol>
 		</div>
 	</div>
@@ -362,10 +362,10 @@
 			</div>
 			<div class="xl8__gap" aria-hidden="true"></div>
 			<div class="pane">
-				<div class="pane__bar"><span class="sq" aria-hidden="true"></span><b>bench.cpp</b><span>generated by ps2n-recomp 0.10.0</span></div>
+				<div class="pane__bar"><span class="sq" aria-hidden="true"></span><b>bench.cpp</b><span>generated by ps2n-recomp 0.12.0</span></div>
 				<ol class="code code--dst" aria-label="The C++ generated for the loop">
 <li data-step="p" data-notes="1"><span class="t-lb">L_001000CC</span>:</li>
-<li data-step="p" data-notes="1">  <span class="t-fn">PS2N_BLOCK_START</span>(<span class="t-num">10</span>, <span class="t-num">0x001000CCu</span>);</li>
+<li data-step="p" data-notes="1">  <span class="t-fn">PS2N_BLOCK_START</span>(blocks[<span class="t-num">10</span>], <span class="t-num">0x001000CCu</span>);</li>
 <li data-step="p" data-notes="1"><span class="t-lb">M_001000CC</span>:</li>
 <li data-step="0" data-link="0" data-notes="4">  g10 = <span class="t-fn">val::SLL</span>(g2, <span class="t-num">5u</span>);</li>
 <li data-step="1" data-link="1" data-notes="4">  g10 = <span class="t-fn">val::SUBU</span>(g10, g2);</li>
@@ -443,7 +443,7 @@
 			</figure>
 		</div>
 
-		<p class="aside" data-reveal>Those 4,200 frames are the copyright screen, the developer's logo, a memory card prompt and the intro film. A longer run goes through the menus into the first level and plays there for three and a half minutes: the two are at the same place at the same cycle count at every one of its 93,221,937 moments, the second processor's place and registers compared too since 2026-11-14, and they show the same picture at each of the 1,750 frames compared, one in every ten. Where PS2Native follows the console on purpose, because a recording shows PCSX2's recompiler wrong, a run does differ from the stock run, and each such place is listed with its cause. A session played in a game's folder is written down, its controller frame by frame, and can be run again without a window: each change of the speed work of 2026-11-20 was held to the maintainer's own sessions that way, every one run again the session at every fingerprint of its registers.</p>
+		<p class="aside" data-reveal>Those 4,200 frames are the copyright screen, the developer's logo, a memory card prompt and the intro film. A longer run goes through the menus into the first level and plays there for three and a half minutes: the two are at the same place at the same cycle count at every one of its 93,221,937 moments, the second processor's place and registers compared too since 2026-11-14, and they show the same picture at each of the 1,750 frames compared, one in every ten. Where PS2Native follows the console on purpose, because a recording shows PCSX2's recompiler wrong, a run does differ from the stock run, and each such place is listed with its cause. A session played in a game's folder is written down, its controller frame by frame, and can be run again without a window: each change of the speed work of 2026-11-20 was held to the maintainer's own sessions that way, every one run again the session at every fingerprint of its registers. Since 0.10 a game can compile at its menu what a session has met and go on running it compiled, and the run stays the same: the four timed games' sessions, run with the game compiling so at one point or two, were each the session at every fingerprint (2026-12-07).</p>
 	</div>
 </section>
 
@@ -453,7 +453,7 @@
 		<div class="section__head" data-reveal>
 			<p class="eyebrow"><span data-scramble>06 &middot; Measured</span></p>
 			<h2>Numbers as measured, whatever they are</h2>
-			<p class="section__lead">Every number on this page came from a run on the date beside it. That goes for the ones that are not flattering as well. Wherever it says stock PCSX2's time, stock PCSX2 ran as PS2Native 0.2 runs, with the console's second vector unit (VU1) on the main processor thread, unless it says otherwise; the first chart shows what PCSX2 takes with a thread of its own for it, which is its default.</p>
+			<p class="section__lead">Every number on this page came from a run on the date beside it, on the development computer (an Intel i5-14600KF, with Windows 11), the number for Linux inside WSL 2 on it. That goes for the ones that are not flattering as well. Wherever a game's time is set against stock PCSX2's, the page says which stock PCSX2: in the two charts of games, PCSX2 built as its releases are, with a thread of its own for the console's second vector unit (VU1), its default.</p>
 		</div>
 
 		<div class="tiles" data-spot>
@@ -466,7 +466,7 @@
 			<article class="tile" data-reveal style="--d:90">
 				<p class="tile__label">Tests that pass</p>
 				<p class="tile__value"><span data-count="1440">1,440</span></p>
-				<p>in the development build, on Windows and on Linux under WSL 2. In the builds that make a game's modules, whose runtime is built as a release's, 1,429 pass on Windows and 1,428 on Linux, and twelve comparisons of one program are not run: a defect of PCSX2's makes two runs of it differ there. On Linux two tests, which run the self-test's programs on code compiled ahead of time, were skipped until 2026-11-22 and counted here among those that passed; they run and pass there now. A test that differs from a console recording is listed only once its cause is known.</p>
+				<p>in the development build, on Windows and on Linux under WSL 2. In the builds that make a game's modules, whose runtime is built as a release's, 1,501 pass on Windows and 1,500 on Linux (since 0.10 with tests that put a program's modules in place while it runs), and thirteen comparisons of one program are not run: a defect of PCSX2's makes two runs of it differ there. On Linux two tests, which run the self-test's programs on code compiled ahead of time, were skipped until 2026-11-22 and counted here among those that passed; they run and pass there now. A test that differs from a console recording is listed only once its cause is known.</p>
 				<p class="when">2026-12-07</p>
 			</article>
 			<article class="tile" data-reveal style="--d:180">
@@ -484,8 +484,8 @@
 			<article class="tile" data-reveal style="--d:90">
 				<p class="tile__label">Interpreters, against PCSX2's</p>
 				<p class="tile__value">2.2<small>times as fast</small></p>
-				<p>Every processor interpreted, Gran Turismo 3's first 3,000 frames: 7.56 s with PS2Native's interpreters, which run code no compile has seen yet, and 16.66 s with PCSX2's.</p>
-				<p class="when">2026-11-20</p>
+				<p>Every processor interpreted, Gran Turismo 3's first 3,000 frames: 7.56 s with PS2Native's interpreters, which run code no compile has seen yet, and 16.66 s with PCSX2's. Since 0.9 they are faster again: a first session, without the opening the wizard plays, takes 22% less time in Jak and Daxter and 7% less in Gran Turismo 3 than with 0.8's.</p>
+				<p class="when">2026-11-20 and 2026-12-07</p>
 			</article>
 			<article class="tile" data-reveal style="--d:180">
 				<p class="tile__label">Instructions checked one by one</p>
@@ -497,37 +497,32 @@
 
 		<div class="charts">
 			<section class="chart" data-reveal aria-labelledby="chart-folders">
-				<h3 id="chart-folders">Compiled, as users get it: at PCSX2's time without its VU thread, behind it with</h3>
-				<p class="chart__sub">The maintainer's own sessions, run again from copies of the games' folders: time relative to stock PCSX2's recompilers on the same session, PCSX2 built as its own releases are and, as PS2Native 0.2, with VU1 on the main processor thread. The third bar is stock PCSX2 as it is by default, with a thread of its own for VU1. Below 1.00 is faster.</p>
+				<h3 id="chart-folders">Compiled, as users get it: less time than stock PCSX2</h3>
+				<p class="chart__sub">The maintainer's own sessions, run again from copies of the games' folders: time relative to stock PCSX2 on the same session, PCSX2 built as its own releases are and as it is by default, with a thread of its own for VU1. Below 1.00 is faster.</p>
 				<ul class="legend" aria-hidden="true">
-					<li><i class="k-before"></i>PS2Native's runtime as built before</li>
-					<li><i class="k-ps2n"></i>As 0.2 has it: built as PCSX2's releases are, with a profile of play</li>
-					<li><i class="k-stock"></i>Stock PCSX2 with its VU thread on, its default</li>
+					<li><i class="k-before"></i>PS2Native 0.2, VU1 on the main processor thread</li>
+					<li><i class="k-ps2n"></i>PS2Native 0.10, VU1 on PCSX2's VU thread</li>
 				</ul>
-				<table class="bars bars--ratio" style="--ref:.625">
-					<caption class="sr-only">Time of four games' sessions, compiled in a game's folder, relative to stock PCSX2's recompilers, with PS2Native's runtime built as before and as 0.2 has it, and the time of stock PCSX2 with its VU thread on</caption>
-					<thead><tr><th scope="col"><span class="sr-only">Runtime</span></th><th scope="col"><span class="sr-only">Time relative to stock PCSX2</span></th></tr></thead>
+				<table class="bars bars--ratio" style="--ref:.55">
+					<caption class="sr-only">Time of four games' sessions, compiled in a game's folder as PS2Native 0.2 and 0.10 have it, relative to stock PCSX2 with its VU thread on</caption>
+					<thead><tr><th scope="col"><span class="sr-only">Version</span></th><th scope="col"><span class="sr-only">Time relative to stock PCSX2</span></th></tr></thead>
 					<tbody>
 						<tr class="grp"><th colspan="2" scope="rowgroup">Jak and Daxter, 8,357 frames, nothing drawn</th></tr>
-						<tr><th scope="row">Before</th><td><div class="bar bar--before" tabindex="0" style="--v:.6688;--i:0"><span class="bar__fill"></span><span class="bar__val">1.07</span><span class="bar__tip" role="tooltip"><b>1.07</b> the runtime as built before: 58.95 s against 54.98 s</span></div></td></tr>
-						<tr><th scope="row">0.2</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.6125;--i:1"><span class="bar__fill"></span><span class="bar__val">0.98</span><span class="bar__tip" role="tooltip"><b>0.98</b> as 0.2 has it: 54.75 s against 55.74 s</span></div></td></tr>
-						<tr><th scope="row">PCSX2's default</th><td><div class="bar" tabindex="0" style="--v:.3744;--i:2"><span class="bar__fill"></span><span class="bar__val">0.60</span><span class="bar__tip" role="tooltip"><b>0.60</b> stock PCSX2 with its VU thread on: 33.49 s against 55.90 s with VU1 on the main thread. The compiled game as 0.2 has it, 55.31 s in the same turns, takes 1.65 times that</span></div></td></tr>
+						<tr><th scope="row">0.2</th><td><div class="bar bar--before" tabindex="0" style="--v:.9075;--i:0"><span class="bar__fill"></span><span class="bar__val">1.65</span><span class="bar__tip" role="tooltip"><b>1.65</b> as 0.2 had it: 55.31 s against 33.49 s, stock PCSX2 2.9.170 with its VU thread on</span></div></td></tr>
+						<tr><th scope="row">0.10</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.5060;--i:1"><span class="bar__fill"></span><span class="bar__val">0.92</span><span class="bar__tip" role="tooltip"><b>0.92</b> as 0.10 has it: 30.73 s against 33.57 s, stock PCSX2 2.9.198 with its VU thread on</span></div></td></tr>
 						<tr class="grp"><th colspan="2" scope="rowgroup">Gran Turismo 3, 8,678 frames</th></tr>
-						<tr><th scope="row">Before</th><td><div class="bar bar--before" tabindex="0" style="--v:.6875;--i:3"><span class="bar__fill"></span><span class="bar__val">1.10</span><span class="bar__tip" role="tooltip"><b>1.10</b> the runtime as built before: 22.80 s against 20.78 s</span></div></td></tr>
-						<tr><th scope="row">0.2</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.6250;--i:4"><span class="bar__fill"></span><span class="bar__val">1.00</span><span class="bar__tip" role="tooltip"><b>1.00</b> as 0.2 has it: 20.99 s against 21.08 s</span></div></td></tr>
-						<tr><th scope="row">PCSX2's default</th><td><div class="bar" tabindex="0" style="--v:.5494;--i:5"><span class="bar__fill"></span><span class="bar__val">0.88</span><span class="bar__tip" role="tooltip"><b>0.88</b> stock PCSX2 with its VU thread on: 18.43 s against 20.96 s with VU1 on the main thread. The compiled game as 0.2 has it, 20.91 s in the same turns, takes 1.13 times that</span></div></td></tr>
+						<tr><th scope="row">0.2</th><td><div class="bar bar--before" tabindex="0" style="--v:.6215;--i:2"><span class="bar__fill"></span><span class="bar__val">1.13</span><span class="bar__tip" role="tooltip"><b>1.13</b> as 0.2 had it: 20.91 s against 18.43 s, stock PCSX2 2.9.170 with its VU thread on</span></div></td></tr>
+						<tr><th scope="row">0.10</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.5445;--i:3"><span class="bar__fill"></span><span class="bar__val">0.99</span><span class="bar__tip" role="tooltip"><b>0.99</b> as 0.10 has it: 18.18 s against 18.36 s, stock PCSX2 2.9.198 with its VU thread on</span></div></td></tr>
 						<tr class="grp"><th colspan="2" scope="rowgroup">Agent Under Fire, 9,000 frames</th></tr>
-						<tr><th scope="row">Before</th><td><div class="bar bar--before" tabindex="0" style="--v:.6938;--i:6"><span class="bar__fill"></span><span class="bar__val">1.11</span><span class="bar__tip" role="tooltip"><b>1.11</b> the runtime as built before: 29.57 s against 26.61 s</span></div></td></tr>
-						<tr><th scope="row">0.2</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.6188;--i:7"><span class="bar__fill"></span><span class="bar__val">0.99</span><span class="bar__tip" role="tooltip"><b>0.99</b> as 0.2 has it: 26.78 s against 27.09 s</span></div></td></tr>
-						<tr><th scope="row">PCSX2's default</th><td><div class="bar" tabindex="0" style="--v:.6125;--i:8"><span class="bar__fill"></span><span class="bar__val">0.98</span><span class="bar__tip" role="tooltip"><b>0.98</b> stock PCSX2 with its VU thread on: 26.27 s against 26.80 s with VU1 on the main thread, in three runs that left the session at frame 1,900, each another way. The compiled game as 0.2 has it, 26.79 s in the same turns, takes 1.02 times that</span></div></td></tr>
+						<tr><th scope="row">0.2</th><td><div class="bar bar--before" tabindex="0" style="--v:.5610;--i:4"><span class="bar__fill"></span><span class="bar__val">1.02</span><span class="bar__tip" role="tooltip"><b>1.02</b> as 0.2 had it: 26.79 s against 26.27 s, stock PCSX2 2.9.170 with its VU thread on, whose runs left the session at frame 1,900, each another way</span></div></td></tr>
+						<tr><th scope="row">0.10</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.4180;--i:5"><span class="bar__fill"></span><span class="bar__val">0.76</span><span class="bar__tip" role="tooltip"><b>0.76</b> as 0.10 has it: 20.39 s against 26.67 s, stock PCSX2 2.9.198 with its VU thread on, both leaving the session along the way, as this game's runs with the thread on do</span></div></td></tr>
 						<tr class="grp"><th colspan="2" scope="rowgroup">Killzone, 9,300 frames</th></tr>
-						<tr><th scope="row">Before</th><td><div class="bar bar--before" tabindex="0" style="--v:.6688;--i:9"><span class="bar__fill"></span><span class="bar__val">1.07</span><span class="bar__tip" role="tooltip"><b>1.07</b> the runtime as built before, its folder without counts of its own: 46.72 s against 43.81 s</span></div></td></tr>
-						<tr><th scope="row">0.2</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.5750;--i:10"><span class="bar__fill"></span><span class="bar__val">0.92</span><span class="bar__tip" role="tooltip"><b>0.92</b> as 0.2 has it, its folder with counts for the first time: 40.54 s against 43.91 s. The counts fit this session better than a user's would: both of its sessions are runs of one script. Without counts, 1.00</span></div></td></tr>
-						<tr><th scope="row">PCSX2's default</th><td><div class="bar" tabindex="0" style="--v:.4744;--i:11"><span class="bar__fill"></span><span class="bar__val">0.76</span><span class="bar__tip" role="tooltip"><b>0.76</b> stock PCSX2 with its VU thread on: 33.33 s against 43.92 s with VU1 on the main thread. The compiled game as 0.2 has it, 40.79 s in the same turns, takes 1.22 times that</span></div></td></tr>
-						<tr class="axis" aria-hidden="true"><th></th><td><div class="bar"><span>1.00, stock PCSX2, VU1 on the main thread</span></div></td></tr>
+						<tr><th scope="row">0.2</th><td><div class="bar bar--before" tabindex="0" style="--v:.6710;--i:6"><span class="bar__fill"></span><span class="bar__val">1.22</span><span class="bar__tip" role="tooltip"><b>1.22</b> as 0.2 had it: 40.79 s against 33.33 s, stock PCSX2 2.9.170 with its VU thread on</span></div></td></tr>
+						<tr><th scope="row">0.10</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.5170;--i:7"><span class="bar__fill"></span><span class="bar__val">0.94</span><span class="bar__tip" role="tooltip"><b>0.94</b> as 0.10 has it: 31.04 s against 33.16 s, stock PCSX2 2.9.198 with its VU thread on</span></div></td></tr>
+						<tr class="axis" aria-hidden="true"><th></th><td><div class="bar"><span>1.00, stock PCSX2 with its VU thread on</span></div></td></tr>
 					</tbody>
 				</table>
-				<p class="chart__note">Measured on 2026-11-21 ("Before") and 2026-11-22 in the configuration users get: a game's folder, its modules compiled with the counts the folder takes itself, by running the first 3 minutes of a session again after play (a session other than the one timed). Jak and Daxter with nothing drawn, the others on Vulkan at the console's resolution, each the mean of three rounds in turns with stock PCSX2, every run the session at every fingerprint; each ratio is from its own set of turns. PCSX2's own releases are built with link-time optimization, which the build here had left out: built so, stock PCSX2 takes 1.5 to 4% less time. The ratios this chart showed on 2026-11-21 (1.04, 1.06, 1.08 and 1.05) were against the slower build; against stock PCSX2 as released, the same folders took 1.07 to 1.11 times its time ("Before"). In 0.2 PS2Native's runtime, which is PCSX2's core and what PS2Native adds to it, is built the same way and with a profile of play: counts of what the runtime ran in seven runs of the maintainer's sessions, none of them a session timed. A game left out of those runs took from 1.1% less to 1.2% more time, the spread of the rounds. Stock PCSX2 is timed without such a profile, as its releases have none. Killzone's folder had no counts before: a folder counted after a session of 10,800 frames, 3 minutes at 60 frames a second, and Killzone, shown at 50, has sessions of 9,300; it now counts by the game's own frame rate, and its counts are of a session that is nearly the one timed. Without them Killzone takes 1.00 times stock PCSX2's time. The development build's figures (Killzone into its first level at 0.97 times stock PCSX2's time, 2026-11-14) came from code compiled with a profile trained on Killzone, against a stock PCSX2 built without link-time optimization. Both sides of each ratio carry VU1, the console's second vector unit, out on the main processor thread: PS2Native 0.2 always does, and stock PCSX2 was set so for every comparison on this page but those that say otherwise, which the page did not say before 2026-11-22. PCSX2's own default, on a computer with three processor cores or more, is a thread of its own for VU1. Timed so that day, in turns with the others (the third bar): 33.49 s where 55.90 s on Jak and Daxter's session, 18.43 s where 20.96 s on Gran Turismo 3's, 26.27 s where 26.80 s on Agent Under Fire's and 33.33 s where 43.92 s on Killzone's. Against stock PCSX2 so, a compiled game as 0.2 has it takes 1.65, 1.13, 1.02 and 1.22 times its time. Agent Under Fire's runs with the thread on left their session at frame 1,900, each another way: such runs do not all repeat, which is why every comparison keeps VU1 on the main thread. None of these runs has a frame limiter: at the console's pace each game plays at full speed on this computer either way. PS2Native 0.3 carries VU1 out on a thread of its own as well: what that gives is in the roadmap below. <span class="when">2026-11-22</span></p>
+				<p class="chart__note">Measured with 0.10 in the night from 2026-12-07 to 2026-12-08 and with 0.2 on 2026-11-22, in the configuration users get: a game's folder, its modules compiled with counts of how it is played, taken on a session other than the one timed, and PS2Native's runtime built as PCSX2's releases are, with a profile of play. Jak and Daxter with nothing drawn, the others on Vulkan at the console's resolution. 0.10's ratios are the means of ten rounds in turns with stock PCSX2 2.9.198, 0.2's of three in turns with stock PCSX2 2.9.170, the PCSX2 each was built on. 0.2 carried VU1, the console's second vector unit, out on the main processor thread, where PCSX2 by default gives it a thread of its own on a computer with three processor cores or more; since 0.3 PS2Native runs it on that thread as well, wherever PCSX2 would. Every run of Jak and Daxter, Gran Turismo 3 and Killzone in 0.10's timing, stock and compiled, was the session at every fingerprint. Agent Under Fire's runs with the thread on, stock PCSX2's as much as the compiled game's, leave the session along the way, each its own way: such runs do not all repeat, which is why every comparison of two runs keeps VU1 on the main thread. Under WSL 2 on the same computer, Jak and Daxter as 0.10 has it takes 0.97 times the time of stock PCSX2 2.9.198 there (35.55 s against 36.79 s, ten rounds). None of these runs has a frame limiter: at the console's pace each game plays at full speed on this computer either way. <span class="when">2026-12-08</span></p>
 			</section>
 
 			<section class="chart" data-reveal style="--d:120" aria-labelledby="chart-first">
@@ -552,7 +547,7 @@
 						<tr><th scope="row">0.9</th><td><div class="bar bar--ps2n" tabindex="0" style="--v:.3085;--i:5"><span class="bar__fill"></span><span class="bar__val">35.5 s</span><span class="bar__tip" role="tooltip"><b>35.5 s</b> PS2Native 0.9, its wizard having played the game's opening and compiled what it met. Three runs: 35.78 s, 35.42 s and 35.24 s. Without the opening, 87.1 s</span></div></td></tr>
 					</tbody>
 				</table>
-				<p class="chart__note">Stock PCSX2 compiles the code it meets at once, while the game plays. PS2Native compiles nothing of a game while it plays. Since 0.9 its wizard plays a new game's opening by itself, out of sight, and compiles what it met before the game is first played; what no compile has seen yet runs interpreted until the session ends, and from the next start on it runs compiled. 0.9's interpreters alone take 22% (Jak and Daxter) and 7% (Gran Turismo 3) less time than 0.8's. VU1 on PCSX2's VU thread on every side, as PCSX2 has it by default, the picture drawn with Vulkan; three rounds in turns, alone on the computer. <span class="when">2026-12-07</span></p>
+				<p class="chart__note">Stock PCSX2 compiles the code it meets at once, while the game plays. PS2Native compiles nothing of a game while it plays. Since 0.9 its wizard plays a new game's opening by itself, out of sight, and compiles what it met before the game is first played; what no compile has seen yet runs interpreted until it is compiled, and from then on it runs compiled. 0.9's interpreters alone take 22% (Jak and Daxter) and 7% (Gran Turismo 3) less time than 0.8's. VU1 on PCSX2's VU thread on every side, as PCSX2 has it by default, the picture drawn with Vulkan; three rounds in turns, alone on the computer. Since 0.10 the player can have that code compiled during a session, from the menu over the game, while the game waits, where before it was compiled when the session ended: a first compile there took 11 s (Gran Turismo 3) to 61 s (Killzone), a second in the same session 4 to 13 s. In one run of Jak and Daxter's session from a folder made without the opening, compiled so at frame 1,800, the session took 38.5 s besides the compile's 23.1 s, where 87.6 s without it: a check, not a timing. <span class="when">2026-12-07</span></p>
 			</section>
 
 			<section class="chart chart--wide" data-reveal aria-labelledby="chart-loops">
@@ -583,7 +578,7 @@
 		<div class="section__head" data-reveal>
 			<p class="eyebrow"><span data-scramble>07 &middot; What is static</span></p>
 			<h2>What is translated, and what is not yet</h2>
-			<p class="section__lead">The rule is that no recompiler for PS2 code ships in a game. A game's folder compiles everything its sessions have met: the game's own code, the BIOS's, the programs on the vector units and the second processor's modules. What a session meets for the first time runs interpreted, a notice over the picture says so, and it is compiled when the session ends.</p>
+			<p class="section__lead">The rule is that no recompiler for PS2 code ships in a game. A game's folder compiles everything its sessions have met: the game's own code, the BIOS's, the programs on the vector units and the second processor's modules. What a session meets for the first time runs interpreted, a notice over the picture says so, and it is compiled from the menu over the game, while the game waits, or when the session ends.</p>
 		</div>
 
 		<div class="board">
@@ -685,7 +680,7 @@
 			<a class="card rule" data-reveal style="--d:110" href="https://github.com/luisbraganca/ps2n/blob/main/docs/adr/0040-a-game-compiles-in-a-window-of-its-own-and-never-starts-with-anything-left-to-compile.md" rel="noopener">
 				<span class="rule__id">ADR 0040</span>
 				<h3>Compiled before it plays</h3>
-				<p>What a session meets for the first time is compiled when the game closes, in a window that can leave it for later. A game never starts with anything left to compile.</p>
+				<p>What a session meets for the first time is compiled when the game closes, in a window that can leave it for later, or from the menu while the game waits; never while it plays. A game never starts with anything left to compile.</p>
 				<span class="rule__go">Read the record <span aria-hidden="true">&rarr;</span></span>
 			</a>
 			<a class="card rule" data-reveal style="--d:220" href="https://github.com/luisbraganca/ps2n/blob/main/docs/adr/0043-a-speed-step-compiled-code-against-pcsx2-and-faster-interpreters.md" rel="noopener">
@@ -699,115 +694,12 @@
 </section>
 
 <!-- ======================================================================== -->
-<section class="section section--glow" id="roadmap">
+<section class="section section--glow" id="docs">
 	<div class="container">
 		<div class="section__head" data-reveal>
-			<p class="eyebrow"><span data-scramble>09 &middot; Roadmap</span></p>
-			<h2>From a feasibility study to a release</h2>
-			<p class="section__lead">Five phases. Each one ends with a stop, and the next begins only with the maintainer's approval. Every step of the fourth, the application, is done, nine releases of it are out, and the fifth, maintenance, has begun.</p>
-		</div>
-
-		<ol class="timeline" data-timeline>
-			<li class="phase is-done" data-reveal>
-				<div class="phase__top"><span class="phase__n">Phase 1</span><span class="badge badge--done">Done &middot; 2026-11-10</span></div>
-				<h3>Feasibility assessment</h3>
-				<p>The first PS2Native, PCSX2 and three other recompilation projects, read at the source. The recommendation: statically recompiled code as the processors, PCSX2's core as the machine, a BIOS supplied by the user.</p>
-			</li>
-			<li class="phase is-done" data-reveal>
-				<div class="phase__top"><span class="phase__n">Phase 2</span><span class="badge badge--done">Done on Windows &middot; 2026-11-11</span></div>
-				<h3>Proof of concept</h3>
-				<p>Every one of 63 test programs runs with its own code compiled ahead of time, the same as its interpreted run at every event test. The Linux step is deferred by the maintainer: its scripts are written and have never been run.</p>
-			</li>
-			<li class="phase is-done" data-reveal>
-				<div class="phase__top"><span class="phase__n">Phase 3</span><span class="badge badge--done">Done &middot; 2026-11-16</span></div>
-				<h3>The first real game: Killzone</h3>
-				<p>The European release, from the maintainer's own copy, and then a second game, Agent Under Fire. Nothing of either game is in the repository, and nothing generated from them. The phase's report: <a href="https://github.com/luisbraganca/ps2n/blob/main/docs/phase3-report.md" rel="noopener">docs/phase3-report.md</a>.</p>
-				<ul class="gsteps">
-					<li class="is-done"><b><span class="g">G0</span>Baseline</b>Done as far as the intro film</li>
-					<li class="is-done"><b><span class="g">G1</span>The interpreter as reference</b>Done for the first 4,200 frames</li>
-					<li class="is-done"><b><span class="g">G2</span>The game's code compiled</b>Done</li>
-					<li class="is-done"><b><span class="g">G3</span>The compiled game</b>Done for the first 4,200 frames</li>
-					<li class="is-done"><b><span class="g">G4</span>Further into the game</b>Done as far as the first level: by script, and played by the maintainer in a window, with sound and a controller, on Windows</li>
-					<li class="is-done"><b><span class="g">G5</span>Measurement and report</b>Done as far as the first level: 1.35 times stock PCSX2's time, all of it in the game's own code</li>
-					<li class="is-done"><b><span class="g">G6</span>Speed</b>Done: the run into the first level takes 1.21 to 1.23 times stock PCSX2's time, from 1.35, and is still the stock run</li>
-					<li class="is-done"><b><span class="g">G7</span>VU0's instructions</b>Done: the game's VU0 instructions are PS2Native's own, the same as PCSX2's recompiler in every case the self-test tried, and the run into the first level is still the stock run</li>
-					<li class="is-done"><b><span class="g">G8</span>The BIOS's EE code</b>Done: the BIOS's code that runs on the main processor is compiled ahead of time from the user's own dump, but for 51 instructions at boot; the run into the first level takes 1.18 times stock PCSX2's time and is still the stock run</li>
-					<li class="is-done"><b><span class="g">G9</span>VU0's instructions in compiled code</b>Done: compiled code carries them out itself where their block lets it; the run into the first level takes 1.19 times stock PCSX2's time, from 1.21, and is still the stock run</li>
-					<li class="is-done"><b><span class="g">G10</span>Performance</b>Done: profile-guided optimization, loops that have reached a fixed point no longer run their identical times round, compiled code carries out the COP2 instructions and its calls through a register itself, the way loads and stores seldom take is short, and the FPU's arithmetic is done in SSE registers; the run into the first level takes 1.01 times stock PCSX2's time, from 1.18, its play as long as stock PCSX2's, and is still the stock run</li>
-					<li class="is-done"><b><span class="g">G11</span>The vector units' programs</b>Done: the programs the game runs on its two vector units are compiled ahead of time, each block by what it does, wherever the game writes it: 589 different blocks, where PCSX2's recompiler makes 6,088 programs. What a build has not seen is interpreted, which in the run into the first level is nothing. 20,000 random programs give PCSX2's results; the run takes 0.97 times stock PCSX2's time, from 1.01, its play 0.95 times, and is still the stock run</li>
-					<li class="is-done"><b><span class="g">G12</span>The second processor's code</b>Done: the second processor's modules, the BIOS's and the game's, are compiled ahead of time, each block found by its instructions wherever they are loaded: 8,023 blocks. In the run into the first level none is interpreted, and none runs on PCSX2's recompiler, the last that stood in. 4,000 random programs give PCSX2's results; the run is still the stock run, the second processor's registers now compared too, in the time it took before: 0.97 times stock PCSX2's, its play 0.95 times</li>
-					<li class="is-done"><b><span class="g">G13</span>Playing on</b>Ended with the phase: the maintainer played Killzone into its first level and Agent Under Fire's first five missions, further than the scripts reach. Each session was written down, what it had to interpret compiled into the next build, and run again against stock PCSX2: still the stock run. The first met 26 blocks of micro code and 791 of the second processor's code that no build had seen, most of them in the memory card's modules</li>
-					<li class="is-done"><b><span class="g">G14</span>How a game is shown</b>Done: by default on Vulkan, drawn at three times the console's resolution into a picture of 1920 by 1080, full screen where a window that size does not fit</li>
-					<li class="is-done"><b><span class="g">G15</span>Widescreen</b>Done: a game's widescreen patch, from the PCSX2 installed on the computer, applied by default: Killzone in 16:9, drawn wide by the game itself</li>
-					<li class="is-done"><b><span class="g">G16</span>Frame rate</b>Done: a game's frame-rate patch applied by default too. In its first level Killzone shows 41 new pictures a second where it showed 25, keeping the console's pace in the window; the code the patch changes is compiled ahead of time like the rest, and with the patch the compiled game takes the time stock PCSX2 takes with it (1.00 times)</li>
-					<li class="is-done"><b><span class="g">G17</span>EE overclock</b>Done: where a patch asks for PCSX2's main-processor overclock, it is applied with it, and time is counted as PCSX2 counts it at that setting. With it Killzone shows 46 new pictures a second in its first level where 41; the compiled game is still the stock run, and takes the time stock PCSX2 takes with the same setting (1.00 times)</li>
-					<li class="is-done"><b><span class="g">G18</span>A second game</b>Done: Agent Under Fire, a game made of four programs that load one another without the console's loader, all four compiled ahead of time, the one in memory told by its code. Into its first mission nothing of it is interpreted, it is still the stock run, and it keeps the console's pace in the window. The maintainer then played its first five missions. A wait loop in the fourth, whose blocks check their own code at every run, took 7.6 times stock PCSX2's time; since compiled code makes that check itself it takes 1.8, 0.27 of the console's time</li>
-				</ul>
-			</li>
-			<li class="phase is-done" data-reveal>
-				<div class="phase__top"><span class="phase__n">Phase 4</span><span class="badge badge--done">Every step done &middot; 2026-11-19</span></div>
-				<h3>The application</h3>
-				<p>A wizard that takes a game you own and gives back a folder that plays it: the game's code compiled on your own computer, by the compiler PS2Native brings, into modules a ready-made runtime loads, every setting fixed when the game is made, and no emulator's interface. The maintainer decided its design on 2026-11-16, and published the first release on 2026-11-19. The design: <a href="https://github.com/luisbraganca/ps2n/blob/main/docs/phase4-proposal.md" rel="noopener">docs/phase4-proposal.md</a>; what was measured: <a href="https://github.com/luisbraganca/ps2n/blob/main/docs/app-log.md" rel="noopener">docs/app-log.md</a>.</p>
-				<ul class="gsteps">
-					<li class="is-done"><b><span class="g">P4.1</span>The game in a module</b>Done (2026-11-17): a game's compiled code in a module of its own, which the runtime loads, costs no time that shows: Agent Under Fire took as long as with its code built into the runtime</li>
-					<li class="is-done"><b><span class="g">P4.2</span>Nothing but a compiler</b>Done (2026-11-17): the compiled code needs only PS2Native's own headers, no part of PCSX2's source and no system library, in four modules: the game's, the BIOS's, the vector units' and the second processor's</li>
-					<li class="is-done"><b><span class="g">P4.3</span>The compiler it brings</b>Done (2026-11-17): LLVM's own clang and lld. On a Windows 10 laptop with nothing else installed they compiled Agent Under Fire from its disc image in about 8 minutes, into the same code as the development build's, and the game played there at close to the console's pace</li>
-					<li class="is-done"><b><span class="g">P4.4</span>A game is a folder</b>Done (2026-11-17): started from a program named after the game, with no console window. Killzone and Agent Under Fire played from their folders at the console's pace, the sessions played back from them the same at every point compared</li>
-					<li class="is-done"><b><span class="g">P4.5</span>The wizard</b>Done (2026-11-18): five steps, with PCSX2's own settings pages for the game. The maintainer made Gran Turismo 3 with it, a game that loads its code from its data, and played it at the console's pace</li>
-					<li class="is-done"><b><span class="g">P4.6</span>New code in play</b>Done (2026-11-18): what a session meets for the first time is compiled for the next start, since 2026-11-19 at once, in a window of its own, a game never starting with anything left to compile. Jak and Daxter: 39 minutes and then 23 at the console's pace, 0.17% and then 0.04% of the main processor's work interpreted</li>
-					<li class="is-done"><b><span class="g">P4.8</span>The folder for others</b>Done (2026-11-18): a disc in any format PCSX2 plays, PCSX2's patches fetched at the user's word, settings PS2Native fixes refused when edited by hand, the licence of everything in the folder. Silent Hill 3 made and played on the maintainer's Windows 10 laptop, which has no PCSX2</li>
-					<li class="is-done"><b><span class="g">P4.7</span>Linux</b>Done (2026-11-19): every test passes there (two of them were skipped there until 2026-11-22, which the count did not show), and the maintainer made Jak and Daxter with the Linux wizard and played it from its folder, at about 90% of the console's pace inside WSL 2, the only Linux it has run on so far</li>
-					<li class="is-done"><b><span class="g">0.1</span>The first release</b>Published by the maintainer on 2026-11-19: a pre-release for Windows and Linux, tried with five games</li>
-					<li class="is-done"><b><span class="g">Speed</span>As users get it</b>Done (2026-11-20): compiled games from 1.07 to 1.24 times stock PCSX2's time in their folders down to 1.06 to 1.19, and first sessions faster, Gran Turismo 3's by 29%</li>
-					<li class="is-done"><b><span class="g">Speed</span>Learning from play</b>In 0.2 (built 2026-11-21): a game's folder places its functions in the order its sessions ran them (about 0.4% on Jak and Daxter), and once, after a session of at least 3 minutes, runs those 3 minutes again out of sight, counting what its code does, and compiles itself with the counts: Jak and Daxter 8.0% less time, Gran Turismo 3 3.6%</li>
-					<li class="is-done"><b><span class="g">Speed</span>No more than PCSX2's time, on Windows, with VU1 on the main thread</b>In 0.2 (measured 2026-11-22): PCSX2's own releases are built with link-time optimization, which the build here had left out, and against stock PCSX2 built so compiled games took 1.07 to 1.11 times its time in their folders, not the 1.04 to 1.08 shown here the day before. With PS2Native's runtime built the same way, and with a profile of play, they take 0.98 to 1.00 times its time on the maintainer's sessions (Killzone 0.92, with counts of a session that is nearly the one timed), and a game's first session 10 to 15% less than before. All of it against stock PCSX2 with VU1 on the main processor thread, as 0.2 has it: against stock PCSX2 with its VU thread on, its default, they take 1.02 to 1.65 times its time (the first chart)</li>
-					<li class="is-done"><b><span class="g">0.2</span>The second release</b>Published on 2026-11-22, a pre-release for Windows and Linux: the speed above, and the wizard brings a game's folder made with 0.1 up to date, giving it the new programs, the game compiling itself again before it next starts. Tried on a folder made by 0.1 as released, on Windows and on Linux, its session played back the same at every point compared. A folder now counts its user's play after 3 minutes of the game's own time, 9,000 frames of a game shown at 50 a second</li>
-					<li class="is-done"><b><span class="g">Speed</span>Linux's speed, looked into</b>Timed for the first time on 2026-11-22, under WSL 2: Jak and Daxter takes 1.05 times stock PCSX2's time there as 0.2 has it, where 1.23 as 0.1 had it and 0.98 on Windows. Looked into the same day: most of what a run takes more inside WSL 2 than on Windows was PCSX2 waking a thread PS2Native does not use, which PS2Native's builds leave out from the next release on (Jak and Daxter 27% less time there with it, 9% less on Windows); and of the compiled game's own distance, two causes found and put right (1.03 then), the rest not found, and left for now</li>
-					<li class="is-done"><b><span class="g">Speed</span>VU1 on a thread of its own</b>In 0.3 (built and measured 2026-11-22). PCSX2 gives the console's second vector unit a thread of its own by default, on a computer with three processor cores or more; every comparison on this page had that switched off, as 0.2 runs. PS2Native's compiled micro code now runs on that thread as well, wherever PCSX2 would use it. With it, on the maintainer's sessions, a compiled game as 0.3 has it takes 0.97 (Jak and Daxter), 1.00 (Gran Turismo 3), 0.95 (Agent Under Fire) and 0.94 (Killzone) times the time of stock PCSX2 with its VU thread on, where 0.2 took 1.65, 1.13, 1.02 and 1.22; a game's first session takes 19% to 32% less time than with the thread off; and under WSL 2 Jak and Daxter takes 0.99 times that stock PCSX2's time. The picture and the sound at the end of each run are the same with the thread and without, but Agent Under Fire's, whose run with the thread on is not the same twice, on stock PCSX2 either</li>
-					<li class="is-done"><b><span class="g">0.3</span>The third release</b>Published on 2026-11-22, a pre-release for Windows and Linux: VU1 on a thread of its own, PS2Native's first change to PCSX2's code, and the wizard brings a game's folder made with 0.1 or 0.2 up to date, the game compiling itself again. Tried on a folder made by 0.2's own download, on Windows and on Linux, its session played back the same at every point compared</li>
-				</ul>
-				<ol class="wizard" aria-label="The wizard's five steps">
-					<li>The game</li>
-					<li>The BIOS</li>
-					<li>The settings</li>
-					<li>The recompile</li>
-					<li>The game's folder</li>
-				</ol>
-			</li>
-			<li class="phase is-now" data-reveal>
-				<div class="phase__top"><span class="phase__n">Phase 5</span><span class="badge badge--now">Begun &middot; 2026-11-22</span></div>
-				<h3>Maintenance</h3>
-				<p>Automated regression tests, compatibility reports, and checks against each new version of PCSX2 before it is taken up. Begun at the maintainer's word with the first such check, by hand: PCSX2 2.9.189, the newest, nineteen versions after the one PS2Native is built on, with the corrections of two defects the maintainer reported to PCSX2. On it every test passes on Windows and on Linux as before, and the maintainer's sessions play back the same at every point compared, stock PCSX2's and the compiled games'. At the maintainer's word PS2Native moved to it on 2026-11-23. Since then a session writes down the pace it kept, and the notice over the picture shows for any code met for the first time. Every version of the code a game loads from its data is compiled, and the runtime runs whichever one memory holds. A 44-minute session of Jak and Daxter, played back, interpreted 0.07% of the main processor's cycles with its code compiled as 0.3 compiles it, and under a millionth of them compiled as 0.4 does. 0.4, a pre-release for Windows and Linux, was published on 2026-11-25. On the maintainer's sessions a compiled game as 0.4 has it takes 0.93 (Jak and Daxter), 1.00 (Gran Turismo 3), 0.97 (Agent Under Fire) and 0.94 (Killzone) times the time of stock PCSX2 2.9.189 with its VU thread on, built as its releases are. Under WSL 2, Jak and Daxter takes 0.96. Since 2026-11-27 such a check is one command, which tried PCSX2 2.9.198, nine versions newer: PS2Native follows what it changed, every test passes on Windows and on Linux, and the maintainer's sessions play back the same, stock PCSX2's and the compiled games', to the cycle. At the maintainer's word PS2Native moved to it. 0.5, a pre-release for Windows and Linux, was published on 2026-11-28, with a menu over the game, opened with Esc, and PCSX2 2.9.198. On the maintainer's sessions a compiled game as 0.5 has it takes 0.98 (Jak and Daxter), 1.01 (Gran Turismo 3), 0.98 (Agent Under Fire) and 0.95 (Killzone) times the time of stock PCSX2 2.9.198 with its VU thread on, built as its releases are; under WSL 2, Jak and Daxter takes 0.98. Jak and Daxter's rose from 0.4's 0.93 because both times moved: stock PCSX2 2.9.198 took about 2% less time on its session than 2.9.189, and the compiled game about 3% more than as 0.4 had it. 0.6, a pre-release for Windows and Linux, was published on 2026-11-30, with a second controller, for a second player; with most of the settings of PCSX2's that PS2Native had held fixed made changeable, each found to be followed and checked against stock PCSX2, and those PCSX2's database gives some games that 0.5 could not carry out now carried out; and with the pointer hidden over a game in full screen. On the maintainer's sessions a compiled game as 0.6 has it takes 0.97 (Jak and Daxter), 1.02 (Gran Turismo 3), 0.97 (Agent Under Fire) and 0.94 (Killzone) times the time of stock PCSX2 2.9.198 with its VU thread on, built as its releases are; under WSL 2, Jak and Daxter takes 0.98. The games timed were compiled with counts of how they are played made anew; 0.5's had counts older than its code, and on the same compiled games 0.6's runtime takes as long as 0.5's. 0.7, a pre-release for Windows and Linux, was published on 2026-12-04. A game brought up to date now compiles again only what the newer programs change of it (a game made with 0.6 all of it, once, as 0.7's compiled code differs), and after a session only the code the session met is compiled, in seconds where it had taken up to a minute and a half. Loops a program only waits in pass at once, their time counted as PCSX2 counts it. On the maintainer's sessions a compiled game as 0.7 has it takes 0.95 (Jak and Daxter), 1.01 (Gran Turismo 3), 0.78 (Agent Under Fire) and 0.94 (Killzone) times the time of stock PCSX2 2.9.198 with its VU thread on, built as its releases are; under WSL 2, Jak and Daxter takes 0.98. On Windows a game's first sessions, while code met for the first time is interpreted, take about 5% longer than with 0.6: the vector units' interpreter is the same code, but lies elsewhere in the program, where the processor runs it more slowly. 0.8, a pre-release for Windows and Linux, was published on 2026-12-05, with two changes to PCSX2's own code: the work PCSX2's main thread hands to the VU thread no longer goes through memory both threads write, and the films' colour conversion works on two rows at once where the processor has AVX2; neither changes anything a game does or shows. On the maintainer's sessions a compiled game as 0.8 has it takes 0.91 (Jak and Daxter), 0.99 (Gran Turismo 3), 0.77 (Agent Under Fire) and 0.92 (Killzone) times the time of stock PCSX2 2.9.198 with its VU thread on, built as its releases are, every one less; under WSL 2, Jak and Daxter takes 0.96. A game's first sessions on Windows take as long as with 0.6 again: the interpreter now lies at the same place in every build. 0.9, a pre-release for Windows and Linux, was published on 2026-12-07, with a new game's first session made faster: the wizard plays the game's opening by itself, out of sight, and compiles what it met before the game is first played, and the interpreters run what is left faster, changing nothing a game does. On the maintainer's sessions Jak and Daxter's first session takes 35.5 s where 0.8's took 111.0 s and stock PCSX2 2.9.198 with its VU thread on 41.8 s, and Gran Turismo 3's 18.7 s where 54.7 s and 18.3 s; a compiled game takes 0.91, 0.99, 0.77 and 0.93 times the time of stock PCSX2, as with 0.8; under WSL 2, Jak and Daxter takes 0.96.</p>
-			</li>
-		</ol>
-
-		<div class="platforms">
-			<div class="platform" data-reveal style="--d:0">
-				<span class="badge badge--done">Required</span>
-				<h3>Windows x64</h3>
-				<p>0.9 for Windows 10 (version 1803 or later) and Windows 11. 0.1 was tried on two computers, 0.2 to 0.9 so far on the development computer, on Windows 11, where everything measured on this page was measured.</p>
-			</div>
-			<div class="platform" data-reveal style="--d:110">
-				<span class="badge">Required</span>
-				<h3>Linux x64</h3>
-				<p>0.9 for 64-bit Linux with glibc 2.35 or later. Built and tested on a Linux inside the development computer, WSL 2 with Ubuntu 22.04, every test passing there, and games made and played there with the folder for Linux, by the maintainer too (about 90% of the console's pace inside WSL). There Jak and Daxter as 0.9 and 0.8 have it takes 0.96 times the time of stock PCSX2 2.9.198 with its VU thread on, its default; as 0.7, 0.6 and 0.5 had it, 0.98; as 0.4 had it, 0.96 times that of stock PCSX2 2.9.189; as 0.3 had it, 0.99 times that of stock PCSX2 2.9.170; as 0.2 had it, about 2.2 times (and 1.05 times the time of stock PCSX2 with VU1 on the main processor thread on both sides). The menu over a game, the second controller and the hiding pointer have not yet been tried in a game's window there. Nothing is known to work on a Linux machine of its own yet.</p>
-			</div>
-			<div class="platform" data-reveal style="--d:220">
-				<span class="badge">Optional</span>
-				<h3>macOS, Android, iOS</h3>
-				<p>Bounded by what PCSX2 supports. Nothing is built or tested for them.</p>
-			</div>
-		</div>
-	</div>
-</section>
-
-<!-- ======================================================================== -->
-<section class="section section--alt" id="docs">
-	<div class="container">
-		<div class="section__head" data-reveal>
-			<p class="eyebrow"><span data-scramble>10 &middot; Read more</span></p>
+			<p class="eyebrow"><span data-scramble>09 &middot; Read more</span></p>
 			<h2>It is all written down</h2>
-			<p class="section__lead">The goals, the reasoning, the decisions and every measurement are in the repository, in plain words.</p>
+			<p class="section__lead">The goals, the reasoning, the decisions and every measurement are in the repository, in plain words. How the project got here, phase by phase, is in <a href="https://github.com/luisbraganca/ps2n/blob/main/docs/history.md" rel="noopener">docs/history.md</a>.</p>
 		</div>
 
 		<div class="cards" data-spot>
@@ -862,12 +754,11 @@
 
 <!-- ======================================================================== -->
 <section class="final">
-	<div class="dissolve dissolve--top" data-dissolve="#070B18" aria-hidden="true"><canvas></canvas></div>
 	<div class="container" data-reveal>
 		<h2>Try it, and follow the work</h2>
-		<p>PS2Native is free software, built in the open. Its ninth pre-release, 0.9, makes a game you own into a folder that plays it, on Windows and on Linux. Every decision and every measurement is written down.</p>
+		<p>PS2Native is free software, built in the open. Its tenth pre-release, 0.10, makes a game you own into a folder that plays it, on Windows and on Linux. Every decision and every measurement is written down.</p>
 		<div class="cta">
-			<a class="btn btn--primary" href="#download">Download 0.9</a>
+			<a class="btn btn--primary" href="#download">Download 0.10</a>
 			<a class="btn btn--ghost" href="https://github.com/luisbraganca/ps2n" rel="noopener">Source on GitHub</a>
 		</div>
 	</div>
@@ -893,7 +784,7 @@
 		<p>PS2Native is free software under the GNU General Public License, version 3 or later. It builds on PCSX2 (GPL-3.0 or later, Copyright PCSX2 Dev Team), which is included as PCSX2 released it, as a submodule; PS2Native's own changes to PCSX2's code are the patches in the repository's <code>patches/pcsx2</code>.</p>
 		<p>PS2Native is an independent project. It is not affiliated with the PCSX2 project or with Sony Interactive Entertainment. PlayStation and PS2 are trademarks of Sony Interactive Entertainment Inc. Other names belong to their owners and are used here only to say what the project works with.</p>
 		<div class="footer__end">
-			<span>The state of the project on 2026-12-07.</span>
+			<span>The state of the project on 2026-12-08.</span>
 			<button class="motion-switch" type="button" data-motion-switch aria-pressed="true"><i aria-hidden="true"></i>Motion</button>
 		</div>
 	</div>

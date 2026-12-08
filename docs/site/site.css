@@ -1606,90 +1606,7 @@ a.rule:hover { color: inherit; }
 .rule:hover .rule__go { color: var(--blue-pale); }
 .rule:hover .rule__go span { transform: translateX(5px); }
 
-/* ---- Roadmap ----------------------------------------------------------------- */
-
-.timeline {
-	position: relative;
-	margin: 0;
-	padding: 0 0 0 46px;
-	list-style: none;
-}
-.timeline::before, .timeline::after {
-	content: "";
-	position: absolute;
-	left: 13px; top: 8px; bottom: 8px;
-	width: 2px;
-	border-radius: 1px;
-}
-.timeline::before { background: var(--line-2); }
-/* Drawn as far as the phase in progress; the script sets --p. */
-.timeline::after {
-	background: linear-gradient(180deg, var(--blue), var(--blue-text));
-	transform-origin: 50% 0;
-	transform: scaleY(var(--p, .5));
-	box-shadow: 0 0 14px rgba(0, 96, 252, .8);
-}
-.phase {
-	position: relative;
-	padding: 0 0 clamp(30px, 4vw, 46px);
-}
-.phase:last-child { padding-bottom: 0; }
-.phase::before {
-	content: "";
-	position: absolute;
-	left: -40px; top: 5px;
-	width: 16px; height: 16px;
-	border: 2px solid var(--line-2);
-	border-radius: 4px;
-	background: var(--navy);
-	transition: border-color .4s, background-color .4s, box-shadow .4s;
-}
-.phase.is-done::before { border-color: var(--blue-text); background: var(--blue); }
-.phase.is-now::before { border-color: #fff; background: var(--blue); box-shadow: 0 0 0 5px rgba(0, 96, 252, .3), 0 0 24px rgba(0, 96, 252, .9); }
-[data-motion="on"] .phase.is-now::before { animation: now 2.4s var(--ease) infinite; }
-@keyframes now {
-	0%, 100% { box-shadow: 0 0 0 4px rgba(0, 96, 252, .34), 0 0 20px rgba(0, 96, 252, .8); }
-	50% { box-shadow: 0 0 0 9px rgba(0, 96, 252, .1), 0 0 30px rgba(0, 96, 252, 1); }
-}
-.phase__top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
-.phase__n { font-family: var(--mono); font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-.phase h3 { font-size: 1.4rem; letter-spacing: -0.02em; margin-bottom: 8px; }
-.phase p { max-width: 70ch; font-size: 1rem; }
-.badge {
-	padding: 3px 10px;
-	border: 1px solid var(--line-2);
-	border-radius: 999px;
-	font-family: var(--mono);
-	font-size: .7rem;
-	letter-spacing: .06em;
-	text-transform: uppercase;
-	color: var(--ink-2);
-	white-space: nowrap;
-}
-.badge--done { color: var(--blue-pale); border-color: rgba(107, 166, 255, .55); }
-.badge--now { color: #fff; border-color: transparent; background: var(--blue); }
-
-.gsteps {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 10px;
-	margin: 18px 0 0;
-	padding: 0;
-	list-style: none;
-	max-width: 880px;
-}
-.gsteps li {
-	padding: 12px 14px;
-	border: 1px solid var(--line);
-	border-radius: 10px;
-	background: var(--navy-2);
-	font-size: .88rem;
-	line-height: 1.45;
-}
-.gsteps b { display: block; color: var(--ink); font-size: .92rem; margin-bottom: 2px; }
-.gsteps .g { font-family: var(--mono); font-size: .72rem; color: var(--blue-text); margin-right: 6px; }
-.gsteps li.is-done { border-color: rgba(107, 166, 255, .42); }
-.gsteps li.is-open { border-style: dashed; color: var(--ink-3); }
+/* ---- The wizard's steps, in the download section ------------------------------ */
 
 .wizard {
 	display: flex;
@@ -1719,28 +1636,6 @@ a.rule:hover { color: inherit; }
 	font-family: var(--mono);
 	font-size: .7rem;
 	color: var(--ink-2);
-}
-
-.platforms {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 18px;
-	margin-top: clamp(40px, 6vw, 70px);
-}
-.platform { padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: rgba(150, 178, 255, .035); }
-.platform h3 { font-size: 1.08rem; margin-bottom: 4px; }
-.platform p { font-size: .94rem; }
-.platform .badge { display: inline-block; margin-bottom: 12px; }
-
-@media (max-width: 900px) {
-	.gsteps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.platforms { grid-template-columns: 1fr; }
-}
-@media (max-width: 520px) {
-	.gsteps { grid-template-columns: 1fr; }
-	.timeline { padding-left: 38px; }
-	.timeline::before, .timeline::after { left: 9px; }
-	.phase::before { left: -36px; }
 }
 
 /* ---- Read more, and the end --------------------------------------------------- */
