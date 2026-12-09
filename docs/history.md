@@ -1210,3 +1210,13 @@ keeping the console's pace showed it once in three minutes, at a stutter,
 where 0.10 showed it once a minute; with slower interpreters, the game behind
 most of the time, it still showed once a minute. docs/app-log.md, "The notice
 only where the game falls behind".
+
+Both went out the same night as 0.11 (ADR 0085), made as 0.10 was: every test
+passing in the trees the downloads are made from, each download's wizard
+making Jak and Daxter and the session running whole from it as itself, the
+compiled games timed within a hundredth of 0.10's (Jak and Daxter 0.91 of
+stock PCSX2's time, Killzone 0.93; 0.97 under WSL 2). It was published from
+its draft at the maintainer's word, its notes counting eleven games tried:
+Jak 3 and Silent Hill 2: Director's Cut, which they had played, among them.
+Their folders took its programs, and the website and the README moved to it.
+docs/app-log.md, "0.11 (ADR 0085)".

@@ -43,10 +43,10 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
-- **Released:** 0.10, a pre-release, on 2026-12-08: the tag `v0.10` on
-  `888c9f7` (ADR 0083), with PCSX2 v2.9.198 and, since 0.9, compiling at the
-  menu (ADR 0082). Published at the maintainer's word before they had tried
-  it, its notes not put to them first.
+- **Released:** 0.11, a pre-release, on 2026-12-09: the tag `v0.11` on
+  `10f22cd` (ADR 0085), with PCSX2 v2.9.198, compiling at the menu (ADR 0082,
+  since 0.10) and ADR 0084's fix and notice. Published from its draft at the
+  maintainer's word.
   - **Compiling at the menu:** where a session has met code not compiled yet,
     the menu over the game offers to compile it while the game waits, and the
     game goes on running it compiled. What the session met is written down as
@@ -58,8 +58,21 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
     so runs again as itself. `-swap-modules`, `-swap-modules-event` and
     `-compile-at` do it for checks; the `modules-swapped` tests hold it to the
     run without.
+  - **What a session meets after a compile at the menu** is compiled at its
+    end (ADR 0084): 0.10 took the session still being played for merged, and
+    that part was never compiled. A session's folder is merged only once its
+    record is there (`wizard/merge_plan.h`). Folders 0.10 left so are not
+    repaired: what they lost is compiled when the game meets it again.
+  - **The notice of new code** shows only where the game falls behind the
+    console's pace for a few seconds while it runs such code, in the place of
+    ADR 0055's for any (ADR 0084): `host/new_code_notice.h`, under 98% of the
+    console's frames a second over the last six readings of 30 frames. Jak 3
+    loads its code as it goes, half of it the same code at other addresses,
+    which PS2Native compiles for each address (ADR 0057): with 0.10 its notice
+    came back 138 times in a session of 158 minutes at the console's pace.
 
-  0.9 (2026-12-07, ADR 0081) brought ADR 0080's step: faster interpreters (the
+  0.10 (2026-12-08, ADR 0083) brought compiling at the menu. 0.9 (2026-12-07,
+  ADR 0081) brought ADR 0080's step: faster interpreters (the
   VU's and the EE's steps by functions of their own; the old ones stay as the
   reference, `-interpreters reference`, and the `interpreters` tests hold the
   new ones to them), and the wizard playing a new game's opening by itself and
@@ -71,27 +84,6 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   0076) brought updates that compile again only what the newer programs change
   (ADR 0072, ADR 0073: inline assembly in `ps2n/asm.h` alone), after a session
   only the files of the code it met (ADR 0074), and a speed step (ADR 0075).
-- **A defect of 0.10's, fixed, not released (ADR 0084).** A compile at the menu
-  took the session still being played for merged, so what a session met after
-  its last compile at the menu was never compiled. The merge now takes a
-  session's folder only once its record is there (`wizard/merge_plan.h`),
-  checked as a session is played, its folder there while it compiles at the
-  menu (`build\measure\merge84-check.ps1`). Committed as `c8865ab`, and in the
-  maintainer's folders since 2026-12-09.
-- **Committed, not released (ADR 0084):** at the maintainer's word, the notice
-  of new code shows only where the game falls behind the console's pace for a
-  few seconds while it runs new code, no longer for any (ADR 0055):
-  `host/new_code_notice.h`, under 98% of the console's frames a second over
-  the last six readings of 30 frames. Jak 3 loads its code as it goes, half of
-  it the same code at other addresses, which PS2Native compiles for each
-  address (ADR 0057): its notice came back 138 times in a session of 158
-  minutes, the game at the console's pace. In the game's window
-  (`build\measure\notice84-check.ps1`), a new Jak and Daxter folder at the
-  console's pace showed it once in 3 minutes, at a stutter, where 0.10 showed
-  it 3 times. Every test passes on both systems, none skipped. Committed as
-  `514c4c6`, in the maintainer's folders since 2026-12-09, 98% kept at their
-  word. 0.11 is being prepared with the fix and the notice (ADR 0085), to be
-  published at their word.
 - **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
   slower: the event test in integers, the mixer's reverb and IRQ tests, its
   voices prefetched, the VU thread kicked less often or its ring asked for
@@ -106,10 +98,10 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   and stays off. Changes to PCSX2's code are tried from a folder of their own
   (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`; docs/development.md,
   "Build") and held to the tree without them by `build\measure\same-78.ps1`.
-- **Release files:** only 0.10's are kept (`build\release\0.10`, and inside
-  WSL); the next release's `-Earlier` is the game in its `check` folder. 0.9's
-  were deleted on 2026-12-08 at the maintainer's word, their logs kept (ADR
-  0083), as 0.8's were on 2026-12-07 (ADR 0081).
+- **Release files:** only 0.11's are kept (`build\release\0.11`, and inside
+  WSL); the next release's `-Earlier` is the game in its `check` folder.
+  0.10's were deleted on 2026-12-09 at the maintainer's word, their logs kept
+  (ADR 0085), as 0.9's were on 2026-12-08 (ADR 0083).
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -120,44 +112,46 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their ten game folders have the programs of `514c4c6` (0.10 with ADR 0084's
-  fix and notice) since 2026-12-09, at the maintainer's word; the PS2Native
-  folders are made from that commit, not the downloads. The maintainer
-  compiled at the menu in Jak 3 and Silent Hill 2 on 2026-12-09. Nothing of a
-  game was compiled again but what Jak 3's session `20261209-114807` had lost,
-  its line taken out of `captures\merged.txt` at their word; Jak 3 counts once
-  more after its next session of 3 minutes (`work\count-again.txt`).
+  their ten game folders have 0.11's programs since 2026-12-09, at the
+  maintainer's word; the PS2Native folders are made from its commit,
+  `10f22cd`, and hold the downloads' files. The maintainer compiled at the
+  menu in Jak 3 and Silent Hill 2 on 2026-12-09. Nothing of a game was
+  compiled again but what Jak 3's session `20261209-114807` had lost, its line
+  taken out of `captures\merged.txt` at their word; Jak 3 counts once more
+  after its next session of 3 minutes (`work\count-again.txt`).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
   v2.9.201; and ADR 0078's two. The newest on 2026-11-30, v2.9.206, is not
   looked into, at the maintainer's word. The module version is 9 since 0.7
   (ADR 0074, ADR 0075).
-- **Games tried, nine:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
-  Daxter, Silent Hill 3 and Primal, European releases; Resident Evil – Code:
-  Veronica X, Secret Agent Clank and SSX Tricky, from the USA. The maintainer's
-  discs are in `C:\ps2\<game>`. At their word on 2026-11-28 (ADR 0065), Silent
-  Hill 3 was deleted whole, its disc image too, and Jak and Daxter's folders
-  on both systems. Jak's disc stays, and its two sessions still in use are
-  kept in `build\measure\sessions\jak`. Their game folders are in
-  `build\kit\games`: eight folders of seven of those games (Agent Under Fire
-  has two), and two the maintainer made on 2026-12-07 with 0.9's wizard, Jak 3
-  and Silent Hill 2 – Director's Cut. Inside WSL, `build/PS2Native/games` has
-  none.
+- **Games tried, eleven:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
+  Daxter, Silent Hill 3, Primal and Silent Hill 2 – Director's Cut, European
+  releases; Resident Evil – Code: Veronica X, Secret Agent Clank, SSX Tricky
+  and Jak 3, from the USA. The maintainer's discs are in `C:\ps2\<game>`. At
+  their word on 2026-11-28 (ADR 0065), Silent Hill 3 was deleted whole, its
+  disc image too, and Jak and Daxter's folders on both systems. Jak's disc
+  stays, and its two sessions still in use are kept in
+  `build\measure\sessions\jak`. Their game folders are in `build\kit\games`:
+  ten folders of nine of those games (Agent Under Fire has two), Jak 3 and
+  Silent Hill 2 – Director's Cut made by the maintainer on 2026-12-07 with
+  0.9's wizard and counted as tried since 0.11's notes (ADR 0085). Inside WSL,
+  `build/PS2Native/games` has none.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
 - **Tests:** 1,440 in the development trees on both systems; 1,501 (Windows)
   and 1,500 (Linux) in the trees a release is made from, where thirteen
-  comparisons are disabled; none skipped (0.10's release trees, 2026-12-07).
+  comparisons are disabled; none skipped (0.11's release trees, 2026-12-09).
   Since ADR 0082 those trees have the `modules-swapped` kind, 72 tests (0.9's
-  had 1,429 and 1,428, twelve disabled).
-- **Speed, as 0.10 has it,** on the maintainer's sessions, against stock PCSX2
+  had 1,429 and 1,428, twelve disabled); since ADR 0084 `unit/host` holds the
+  notice's rule.
+- **Speed, as 0.11 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
-  compiled with counts of play: Jak and Daxter 0.92 times its time, Gran
-  Turismo 3 0.99, Agent Under Fire 0.76, Killzone 0.94, every game less than
-  stock PCSX2's time; under WSL 2, Jak and Daxter 0.97 (0.9: 0.91, 0.99, 0.77,
-  0.93; 0.96). A new game's first session, as 0.9 has it: Jak and Daxter 35.5 s
+  compiled with counts of play: Jak and Daxter 0.91 times its time, Gran
+  Turismo 3 0.99, Agent Under Fire 0.76, Killzone 0.93, every game less than
+  stock PCSX2's time; under WSL 2, Jak and Daxter 0.97 (0.10: 0.92, 0.99,
+  0.76, 0.94; 0.97). A new game's first session, as 0.9 has it: Jak and Daxter 35.5 s
   where 0.8's took 111.0 s and stock PCSX2 41.8 s, Gran Turismo 3 18.7 s where
   54.7 s and 18.3 s; without the opening 22% and 7% less than 0.8's, and every
   first session at the console's pace on the development computer. A first
@@ -171,7 +165,7 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   with 0.4 is not known, and at the maintainer's word it is not looked into
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), used for 0.5 to 0.10; this file cut.
+  (`b542370`), used for 0.5 to 0.11; this file cut.
 - **Dates:** from 2026-12-11, read whether PCSX2's issue 15185 has a reply,
   and tell the maintainer (ADR 0010); issue 15223, opened on 2026-11-22,
   likewise from 2026-12-22; issue 15292, opened on 2026-12-06, from

@@ -1576,3 +1576,13 @@ The numbers are the records' own; each is in the list below.
   - **Made as 0.10 was,** as far as a draft whose notes the maintainer reads
     first; published only at their word. The website and the README move to
     it after, saying when the notice shows.
+  - **Made, timed and published:** every test passing in both release trees,
+    none skipped (1,501 and 1,500, thirteen disabled); each download's wizard
+    made Jak and Daxter and the session ran whole from it as the session;
+    against stock PCSX2 v2.9.198 with its VU thread on, Jak and Daxter 0.91,
+    Gran Turismo 3 0.99, Agent Under Fire 0.76, Killzone 0.93, under WSL 2 Jak
+    and Daxter 0.97. Published on 2026-12-09 at the maintainer's "Publish it
+    (Recommended)", the tag `v0.11` on `10f22cd`, the notes counting eleven
+    games tried; their folders given it and 0.10's release files deleted at
+    their "Yes, give them 0.11 (Recommended)" and "Yes, delete them
+    (Recommended)"; the website and the README moved to it.

@@ -12672,3 +12672,157 @@ checked: "Yes, prepare 0.11 (Recommended)", the option saying "Prepare the
 release and its draft notes, and ask you before publishing." 0.11 is ADR 0084
 for users, the fix and the notice, made as 0.10 was as far as the draft; ADR
 0085 has how the answer is read.
+
+### Made and tried (2026-12-09)
+
+The version was committed and pushed with ADR 0085's record as `10f22cd`
+(dated 21:32 UTC). Every part ran from that commit, the tree differing from it
+in no file:
+
+- **Windows:** `release.ps1 -Parts
+  first,training,profile,build,test,kit,unpacked,earlier` on the hidden
+  desktop, 21:52 to 22:25 UTC (`build\measure\release-11-a.ps1`).
+- **Linux:** inside WSL `release.sh` with the same parts, 21:52 to 22:33
+  (`release-11-linux.ps1`); its clone at the commit, no file differing from
+  it.
+- **The logs** are in `build\release` (`release-0.11a.log`),
+  `build\release\0.11\logs`, `build\wsl` (`release-0.11.log`) and, inside WSL,
+  `build/release/0.11/logs`.
+
+**The training folders,** seven on each system, were brought up to date by the
+wizard of a first PS2Native folder made from the tree. Each one's own
+`ps2n-remake --before-play` found nothing new (1 to 2 s): 0.11's recompiler
+and headers are 0.10's.
+
+**The runtime's profile of play,** counted anew from the same seven training
+runs, every run of a session the session at every fingerprint compared:
+- **Windows:** 392 s; 5,594 functions (0.10's: 5,593).
+- **Linux:** 731 s; 5,259 functions (0.10's: 5,258).
+- **The release trees** were built with them: 76 s on Windows, 81 s on Linux.
+  The profiles before are kept beside them
+  (`build\pgo\runtime-windows-before-0.11.profdata`,
+  `build/pgo/runtime-linux-before-0.11.profdata`).
+
+**The tests,** none skipped:
+- Windows' release tree, 1,501 passed and 13 disabled;
+- Linux's release tree, 1,500 passed and 13 disabled; its development tree,
+  1,440 of 1,440;
+- the tools' unit tests, 4 of 4 on each, `unit/host` with the notice's rule
+  among them;
+- the disabled ones are the comparisons of `dma/vif/stcycl` in a runtime built
+  with link-time optimization, as for 0.10.
+
+**The downloads.**
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `PS2Native-0.11-windows-x64.zip` | 115,576,135 | `1061e2f8d9de9fd9082f34f52cc33cdc00d95eb314bfcc82e88cbccb6e83744a` |
+| `PS2Native-0.11-linux-x64.tar.xz` | 145,236,204 | `c6b42a6a484c793d87a52085d6f65dda34b838d6b01826db4ce44b864098e40c` |
+
+- **The folders:** 494 files on Windows, 599 on Linux, as many as 0.10's.
+
+**Each download, unpacked elsewhere:**
+- **Its runtime** read Primal's `.chd` with nothing but the system on `PATH`.
+- **Its wizard** made Jak and Daxter from the disc image, every default
+  accepted, the game's opening played and compiled: 331 s on Windows, 308 s
+  inside WSL, while the other system worked beside it. Asked again, it found
+  the folder up to date.
+- **The maintainer's session** (`build\measure\sessions\jak\20261119-110909`)
+  ran whole from the folder made as the session at every one of its 167
+  fingerprints: 88 s on Windows and 61 s inside WSL (VU1 on the CPU thread,
+  nothing drawn), with 0.01% and 0.02% of the EE's cycles interpreted.
+- **A copy of the folder 0.10's download made** was brought up to date by
+  0.11's wizard; its own `ps2n-remake --before-play` found "nothing new", with
+  no module made, on both systems. The start of the session ran from it as the
+  session: 18 of 18 fingerprints on Windows, 12 of 12 inside WSL.
+
+### Timed (2026-12-09)
+
+Alone on the computer (`build\measure\release-11-time.ps1`, 22:34 to 23:28
+UTC), ten rounds in turns, against stock PCSX2 v2.9.198 built as its releases
+are, with its VU thread on, the compiled games with VU1 on PCSX2's VU thread
+(`time-games.ps1 -Rounds 10 -Mark R11`; `build\release\release-0.11-time.log`).
+The measurement folders' modules are those 0.10 was timed with, of 2026-12-05,
+each run by the release's runtime and by stock PCSX2's:
+
+| Game | Stock PCSX2 (s) | Compiled (s) | Ratio | 0.10's | The session at every fingerprint |
+|---|---:|---:|---:|---:|---|
+| Jak and Daxter | 33.42 | 30.52 | 0.91 | 0.92 | in 20 of 20 runs |
+| Gran Turismo 3 | 18.40 | 18.14 | 0.99 | 0.99 | in 20 of 20 |
+| Agent Under Fire | 26.64 | 20.35 | 0.76 | 0.76 | in 0 of 20, as with 0.10: its runs with the VU thread on part from the session |
+| Killzone | 33.25 | 30.87 | 0.93 | 0.94 | in 20 of 20 |
+
+- **Next to nothing ran interpreted** in the forty compiled runs: no block of
+  IOP or micro code, and of the EE's cycles at most 2,281,429 of
+  41,554,654,904, Jak and Daxter's, as in 0.10's timing.
+- **Inside WSL** (`release.sh --parts stock,time --rounds 10`,
+  `build\wsl\release-0.11-time.log`): Jak and Daxter 36.28 s where stock PCSX2
+  took 37.51 s, 0.97 (0.10's: 0.97), every run the session at every one of
+  its 167 fingerprints.
+- **Each ratio is within a hundredth of 0.10's.**
+
+### The notes, the draft, and published (2026-12-09)
+
+- **The notes,** `build\release\notes-0.11.md`, were written from 0.10's and
+  these records: the two changes of ADR 0084, and eleven games tried. Jak 3
+  (SCUS_973.30, the American release) and Silent Hill 2: Director's Cut
+  (SLES_511.56, the European one), which the maintainer made with 0.9's
+  wizard on 2026-12-07 and played with 0.10 on 2026-12-09, are among them.
+- **The draft,** a pre-release on `10f22cd`, was made by `release.ps1 -Parts
+  draft` (23:29 UTC), the tree differing from the commit in no file
+  (`build\release\release-0.11-draft.log`). GitHub gave the files 110 MB and
+  139 MB.
+- **Put to the maintainer** with the draft: publishing it, their folders, and
+  0.10's release files (ADR 0085 has the questions). Their answers: "Publish
+  it (Recommended)", "Yes, give them 0.11 (Recommended)" and "Yes, delete them
+  (Recommended)".
+- **Published** at 23:32:05 UTC by the session (`gh release edit v0.11
+  --draft=false`), a pre-release, the tag `v0.11` on `10f22cd`. Both files
+  were fetched without signing in: 115,576,135 and 145,236,204 bytes.
+
+### Their folders given 0.11, and 0.10's release files deleted (2026-12-09)
+
+Done from 23:32 to 23:35 UTC (`build\measure\release-11-theirs.ps1`, its log
+`build\release\0.11\theirs-all.log`), no game running, the tree differing from
+`10f22cd` in no file:
+
+- **Their PS2Native folders** made again from `10f22cd` (`release.ps1 -Parts
+  theirs`, 3 s; `release.sh --parts theirs`, 4 s), their game folders as they
+  were. Each was then compared with its download file for file, its games and
+  PCSX2's patches aside: `build\kit` holds the zip's 494 files and
+  `build/PS2Native` inside WSL the tarball's 599
+  (`build\measure\compare-11-linux.sh`), the same bytes (and modes, on
+  Linux), and no other file.
+- **Their ten game folders** given its programs by that folder's wizard and
+  checked (`update-games.ps1 -Parts saves,update,remake,check,again`, 130 s;
+  `build\measure\update-games-0.11.log`). They had `514c4c6`'s programs since
+  19:59. Each folder's own `ps2n-remake --before-play` had nothing to compile,
+  2 s each. The start of a session of each of the eight that have one (007 –
+  Agent Under Fire, Agent Under Fire, Gran Turismo 3, Jak 3, Killzone, Primal,
+  Silent Hill 2 – Director's Cut and SSX Tricky), run again with the new
+  programs, was the session at 18 of 18 fingerprints; Resident Evil – Code:
+  Veronica X and Secret Agent Clank have no session. Asked again, the wizard
+  changed nothing; no memory card changed, and every session is there. Jak 3
+  still counts once more after its next session of 3 minutes (ADR 0084), and
+  SSX Tricky as before.
+- **0.10's release files deleted** the same night, after a look at what they
+  held: no memory card and no session on either system. Inside WSL eight links
+  to the maintainer's BIOS dumps, removed as links first, the dumps looked at
+  after and as they were (`build\measure\release-11-delete-10-linux.sh`); on
+  Windows no link or other reparse point. Deleted: the PS2Native folder, the
+  downloads, the `check`, `first-kit` and `from-earlier` folders, and on
+  Windows the wizard's pictures (`shots`): 2,041,935,458 bytes on Windows and
+  3,365,796,180 inside WSL. Kept: the logs, and inside WSL the pace record
+  (`check-pace.txt`), as for 0.9.
+
+### The website and the README (2026-12-09)
+
+- **The page** (`docs/index.html`) and **the README** moved to 0.11: the
+  download section's title, date, lead, files, SHA-256 and notes; the eleven
+  games tried, there, in the README's status and in a tile (11, Jak 3 and
+  Silent Hill 2: Director's Cut with the nine, dated 2026-12-09); the notice
+  shown only where new code slows the game; the chart of compiled games as
+  0.11 has it (0.91, 0.99, 0.76, 0.93; under WSL 2 0.97, 36.28 s against
+  37.51 s); the tests' tile dated 2026-12-09, its numbers as before; the
+  hero, the descriptions, the closing words and the date at the foot.
+- **`docs/site/README.md`** says where each of those comes from.
