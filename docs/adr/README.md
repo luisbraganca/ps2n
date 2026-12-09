@@ -27,8 +27,8 @@ The numbers are the records' own; each is in the list below.
 | Commits, and sessions at work at once | 0018, 0020, 0021 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
-| How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game) |
+| How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083 |
@@ -1522,3 +1522,32 @@ The numbers are the records' own; each is in the list below.
     their ten game folders given its programs, nothing compiled, every session
     checked) and "Yes, delete them (Recommended)" (0.9's release files on both
     systems, their logs kept).
+- [ADR 0084](0084-what-a-session-meets-after-a-compile-at-the-menu-is-compiled-at-its-end.md):
+  the maintainer's feedback of 2026-12-09 on Jak 3 and Silent Hill 2, played
+  with 0.10's programs, and their answers "Fix and test it (Recommended)", "Yes,
+  at its next start (Recommended)" and "Yes, look into it (Recommended)".
+  - **What they saw:** Silent Hill 2's notice soon after its start is code its
+    opening had not met (the session went another way at frame 600, where the
+    opening pressed START); Jak 3's compile at closing, with nothing left at the
+    menu, is ADR 0045's compile for how the game is played, once for a game.
+  - **A defect of 0.10's:** a compile at the menu named the session still being
+    played in `merged.txt`, before its record was written, so its end passed
+    over what it met after the last compile at the menu (Jak 3's second
+    session: 20,616 blocks of loaded code, 33 of micro code, 1 of IOP code).
+    ADR 0082's check had made the session's folder only after the run.
+  - **The fix:** a record is merged, and named, only once one of its files is
+    there (`wizard/merge_plan.h`); checked as a session is played, the session's
+    folder there while it compiles at the menu.
+  - **Their Jak 3 folder:** the line naming that session removed from
+    `captures\merged.txt`, tried first on a copy; its next start compiles what
+    the session lost.
+  - **Jak 3's notice:** the game loads its code as it goes, much of it the same
+    code at other addresses, which PS2Native compiles by the address it was met
+    at (ADR 0057). At the maintainer's "Only when it slows the game
+    (Recommended)", the notice shows only where the game falls behind the
+    console's pace for a few seconds while it runs new code, in the place of ADR
+    0055's notice for any new code: a step of its own, put to them before it
+    goes into their folders or a release.
+  - **Then:** "Commit and push (Recommended)"; their folders given the fix "Now,
+    after the commit (Recommended)"; the copies deleted, "Yes, delete them
+    (Recommended)". A release is asked once the notice is built.

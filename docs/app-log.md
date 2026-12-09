@@ -12266,3 +12266,255 @@ UTC (`build\measure\release-10-theirs.ps1`), the records written since
   `check`, `first-kit` and `from-earlier` folders, and on Windows the wizard's
   pictures (`shots`): 1.94 GB on Windows and 3.25 GB inside WSL. Kept: the logs,
   and inside WSL the pace record (`check-pace.txt`), as for 0.8.
+
+## A session's end after a compile at the menu (ADR 0084)
+
+The maintainer played Jak 3 and Silent Hill 2 – Director's Cut on 2026-12-09,
+with 0.10's programs. Then they asked:
+- why Silent Hill 2 showed the notice of code met for the first time soon after
+  it started, though its folder had compiled its opening;
+- and why Jak 3 compiled something when it was closed, when the menu had had
+  nothing left to compile.
+
+Their words, and the answers they gave, are in ADR 0084.
+
+### What their folders' logs showed (2026-12-09)
+
+Read where they are (`last-run.log`, `work\remake.log`, the records in
+`captures` and `sessions`); nothing in the folders was changed.
+
+- **Silent Hill 2's notice.** Its opening, which 0.9's wizard played on
+  2026-12-07, pressed START at frame 600, then CROSS and START in turn every 300
+  frames, on an empty memory card.
+  - **Where the session went another way.** The session met nothing new before
+    frame 600; the maintainer first touched the controller at frame 1,289.
+    From frame 630 (12.6 s at 50 frames a second) it met code the opening had
+    not. The logs do not say which processor's code came first.
+  - **What it met, in all:**
+    - 262 blocks of IOP code, where the opening had 7,895;
+    - 17 blocks of micro code, where the opening had 129;
+    - 35 blocks of code loaded outside the executable, at `01F26000`, where
+      the opening had met other code. Four of the addresses are in both, with
+      other words.
+  - **How much it cost.** None of the executable's code ran interpreted. The
+    interpreted code was at most 1.30% of the IOP's blocks and 1.28% of the
+    vector units' blocks in any half second, and the game showed 49.95 frames
+    a second where the console shows 50.
+  - **The notice.** It shows for any new code (ADR 0055), so it was shown
+    twice. A compile at the menu (6.9 s, 36 of 113 files) took all of it, and
+    nothing new was met after.
+  - **Not counted yet.** The session had 5,875 frames, under ADR 0045's 3
+    minutes, so the compile for how the game is played waits for a longer one.
+- **Jak 3's compile at closing.** The first session (10:43 to 10:59, three
+  compiles at the menu) ended with ADR 0045's compile for how the game is
+  played, which runs once for a game, after its first session of 3 minutes or
+  more. It took 3 min 19 s:
+  - 501 files compiled to count;
+  - the session's first 10,800 frames run again (the session at every one of
+    216 fingerprints);
+  - 497 files compiled with the counts.
+
+  It was not new code. The second session's end compiled nothing.
+- **A defect of 0.10's (ADR 0082).** `Pipeline::mergeCaptures` named in
+  `merged.txt` every folder under `sessions`, the one still being played among
+  them, though that folder holds none of its record until the session ends.
+  - **What it did.** A compile at the menu runs while the session is played, so
+    it named the session. At the session's end the compile after it passed over
+    the session's record ("nothing new"), and so would every compile after.
+  - **Jak 3's second session** (11:48 to 14:32, five compiles at the menu, the
+    last at 13:25) lost what it met after 13:26:
+    - 20,616 blocks of loaded code;
+    - 33 blocks of micro code;
+    - 1 block of IOP code.
+
+    Its report counts the same 33 and 1 as still interpreted at its end.
+  - **What lost nothing.** Jak 3's first session and Silent Hill 2's: each
+    session's record holds the same blocks as its last compile at the menu's,
+    which came less than a minute before the game was closed.
+  - **Why ADR 0082's checks missed it.** The check of a session's end
+    (`build\measure\pause82-checks.ps1`, "after") made the session's folder
+    only after the run, and put the run's record in it then.
+  - **Known since 2026-12-02 as a trap of checks.** A compile takes an empty
+    session folder for merged. Until ADR 0082 no compile ran while a session
+    was played.
+- **Jak 3's notice:** 138 times in the second session's 2 h 38 min of play.
+  - Code met for the first time ran in 5,447 of 18,902 half seconds: 2.35% of
+    the EE's cycles in all, at most 34% in one half second.
+  - The game showed 59.93 frames a second, as the console does. 2 of its 1,890
+    stretches of 300 frames fell under 99% of that: the first, and one an hour
+    and 25 minutes in.
+
+### Jak 3's lost code compiled (2026-12-09)
+
+At the maintainer's "Yes, at its next start (Recommended)", the repair was
+tried first on a copy (`build\measure\repair84-jak3.ps1`, on the hidden
+desktop).
+- **The copy.** In a copy of the folder in `build\measure\repair84`, the line
+  `20261209-114807` was taken out of `captures\merged.txt`. The copy's own
+  `ps2n-remake --before-play` then merged that session and found exactly what
+  it had lost:
+  - outside blocks 129,594 to 150,210;
+  - VU blocks 2,181 to 2,214;
+  - IOP blocks 12,550 to 12,551.
+
+  It compiled 242 of 611 files in 56 s, ended with 0 after 68 s, and named
+  the session again. A second start had nothing new.
+- **Their folder.** The same line was taken out of their folder's
+  `merged.txt` at 17:00 UTC, no game running, and nothing else changed. Its
+  next start compiles the same, about a minute, in the launcher's window.
+
+### Why Jak 3 keeps meeting new code (2026-12-09)
+
+At the maintainer's "Yes, look into it (Recommended)". Jak 3's records were
+read from the copy in `build\measure\repair84`; nothing was run.
+
+- **What its sessions meet for the first time is code the game loads.** None
+  of it is in the executable. In the second session it was 78,641 blocks
+  (510,646 words), and none of them was in the folder's captures when the
+  session began. They came steadily over the whole session, and the compiles
+  at the menu did not stop them:
+
+  | When | New blocks |
+  |---|---:|
+  | 11:48 to 11:55, before the first compile at the menu | 9,263 |
+  | to 12:24 | 15,051 |
+  | to 13:02 | 16,157 |
+  | to 13:11 | 3,092 |
+  | to 13:25 | 14,462 |
+  | to the end at 14:32 | 20,616 |
+
+- **Half of it is the same code at another address.** 42,334 of those blocks
+  (54%) have the same words as a block met at another address, in an earlier
+  record or in the same session. Counting only blocks of four words or more,
+  it is 20,736 of 45,164 (46%).
+  - 26,879 (34%) had been compiled before the session began, at other
+    addresses.
+  - 8,022 (10%) are at an address where other code had been compiled.
+  - 6,508 (8.3%) had been compiled before at the same place in a 4 KB page,
+    elsewhere. PCSX2's recompiler ends a block at each 4 KB page
+    (`recRecompile`, "breaks blocks at 4k page boundaries"), and time is
+    counted by its blocks (ADR 0011).
+  - Two examples: a block of 27 words is at `013F295C` and `016E8DFC`, and
+    one of 116 words at `01402438` and `016F88D8`. The distances between copies
+    vary, as where a heap places what it loads.
+
+  PS2Native compiles code run outside an executable for the address it was met
+  at, every version of each address in images of its own (ADR 0057). The same
+  code loaded at another address is new to it, and is compiled again for that
+  address when a session has met it there.
+- **What it costs, and the notice.** The interpreted part of the EE's cycles,
+  over each quarter of an hour of the session (`pace.txt`, stretches of 300
+  frames; there it counts all the EE's interpreted cycles):
+
+  | Minutes | Mean | Most in a stretch |
+  |---|---:|---:|
+  | 0 to 15 | 0.78% | 2.61% |
+  | 15 to 30 | 14.86% | 29.76% |
+  | 30 to 45 | 6.97% | 33.08% |
+  | 45 to 60 | 0.11% | 1.39% |
+  | 60 to 75 | 1.02% | 2.48% |
+  | 75 to 90 | 0.57% | 3.67% |
+  | 90 to 105 | 0.19% | 0.93% |
+  | 105 to 120 | 0.07% | 0.45% |
+  | 120 to 135 | 0.00% | 0.01% |
+  | 135 to 150 | 0.12% | 1.78% |
+  | 150 to 158 | 0.07% | 0.64% |
+
+  The notice, for any new code (ADR 0055), at most once a minute, was shown 138
+  times in the 158 minutes of play. Some stretch of the session interpreted
+  something in 145 of those minutes.
+  - **With 1% of a processor's work, ADR 0035's rule:** 44 minutes, mostly the
+    first 35 and minutes 59 to 76.
+  - **With 5%:** 16 minutes.
+  - **Only where the game fell behind the console while new code ran:** one
+    stretch, at frame 307,500 (an hour and 25 minutes in), at 59.17 frames a
+    second, 0.11% of the EE's cycles interpreted. The only other stretch under
+    99% of the console's pace was the first, at 58.95, which ran no new code.
+  - **Short hitches** (a frame of more than 25 ms on the CPU thread) came in 20
+    stretches, 19 of them with new code: 1.2% of the 1,551 stretches that ran
+    any, 0.3% of the 339 that ran none. They were no more frequent where more of
+    it ran: 2 of the 408 stretches with 1% or more, 17 of the 1,143 with less.
+    So they seem to come with what is met for the first time, rather than with
+    how much of it is interpreted.
+
+  These are estimates from 5-second stretches, where the notice reads half
+  seconds. A half second can pass a share its stretch as a whole does not, so
+  the rule would pass in at least these minutes.
+
+### The fix, checked as a session is played (2026-12-09)
+
+At the maintainer's "Fix and test it (Recommended)":
+- **The rule.** A record is merged, and named in `merged.txt`, only once one of
+  its five files is there (`wizard/merge_plan.h`, which `mergeCaptures` asks).
+  A record named already is merged again only where it holds a kind of file
+  the folder's captures lacked when the compile began. Before, the functions'
+  order (`functions-ran.txt`) was looked for again after each record, and only
+  the first such record was merged again for it; now each is, in time order, a
+  case only a folder whose own order was lost meets.
+- **The unit test** `unit/wizard` holds the rule: a session still being played,
+  with none of its record, is neither merged nor named; once its record is
+  there it is merged once.
+- **Both Windows trees built** with it (`build\measure\merge84-build.ps1`),
+  and a PS2Native folder made from the module tree by `kit.ps1`
+  (`build\measure\merge84\PS2Native`).
+
+**The check** (`build\measure\merge84-check.ps1`, on the hidden desktop,
+17:05 to 17:13 UTC):
+- **The folder.** The folder's wizard made Jak and Daxter from its disc
+  (`--auto --no-opening`, 14 s). Two copies were made of it: one given 0.10's
+  `ps2n-remake.exe` from `build\release\0.10`, the other as made.
+- **The session's folder.** On each copy it was made before the run, as the
+  runtime makes it at a session's start: its memory cards, and the game's
+  settings and patch files.
+- **The run.** The timed session (`build\measure\sessions\jak\20261119-110909`,
+  8,357 frames) was run whole, compiling at the menu at frame 1,800
+  (`-CompileAt`).
+- **After the run.** The run's record was put into the session's folder, and the
+  folder's compile after a session ran, as the launcher starts it. The session
+  was then run again on what that compile put in place.
+
+| | 0.10's program | With the fix |
+|---|---|---|
+| `merged.txt` after the compile at the menu | the session and the record of the pause | the record of the pause |
+| The compile after the session | "nothing new", 0 s | the session's record merged; 70 of 370 files compiled, 21 s |
+| The folder's code outside the executable, micro code, IOP code, in blocks | 26,788, 1,279, 8,311, as before the session | 27,892, 1,656, 8,388, the session's whole record |
+| Run again: interpreted | 1,104 blocks outside the executable, 367 of VU1, 77 of the IOP; 0.62% of the EE's cycles | no block of these; 3,133 of the EE's 41.6 billion cycles (0.00%) |
+| Run again: code met for the first time | in 218 of 277 half seconds, from frame 1,830 | in none |
+
+Each of the four runs was the session at every one of its 167 fingerprints.
+Nothing here was timed for a claim. The Linux tests ran in WSL during the
+second copy's runs, and its compile at the menu took 34.5 s where the first
+copy's took 24.8 s.
+
+### Every test on both systems (2026-12-09)
+
+- **Windows** (`build\measure\merge84-tests.ps1`, on the hidden desktop, from
+  17:13 UTC), the trees built by `merge84-build.ps1`:
+  - **The development tree:** 1,440 passed, none failed, skipped or disabled;
+    the tools' unit tests 4, `unit/wizard` among them (16 min).
+  - **The tree that makes modules:** 1,501 passed, none failed or skipped, 13
+    disabled, as in 0.10's release tree (11 min).
+- **Linux, inside WSL 2 (Ubuntu 22.04)** (`build\measure\merge84-linux.ps1`,
+  17:05 to 17:27 UTC; logs `build\wsl\merge84-*.log`), the working tree
+  carried into the clone (`-Sync tree`), both trees configured again and built:
+  - **The development tree:** 1,440 passed, none failed, skipped or disabled;
+    the tools' unit tests 4, `unit/wizard` among them.
+  - **The tree that makes modules:** 1,500 passed, none failed or skipped, 13
+    disabled, as in 0.10's release tree.
+  - **The clone given back to its commit** after
+    (`build\measure\merge84-wsl-clean.sh`).
+- **A comment of `wizard/pipeline.cpp`** was made exact while the Windows tests
+  ran. Its code is the code tested; the tree that makes modules was built again
+  from it after (`ps2n-wizard` and `ps2n-remake`).
+
+### The maintainer's answers (2026-12-09)
+
+Asked once every test had passed, the maintainer answered "Commit and push
+(Recommended)", "Now, after the commit (Recommended)" for their folders, "Only
+when it slows the game (Recommended)" for the notice, and "Yes, delete them
+(Recommended)" for the copies. ADR 0084 has the questions and how the answers
+are read: the fix committed and pushed with these records, their folders given
+its programs after, the copies deleted, and the notice a step of its own,
+shown only where the game falls behind the console's pace for a few seconds
+while it runs new code, put to them before it goes into their folders or a
+release.

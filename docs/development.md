@@ -524,7 +524,11 @@ held as the menu holds it:
   `work` and moved there whole). The folder's merge takes it among the sessions,
   in the order of their times. Not into the session's own folder: a session
   named in `merged.txt` is not merged again, and its whole record, written when
-  it ends, would be left out.
+  it ends, would be left out. Nor is that folder merged or named while the
+  session is played: it holds none of its record then, and the merge takes a
+  record only once one of its files is there (`wizard/merge_plan.h`). 0.10
+  named it at the first compile at the menu, and so passed over what the
+  session met after the last one (ADR 0084).
 - **The compile:** the folder's own, without a window, writes what it does on its
   output (`stage <what>`, `progress <done> <total>`, `ready <folder>`,
   `nothing`, `later`, `failed <why>`), which the menu shows, and links the
@@ -551,7 +555,11 @@ For checks: `ps2n-host -swap-modules <frame> <folder>` loads the modules of a
 folder at a frame and puts them in place (`game.ps1 -SwapModules
 '<frame>=<folder>'`); `-compile-at <frame>` does at a frame what the menu's
 item does, without the menu, in the game's folder the runtime is in
-(`game.ps1 -CompileAt <frame>`).
+(`game.ps1 -CompileAt <frame>`). A check of a session's end makes the session's
+folder before the run, as the runtime makes it at a session's start, and puts
+the run's record into it when the run has ended
+(`build\measure\merge84-check.ps1`). Made only after the run, as ADR 0082's
+check made it, the folder hid ADR 0084's defect.
 
 The game never starts with anything left to compile: before the
 runtime, the launcher runs `ps2n-remake --before-play`, which compiles

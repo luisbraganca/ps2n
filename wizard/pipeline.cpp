@@ -12,6 +12,7 @@
 #include <QtCore/QSaveFile>
 #include <QtCore/QThread>
 
+#include "merge_plan.h"
 #include "platform.h"
 
 #include <algorithm>
@@ -580,21 +581,28 @@ namespace ps2n::wizard
 		std::stable_sort(timed.begin(), timed.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 		for (const auto& [time, source] : timed)
 			sources.push_back(source);
+		// Which of the record's files the folder's captures held when this
+		// compile began.
+		std::set<std::string> folder_holds;
+		for (const std::string& file : merge::RecordFiles())
+		{
+			if (QFileInfo::exists(QDir(own).filePath(QString::fromStdString(file))))
+				folder_holds.insert(file);
+		}
 		for (const auto& [session, where] : sources)
 		{
 			const QDir from_dir(where);
-			bool held = merged.count(session) != 0;
-			for (const auto& [kind, command] : kinds)
+			std::set<std::string> holds;
+			for (const std::string& file : merge::RecordFiles())
 			{
-				const QString name = QString::fromLatin1(kind) + QStringLiteral(".toml");
-				if (QFileInfo::exists(from_dir.filePath(name)) && !QFileInfo::exists(QDir(own).filePath(name)))
-					held = false;
+				if (QFileInfo::exists(from_dir.filePath(QString::fromStdString(file))))
+					holds.insert(file);
 			}
-			const QString ran = from_dir.filePath(QStringLiteral("functions-ran.txt"));
-			if (QFileInfo::exists(ran) && !QFileInfo::exists(order))
-				held = false;
-			if (held)
+			// A session still being played holds none of its record yet, and is
+			// neither merged nor named (merge_plan.h; ADR 0084).
+			if (!merge::Takes(merged.count(session) != 0, holds, folder_holds))
 				continue;
+			const QString ran = from_dir.filePath(QStringLiteral("functions-ran.txt"));
 			merged.insert(session);
 			// The functions it ran, in the order they first ran, after those of
 			// the sessions before it (ADR 0044): the order the next link places

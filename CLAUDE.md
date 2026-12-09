@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-08. This section is replaced when it changes, never added to.
+As of 2026-12-09. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -71,6 +71,20 @@ As of 2026-12-08. This section is replaced when it changes, never added to.
   0076) brought updates that compile again only what the newer programs change
   (ADR 0072, ADR 0073: inline assembly in `ps2n/asm.h` alone), after a session
   only the files of the code it met (ADR 0074), and a speed step (ADR 0075).
+- **A defect of 0.10's, fixed, not released (ADR 0084).** A compile at the menu
+  took the session still being played for merged, so what a session met after
+  its last compile at the menu was never compiled. The merge now takes a
+  session's folder only once its record is there (`wizard/merge_plan.h`),
+  checked as a session is played, its folder there while it compiles at the
+  menu (`build\measure\merge84-check.ps1`).
+- **Being built (ADR 0084):** at the maintainer's word, the notice of new code
+  shows only where the game falls behind the console's pace for a few seconds
+  while it runs new code, no longer for any (ADR 0055). Jak 3 loads its code as
+  it goes, half of it the same code at other addresses, which PS2Native
+  compiles for each address (ADR 0057): its notice came back 138 times in a
+  session of 158 minutes, the game at the console's pace. It is put to the
+  maintainer before their folders or a release get it; a release with the fix
+  is asked then.
 - **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
   slower: the event test in integers, the mixer's reverb and IRQ tests, its
   voices prefetched, the VU thread kicked less often or its ring asked for
@@ -101,8 +115,10 @@ As of 2026-12-08. This section is replaced when it changes, never added to.
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
   their ten game folders have 0.10's programs since 2026-12-08, at the
   maintainer's word (ADR 0083); nothing was compiled. The PS2Native folders
-  are the downloads' files, byte for byte. The maintainer is to try compiling
-  at the menu with them.
+  are the downloads' files, byte for byte. The maintainer compiled at the menu
+  in Jak 3 and Silent Hill 2 on 2026-12-09. At their word Jak 3's
+  `captures\merged.txt` lost the line naming its session `20261209-114807`, so
+  that its next start compiles what that session lost (ADR 0084).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since

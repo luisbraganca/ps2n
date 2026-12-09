@@ -2,11 +2,13 @@
 // The wizard's rules that need neither Qt nor PCSX2: what a file of C++
 // includes (wizard/include_closure.h, docs/adr/0072), by which a game's folder
 // knows what a changed header is part of; where the headers of a game's code
-// have their inline assembly (docs/adr/0073); and the game's opening the wizard
-// runs by itself (wizard/opening_plan.h, docs/adr/0080).
+// have their inline assembly (docs/adr/0073); the game's opening the wizard
+// runs by itself (wizard/opening_plan.h, docs/adr/0080); and which of a game's
+// folder's records its compile merges (wizard/merge_plan.h, docs/adr/0084).
 #include "testing.h"
 
 #include "include_closure.h"
+#include "merge_plan.h"
 #include "opening_plan.h"
 
 #include <cstdint>
@@ -14,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -212,6 +215,40 @@ TEST_CASE(the_openings_memory_card_is_formatted_for_pcsx2) {
     CHECK(block[0x30] == 0x00 && block[0x31] == 0x20 && block[0x32] == 0 && block[0x33] == 0);
     CHECK(block[0x150] == 2);
     CHECK(block[0x200] == 0xFF);
+}
+
+// Which of a game's folder's records its compile merges (wizard/merge_plan.h,
+// docs/adr/0084).
+
+namespace {
+using Held = std::set<std::string>;
+const Held kWhole = {"capture.toml", "vu-capture.toml", "iop-capture.toml", "bios-capture.toml", "functions-ran.txt"};
+} // namespace
+
+TEST_CASE(a_record_is_merged_once) {
+    using ps2n::wizard::merge::Takes;
+    CHECK(Takes(false, kWhole, kWhole));
+    CHECK(Takes(false, kWhole, {}));
+    CHECK(!Takes(true, kWhole, kWhole));
+    // Merged again where it holds a kind of file the folder's captures lack.
+    CHECK(Takes(true, kWhole, Held({"capture.toml", "functions-ran.txt"})));
+    CHECK(!Takes(true, Held({"capture.toml"}), Held({"capture.toml", "vu-capture.toml"})));
+    CHECK(ps2n::wizard::merge::RecordFiles().size() == kWhole.size());
+}
+
+TEST_CASE(a_session_still_played_is_neither_merged_nor_named) {
+    using ps2n::wizard::merge::Takes;
+    // A compile at the menu while the session is played: the session's folder
+    // holds none of its record yet, what it met so far is in captures/paused-<time>.
+    CHECK(!Takes(false, {}, kWhole));
+    CHECK(Takes(false, kWhole, kWhole));
+    // Its end: its record written, the paused record named, the session not. Named
+    // at the menu, as 0.10 named it, it would be passed over here.
+    CHECK(Takes(false, kWhole, kWhole));
+    CHECK(!Takes(true, kWhole, kWhole));
+    // Nor a session that ended without writing one.
+    CHECK(!Takes(true, {}, {}));
+    CHECK(!Takes(false, {}, {}));
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }

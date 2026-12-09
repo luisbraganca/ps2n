@@ -1183,3 +1183,19 @@ play took 0.92, 0.99, 0.76 and 0.94 of stock PCSX2's time, each within a
 hundredth of 0.9's (0.97 under WSL 2). At the maintainer's word the website lost
 its roadmap, whose story is this file's, and its numbers moved to 0.10.
 docs/app-log.md, "0.10 (ADR 0083)".
+
+The maintainer then played Jak 3 for nearly three hours, compiling at the
+menu again and again, and asked why compiling at closing still found something
+to do (ADR 0084). Part of it was the compile once for a game of how it is
+played (ADR 0045); the rest showed a defect of 0.10's: a compile at the menu
+took the session still being played for merged, before its record was written,
+so what the session met after its last compile at the menu was never compiled.
+The merge now takes a session only once its record is there, and a check that
+keeps the session's folder there while it compiles at the menu, as real play
+does, showed the loss with 0.10's program and none with the fix. The
+maintainer's Jak 3 folder was put right by hand. Jak 3 meets new code all
+through a session because it loads its code as it goes, half of it the same
+code at other addresses, which PS2Native compiles for each address; it kept
+the console's pace, but the notice of new code, which shows for any, came back
+138 times. docs/app-log.md, "A session's end after a compile at the menu (ADR
+0084)".
