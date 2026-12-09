@@ -88,9 +88,10 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   minutes, the game at the console's pace. In the game's window
   (`build\measure\notice84-check.ps1`), a new Jak and Daxter folder at the
   console's pace showed it once in 3 minutes, at a stutter, where 0.10 showed
-  it 3 times. Every test passes on both systems, none skipped. At the
-  maintainer's word their folders get it after its commit, 98% is kept, and
-  0.11 is being prepared with the fix and the notice.
+  it 3 times. Every test passes on both systems, none skipped. Committed as
+  `514c4c6`, in the maintainer's folders since 2026-12-09, 98% kept at their
+  word. 0.11 is being prepared with the fix and the notice (ADR 0085), to be
+  published at their word.
 - **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
   slower: the event test in integers, the mixer's reverb and IRQ tests, its
   voices prefetched, the VU thread kicked less often or its ring asked for
@@ -119,13 +120,13 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their ten game folders have the programs of `c8865ab` (0.10 with ADR 0084's
-  fix) since 2026-12-09, at the maintainer's word; the PS2Native folders are
-  made from that commit, not the downloads. The maintainer compiled at the
-  menu in Jak 3 and Silent Hill 2 on 2026-12-09. Nothing of a game was
-  compiled again but what Jak 3's session `20261209-114807` had lost, its line
-  taken out of `captures\merged.txt` at their word; Jak 3 counts once more
-  after its next session of 3 minutes (`work\count-again.txt`).
+  their ten game folders have the programs of `514c4c6` (0.10 with ADR 0084's
+  fix and notice) since 2026-12-09, at the maintainer's word; the PS2Native
+  folders are made from that commit, not the downloads. The maintainer
+  compiled at the menu in Jak 3 and Silent Hill 2 on 2026-12-09. Nothing of a
+  game was compiled again but what Jak 3's session `20261209-114807` had lost,
+  its line taken out of `captures\merged.txt` at their word; Jak 3 counts once
+  more after its next session of 3 minutes (`work\count-again.txt`).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since

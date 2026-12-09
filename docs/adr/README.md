@@ -31,7 +31,7 @@ The numbers are the records' own; each is in the list below.
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1565,4 +1565,14 @@ The numbers are the records' own; each is in the list below.
     it, the copies deleted. On the notice, once built: "Commit and push
     (Recommended)", their folders given it "Now, after the commit
     (Recommended)", "Yes, prepare 0.11 (Recommended)", and "Keep 98%
-    (Recommended)".
+    (Recommended)". Done the same day: `514c4c6` pushed, their folders given
+    it; 0.11 is ADR 0085.
+- [ADR 0085](0085-0-11-is-released.md): the maintainer's answer of 2026-12-09,
+  "Yes, prepare 0.11 (Recommended)", to "Make release 0.11, carrying today's
+  merge fix and the new notice? [...] Publishing still waits for your word."
+  - **0.11** is ADR 0084 for users: what a session meets after a compile at
+    the menu compiled at its end, and the notice only where the game falls
+    behind the console's pace while it runs new code.
+  - **Made as 0.10 was,** as far as a draft whose notes the maintainer reads
+    first; published only at their word. The website and the README move to
+    it after, saying when the notice shows.

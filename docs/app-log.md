@@ -12647,3 +12647,28 @@ Asked once every test had passed, the maintainer answered "Commit and push
 prepare 0.11 (Recommended)" for a release with the fix and the notice, and
 "Keep 98% (Recommended)" for the line the game must fall under. ADR 0084 has
 the questions and how the answers are read.
+
+### Committed, and their folders given the notice (2026-12-09)
+
+- **Committed and pushed** as `514c4c6`, dated as the maintainer asked.
+- **Their PS2Native folders made again from it:** inside WSL
+  (`update-games.sh`, exit 0 at 19:57 UTC; no games there) and on Windows
+  (`update-games.ps1`, 19:57 to 19:59 UTC, no game running; its log is
+  `build\measure\update-games-84b.log`). The Windows folder's licences name
+  the commit.
+- **Their ten game folders,** each brought up to date by the wizard ("Made
+  with another build of PS2Native 0.10"): every one's compile before play
+  found nothing new (1 s). Each with a session ran 900 frames of its latest
+  session again with its new programs, as the session at all 18 fingerprints;
+  Jak 3's run interpreted 4,399 of its 4,423,188,542 EE cycles, as after the
+  fix. The memory cards were as before, and the wizard, asked again, found
+  every folder up to date. Jak 3's mark to count once more stays
+  (`work\count-again.txt`, "0.10").
+
+## 0.11 (ADR 0085)
+
+The maintainer's answer of 2026-12-09, once ADR 0084's notice was built and
+checked: "Yes, prepare 0.11 (Recommended)", the option saying "Prepare the
+release and its draft notes, and ask you before publishing." 0.11 is ADR 0084
+for users, the fix and the notice, made as 0.10 was as far as the draft; ADR
+0085 has how the answer is read.

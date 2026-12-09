@@ -2,7 +2,7 @@
 
 - Date: 2026-12-09
 - Status: accepted (the maintainer's answers, below); the fix and the notice
-  committed, at their word; 0.11 being prepared.
+  committed and in their folders; 0.11 is ADR 0085.
 
 ## Context
 
@@ -460,3 +460,13 @@ How they are read:
   README and the website saying when the notice shows. It is published only at
   the maintainer's word.
 - **98% stays,** as the session chose it.
+
+### Done the same day (2026-12-09)
+
+- **Committed and pushed** as `514c4c6`.
+- **Their folders:** their PS2Native folders made again from it on both
+  systems, and their ten game folders brought up to date by its wizard (19:57
+  to 19:59 UTC). None compiled anything; each with a session ran 900 frames of
+  its latest session again, as the session at all 18 fingerprints; their
+  memory cards were as before. Jak 3's mark to count once more stays.
+- **0.11** is [ADR 0085](0085-0-11-is-released.md).
