@@ -16,6 +16,7 @@
 #include "host_state.h"
 #include "menu.h"
 #include "menu_sound.h"
+#include "new_code_notice.h"
 #include "profile.h"
 
 // PS2Native's version: version.txt at the repository's root, which the build
@@ -403,14 +404,17 @@ namespace
 	// What WatchNewCode saw of code met for the first time, interpreted, for the
 	// run's report: how many half seconds it looked at, in how many of them a
 	// processor ran such code and the first of those, the most of each
-	// processor's work interpreted in one, and how often the notice was shown.
-	// CPU thread only.
+	// processor's work interpreted in one, in how many readings the game was
+	// behind the console's pace while it ran such code, and how often the notice
+	// was due (host/new_code_notice.h) and shown. CPU thread only.
 	struct NewCodeSeen
 	{
 		u32 halves = 0;
 		u32 over = 0;
 		u32 first_over = 0; // the frame, 0 for none
 		double most_ee = 0.0, most_iop = 0.0, most_vu = 0.0; // fractions of the work
+		u32 behind = 0;
+		u32 due = 0;
 		u32 shown = 0;
 	} s_new_code;
 
@@ -3575,15 +3579,17 @@ namespace
 				if (s_new_code.halves > 0)
 				{
 					// When code met for the first time ran interpreted (WatchNewCode),
-					// how much of the work it was at most, and how often the notice
-					// was shown.
+					// how much of the work it was at most, at how many readings the
+					// game was behind the console's pace while it ran such code, and
+					// how often the notice was due and shown.
 					const std::string first =
 						s_new_code.over > 0 ? fmt::format(", the first at frame {}", s_new_code.first_over) : std::string();
 					std::fprintf(stderr,
 						"ps2n-host: code met for the first time, interpreted: in %u of %u half seconds%s; at most %.2f%% of the EE's "
-						"cycles, %.2f%% of the IOP's blocks and %.2f%% of the vector units' blocks in one; the notice shown %u times\n",
+						"cycles, %.2f%% of the IOP's blocks and %.2f%% of the vector units' blocks in one; behind the console's "
+						"pace with it at %u of them; the notice due %u times, shown %u times\n",
 						s_new_code.over, s_new_code.halves, first.c_str(), s_new_code.most_ee * 100.0, s_new_code.most_iop * 100.0,
-						s_new_code.most_vu * 100.0, s_new_code.shown);
+						s_new_code.most_vu * 100.0, s_new_code.behind, s_new_code.due, s_new_code.shown);
 				}
 				if (!s_options.marks.empty() && s_frames > 0)
 				{
@@ -4291,27 +4297,36 @@ static double InterpretedShare(u64 all, u64 interpreted)
 // The notice over the picture while the game runs code it met for the first
 // time interpreted, code that closing its window has compiled (docs/adr/0035):
 // in a game's folder (-sessions in a window, which the wizard and make-game.ps1
-// write into its settings), when over the last half second the EE met code the
-// run records for the next compile (ee::Stats::new_code, not every instruction
+// write into its settings), where the game has fallen behind the console's
+// pace over the last three seconds or so while the EE met code the run records
+// for the next compile (ee::Stats::new_code, not every instruction
 // interpreted: docs/adr/0057), or the IOP or a vector unit ran a block of such
-// code, however little (docs/adr/0055; until then at least 1% of a processor's
-// work); for five seconds, at most once a minute. What it sees
-// is kept for the run's report (s_new_code), in a session run again (-input)
-// too, where there is no notice to show. CPU thread, where the providers count.
+// code (host/new_code_notice.h, docs/adr/0084; until then for any such code,
+// docs/adr/0055, and before that where it was at least 1% of a processor's
+// work); for five seconds, at most once a minute. What it sees is kept for the
+// run's report (s_new_code), in a session run again (-input) too, where there
+// is no notice to show, and without a window no pace to hold the game to (the
+// run goes as fast as it can). CPU thread, where the providers count.
 // Set where modules were put in place of those in use (SwapGameModules): the
 // IOP's counts of what ran interpreted are of the blocks it has compiled now,
-// so the next reading begins anew.
+// so the next reading begins anew. A reboot begins them anew too.
 static bool s_new_code_counts_anew = false;
 
 static void WatchNewCode()
 {
 	static NewCodeCounts s_last;
 	static bool s_have_last = false;
-	static std::optional<std::chrono::steady_clock::time_point> s_shown;
+	static ps2n::host::NewCodeNotice s_notice;
+	static u32 s_reboots_seen = 0;
 	if ((s_options.sessions_dir.empty() && s_options.input_path.empty()) || s_frames % 30 != 0)
 		return;
-	if (std::exchange(s_new_code_counts_anew, false))
+	const bool anew = std::exchange(s_new_code_counts_anew, false);
+	const bool rebooted = std::exchange(s_reboots_seen, s_reboots) != s_reboots;
+	if (anew || rebooted)
+	{
 		s_have_last = false;
+		s_notice.Reset();
+	}
 
 	const NewCodeCounts now = ReadNewCodeCounts();
 	const NewCodeCounts last = s_last;
@@ -4326,17 +4341,28 @@ static void WatchNewCode()
 	s_new_code.most_ee = std::max(s_new_code.most_ee, ee);
 	s_new_code.most_iop = std::max(s_new_code.most_iop, iop);
 	s_new_code.most_vu = std::max(s_new_code.most_vu, vu);
-	if (now.ee_new == last.ee_new && now.iop_interpreted == last.iop_interpreted && now.vu_interpreted == last.vu_interpreted)
+	const bool new_code =
+		now.ee_new != last.ee_new || now.iop_interpreted != last.iop_interpreted || now.vu_interpreted != last.vu_interpreted;
+	if (new_code)
+	{
+		s_new_code.over++;
+		if (s_new_code.first_over == 0)
+			s_new_code.first_over = s_frames;
+	}
+	const double console = static_cast<double>(GetVerticalFrequency());
+	const bool due = s_notice.Read(s_frames, s_latest_frame_time, new_code, console, std::chrono::steady_clock::now());
+	if (s_notice.Behind())
+		s_new_code.behind++;
+	if (!due)
 		return;
-	s_new_code.over++;
-	if (s_new_code.first_over == 0)
-		s_new_code.first_over = s_frames;
-	if (!s_options.window || s_options.sessions_dir.empty())
+	s_new_code.due++;
+	const bool show = s_options.window && !s_options.sessions_dir.empty();
+	std::fprintf(stderr,
+		"ps2n-host: frame %u: behind the console's pace while running code met for the first time, %.2f frames a second over "
+		"the last %.1f s where the console shows %.2f%s\n",
+		s_frames, s_notice.Rate(), s_notice.Seconds(), console, show ? ": the notice shown" : "");
+	if (!show)
 		return;
-	const auto time = std::chrono::steady_clock::now();
-	if (s_shown && time - *s_shown < std::chrono::minutes(1))
-		return;
-	s_shown = time;
 	s_new_code.shown++;
 	ps2n::host::window::ShowNotice("Running code met for the first time, interpreted",
 		ps2n::host::compile_at_menu::Available() ?

@@ -1199,3 +1199,14 @@ code at other addresses, which PS2Native compiles for each address; it kept
 the console's pace, but the notice of new code, which shows for any, came back
 138 times. docs/app-log.md, "A session's end after a compile at the menu (ADR
 0084)".
+
+The fix was committed and pushed the same day, at the maintainer's word, and
+their folders were given it; Jak 3's compile before play then took in what its
+session had lost. At their word too, the notice of new code shows only where
+the game falls behind the console's pace for a few seconds while it runs such
+code: under 98% of the console's frames a second over about three seconds
+(`host/new_code_notice.h`). In the game's window, a new Jak and Daxter folder
+keeping the console's pace showed it once in three minutes, at a stutter,
+where 0.10 showed it once a minute; with slower interpreters, the game behind
+most of the time, it still showed once a minute. docs/app-log.md, "The notice
+only where the game falls behind".

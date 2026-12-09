@@ -95,9 +95,10 @@ wizard/                   ps2n-wizard, the application a game is made with (Phas
                           a window of its own (settings_window.cpp: PCSX2's SettingsWindow class with the pages a
                           game has), with what they call of the rest of PCSX2's frontend (stand_ins.cpp,
                           pcsx2-qt/MainWindow.h, found before PCSX2's) and of the core (host_interface.cpp)
-tests/unit/               unit tests of the build-time tools, and of two rules that need nothing of PCSX2 (host_tests.cpp:
-                          when the pointer hides over a game, host/pointer_hiding.h; wizard_tests.cpp: what a file of
-                          C++ includes, wizard/include_closure.h)
+tests/unit/               unit tests of the build-time tools, and of rules that need nothing of PCSX2 (host_tests.cpp:
+                          when the pointer hides over a game, host/pointer_hiding.h, and when the notice of new code
+                          shows, host/new_code_notice.h; wizard_tests.cpp: what a file of C++ includes,
+                          wizard/include_closure.h, and which records of sessions a compile merges, wizard/merge_plan.h)
 tests/module/             what a module defines for itself, tested (stack_probe.cpp: its __chkstk)
 tests/disc/               a small disc of our own in three formats, for the runtime's reading of a disc (disc/formats)
 tests/                    CTest registration for programs booted on the core, the driver script, the recorded

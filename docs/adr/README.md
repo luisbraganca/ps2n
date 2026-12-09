@@ -398,8 +398,10 @@ The numbers are the records' own; each is in the list below.
   choices, for the maintainer to decide otherwise: when over the last half
   second at least 1% of the EE's, the IOP's or the VUs' work was
   interpreted (any of it since ADR 0055, the BIOS's at boot aside; of the
-  EE's, since ADR 0057, what a run records for the next compile); five
-  seconds; at most once a minute; top left; the brand's colours.
+  EE's, since ADR 0057, what a run records for the next compile; since ADR
+  0084, only where the game falls behind the console's pace for a few seconds
+  while it runs such code); five seconds; at most once a minute; top left; the
+  brand's colours.
 - [ADR 0036](0036-the-folder-for-others-how-p4-8-is-done.md):
   P4.8, the folder for others, is next, before P4.7 (the maintainer's
   "Yep", 2026-11-18), its `.chd` the maintainer's Silent Hill 3 ("I do,
@@ -749,7 +751,9 @@ The numbers are the records' own; each is in the list below.
   -Pace`), and how much of each processor's work was interpreted; the report
   says the worst. The notice shows for any code met for the first time, the
   BIOS's instructions at boot aside, still at most once a minute (of the
-  EE's, since ADR 0057, what a run records for the next compile). The
+  EE's, since ADR 0057, what a run records for the next compile; since ADR
+  0084, only where the game falls behind the console's pace while it runs such
+  code). The
   maintainer then wrote that the boss fight lagged on compiled code too ("So
   maybe that was the reason"), read as the game itself drawing fewer pictures
   there, which a session run again with `-pace` can show.
@@ -1539,15 +1543,26 @@ The numbers are the records' own; each is in the list below.
     there (`wizard/merge_plan.h`); checked as a session is played, the session's
     folder there while it compiles at the menu.
   - **Their Jak 3 folder:** the line naming that session removed from
-    `captures\merged.txt`, tried first on a copy; its next start compiles what
-    the session lost.
+    `captures\merged.txt`, tried first on a copy; the update of their folders
+    compiled what the session lost, and Jak 3 counts once more after its next
+    session of 3 minutes (ADR 0045).
   - **Jak 3's notice:** the game loads its code as it goes, much of it the same
     code at other addresses, which PS2Native compiles by the address it was met
     at (ADR 0057). At the maintainer's "Only when it slows the game
     (Recommended)", the notice shows only where the game falls behind the
     console's pace for a few seconds while it runs new code, in the place of ADR
     0055's notice for any new code: a step of its own, put to them before it
-    goes into their folders or a release.
+    goes into their folders or a release. Built the same day
+    (`host/new_code_notice.h`): behind is under 98% of the console's frames a
+    second over the last six readings of 30 frames, with code met for the
+    first time run in them. In the game's window, a new Jak and Daxter folder
+    keeping the console's pace showed it once in each of two runs of 3
+    minutes, at a stutter, where 0.10 showed it three times; with the slower
+    reference interpreters, three times.
   - **Then:** "Commit and push (Recommended)"; their folders given the fix "Now,
     after the commit (Recommended)"; the copies deleted, "Yes, delete them
-    (Recommended)". A release is asked once the notice is built.
+    (Recommended)". Done the same day: `c8865ab` pushed, their folders given
+    it, the copies deleted. On the notice, once built: "Commit and push
+    (Recommended)", their folders given it "Now, after the commit
+    (Recommended)", "Yes, prepare 0.11 (Recommended)", and "Keep 98%
+    (Recommended)".

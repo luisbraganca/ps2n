@@ -76,15 +76,21 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   its last compile at the menu was never compiled. The merge now takes a
   session's folder only once its record is there (`wizard/merge_plan.h`),
   checked as a session is played, its folder there while it compiles at the
-  menu (`build\measure\merge84-check.ps1`).
-- **Being built (ADR 0084):** at the maintainer's word, the notice of new code
-  shows only where the game falls behind the console's pace for a few seconds
-  while it runs new code, no longer for any (ADR 0055). Jak 3 loads its code as
-  it goes, half of it the same code at other addresses, which PS2Native
-  compiles for each address (ADR 0057): its notice came back 138 times in a
-  session of 158 minutes, the game at the console's pace. It is put to the
-  maintainer before their folders or a release get it; a release with the fix
-  is asked then.
+  menu (`build\measure\merge84-check.ps1`). Committed as `c8865ab`, and in the
+  maintainer's folders since 2026-12-09.
+- **Committed, not released (ADR 0084):** at the maintainer's word, the notice
+  of new code shows only where the game falls behind the console's pace for a
+  few seconds while it runs new code, no longer for any (ADR 0055):
+  `host/new_code_notice.h`, under 98% of the console's frames a second over
+  the last six readings of 30 frames. Jak 3 loads its code as it goes, half of
+  it the same code at other addresses, which PS2Native compiles for each
+  address (ADR 0057): its notice came back 138 times in a session of 158
+  minutes, the game at the console's pace. In the game's window
+  (`build\measure\notice84-check.ps1`), a new Jak and Daxter folder at the
+  console's pace showed it once in 3 minutes, at a stutter, where 0.10 showed
+  it 3 times. Every test passes on both systems, none skipped. At the
+  maintainer's word their folders get it after its commit, 98% is kept, and
+  0.11 is being prepared with the fix and the notice.
 - **ADR 0078's speed step is done.** Measured and not kept, each under 1% or
   slower: the event test in integers, the mixer's reverb and IRQ tests, its
   voices prefetched, the VU thread kicked less often or its ring asked for
@@ -113,12 +119,13 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their ten game folders have 0.10's programs since 2026-12-08, at the
-  maintainer's word (ADR 0083); nothing was compiled. The PS2Native folders
-  are the downloads' files, byte for byte. The maintainer compiled at the menu
-  in Jak 3 and Silent Hill 2 on 2026-12-09. At their word Jak 3's
-  `captures\merged.txt` lost the line naming its session `20261209-114807`, so
-  that its next start compiles what that session lost (ADR 0084).
+  their ten game folders have the programs of `c8865ab` (0.10 with ADR 0084's
+  fix) since 2026-12-09, at the maintainer's word; the PS2Native folders are
+  made from that commit, not the downloads. The maintainer compiled at the
+  menu in Jak 3 and Silent Hill 2 on 2026-12-09. Nothing of a game was
+  compiled again but what Jak 3's session `20261209-114807` had lost, its line
+  taken out of `captures\merged.txt` at their word; Jak 3 counts once more
+  after its next session of 3 minutes (`work\count-again.txt`).
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since

@@ -1,8 +1,8 @@
 # ADR 0084: What a session meets after a compile at the menu is compiled at its end
 
 - Date: 2026-12-09
-- Status: accepted (the maintainer's answers, below); the fix committed, the
-  notice being built.
+- Status: accepted (the maintainer's answers, below); the fix and the notice
+  committed, at their word; 0.11 being prepared.
 
 ## Context
 
@@ -275,8 +275,9 @@ How they are read:
   ten game folders given its programs by their PS2Native folder's wizard, as
   docs/development.md says ("The maintainer's game folders brought up to
   date"). Nothing of a game is compiled again: the compiled code and the module
-  version are as they were. Jak 3's next start still compiles what its second
-  session lost.
+  version are as they were. What Jak 3's second session lost is compiled by the
+  update itself, which runs each folder's compile before play as the game's
+  next start would.
 - **The notice** shows only where the game falls behind the console's pace for
   a few seconds while it runs code met for the first time. That replaces ADR
   0055's notice for any new code; its record of the pace a session kept stays.
@@ -289,3 +290,173 @@ How they are read:
   development tree (`m84-*`); their logs and scripts kept.
 - **A release** with the fix is asked once the notice is built, so that one
   release carries both.
+
+## Done the same day (2026-12-09)
+
+- **Committed and pushed:** `c8865ab`.
+- **Their PS2Native folders** made again from it: on Windows `build\kit`, its
+  licences naming the commit, and inside WSL `build/PS2Native`, which has no
+  games.
+- **Their ten game folders** given its programs by their PS2Native folder's
+  wizard, from 17:52 to 17:55 UTC with no game running
+  (`scripts\windows\update-games.ps1`; its log is
+  `build\measure\update-games-84.log`).
+  - Each folder's compile before play found nothing new, except Jak 3's. That
+    one merged the session `20261209-114807` and compiled what it had lost:
+    231 of 242 files came to other code, in 71 s.
+  - Each folder with a session ran 900 frames of its latest session again with
+    its new programs, and was the session at all 18 fingerprints. Resident Evil
+    – Code: Veronica X and Secret Agent Clank have no session. Jak 3's run
+    interpreted 4,399 of its 4.4 billion EE cycles.
+  - Their memory cards and sessions are as they were, and the wizard, asked
+    again, found each folder up to date.
+  - **Jak 3 counts once more.** The update brought the folder up to date, and
+    its compile before play then compiled code, so the folder is marked to
+    count again (`work\count-again.txt`; ADR 0045, ADR 0072). After its next
+    session of 3 minutes or more, it compiles for about 3 minutes at closing,
+    as after its first session. SSX Tricky has had the same mark since 0.6,
+    and has not been played for 3 minutes since.
+- **The copies deleted:** `build\measure\repair84` (0.82 GB), the copies and
+  the PS2Native folder in `build\measure\merge84` (1.39 GB), and the four
+  runs' folders `m84-*` in the development tree (0.10 GB). Their logs and
+  scripts are kept.
+
+## The notice only where the game falls behind (2026-12-09)
+
+Built at the maintainer's "Only when it slows the game (Recommended)", above.
+
+- **The rule** is in `host/new_code_notice.h`. `WatchNewCode` (`host/main.cpp`)
+  asks it every 30 frames.
+  - **Each reading** has the frame, the time played (without the time the menu
+    over the game was open), and whether code met for the first time ran since
+    the reading before. That last part is as before: code the EE recorded for
+    the next compile, or a block of the IOP's or the vector units' code run
+    interpreted.
+  - **Behind** means that over the last six readings (180 frames: 3 s at 60
+    frames a second, 3.6 s at 50) the game showed fewer than 98% of the
+    console's frames a second (`GetVerticalFrequency`), and code met for the
+    first time ran in at least one of them.
+  - **The notice** then shows as before: for five seconds, at most once a
+    minute.
+- **The run's log** says each time the notice was due, with the pace that
+  made it so. A game folder's `last-run.log` has it too, for example: "frame
+  5100: behind the console's pace while running code met for the first time,
+  48.86 frames a second over the last 3.6 s where the console shows 50.00: the
+  notice shown". The report's line on new code adds at how many readings the
+  game was behind with new code, and how often the notice was due and shown.
+
+The session's choices, for the maintainer to decide otherwise:
+
+- **98% over three seconds.** PCSX2's frame limiter makes up for a frame late
+  by less than a frame's time, and gives up whole frames beyond that
+  (`VMManager::Internal::Throttle`). So the game counts as behind only where it
+  lost about four frames' time in three seconds: a stutter the player sees, or
+  a game going slower. On Jak 3's record of 5-second stretches, that comes to
+  about once: one stretch with new code fell under 99% of the console's pace
+  (98.7%, an hour and 25 minutes in).
+- **No decision until there are seven readings,** the first about 4 s into a
+  session. After a reboot, and after a compile at the menu puts its modules in
+  place, the readings begin again. The minute since the last notice still
+  counts.
+- **The cause is not looked for.** A game behind the console's pace while it
+  runs new code shows the notice even where something else holds it back:
+  the graphics card, or another program. Compiling at the menu helps only
+  where the new code is the cause; what it compiles would be compiled at
+  closing anyway.
+- **The notice's words are as they were:** "Running code met for the first
+  time, interpreted", and "It may be slower now. Press Esc to compile it, or
+  PS2Native compiles it when you close the game."
+- **Without a window,** a session run again goes as fast as it can. There the
+  readings show only where this computer fell behind even so, and nothing is
+  shown.
+- **ADR 0055's record of the pace** a session kept (`pace.txt`) stays as it
+  was.
+
+### Checked (2026-12-09)
+
+docs/app-log.md, "The notice only where the game falls behind", has the
+detail.
+
+- **The rule's unit test** (`unit/host`) has nine cases:
+  - a game at the console's pace with new code at every reading: no notice in
+    2,000 readings;
+  - a game behind it with new code: the notice, once a minute;
+  - behind without new code, and new code met only before the readings: no
+    notice;
+  - one hitch in three seconds: no notice; two: the notice;
+  - the menu's time left out, a console of 50 frames a second, the readings
+    begun again, and no pace known.
+- **In the game's window,** on the measurement's hidden desktop, muted
+  (`build\measure\notice84-check.ps1`):
+  - Jak and Daxter's folder was made from its disc by a PS2Native folder built
+    with the change, with `--no-opening`, so that nearly everything a session
+    meets is new;
+  - each run was on a copy, started as its launcher starts it, for 9,000
+    frames with nothing pressed;
+  - every run met new code in all 299 of its half seconds, 63% of the EE's
+    cycles interpreted.
+
+  | Run | Frames a second (the console: 50) | Stretches of 300 frames under 98% | Readings behind with new code | Notice shown |
+  |---|---:|---:|---:|---:|
+  | 0.10's runtime (for any new code) | 49.98 | 0 of 30 | not counted | 3 |
+  | The change | 49.95 | 0 of 30 | 6 | 1 |
+  | The change, again | 49.95 | 0 of 30 | 3 | 1 |
+  | The change, with the reference interpreters | 41.53 | 20 of 30 | 181 | 3 |
+
+  - **The change's notices** came at a stutter. The first run's was at frame
+    5,100 (48.86 frames a second over 3.6 s) and the second's at frame 3,810
+    (48.91). Each time there were frames of 43 to 53 ms on the CPU thread,
+    where 0.10's run had none over 23 ms in the same stretches. The runs
+    interpreted the same share of the work there, so something else on the
+    computer held the game back.
+  - **With the reference interpreters** (`-interpreters reference`, slower
+    than 0.9's), the game was behind in 20 of the 30 stretches. The notice
+    showed at frames 1,650, 4,770 and 6,990, a minute or more apart.
+- **Every test passes,** none skipped: on Windows 1,440 in the development tree
+  and 1,501 in the tree that makes modules, 13 disabled there as before; inside
+  WSL 2 (Ubuntu 22.04), 1,440 and 1,500, the same 13 disabled; and the unit
+  tests on both, `unit/host` among them.
+
+## Put to the maintainer, the notice (2026-12-09)
+
+Four questions, each with a recommendation, once every test had passed. Their
+answers, the same day, were the options they chose:
+
+1. The new notice (shown only when the game falls behind the console's speed
+   while running new code) is built and checked, and every test passed on
+   Windows and Linux. Commit it to main with its records and push?
+
+   > Commit and push (Recommended)
+
+2. Give your PS2Native folders (Windows and WSL) and your ten game folders the
+   new notice now? Nothing of a game is compiled again, and memory cards,
+   sessions and settings stay as they are.
+
+   > Now, after the commit (Recommended)
+
+3. Make release 0.11, carrying today's merge fix and the new notice? It
+   follows the usual release steps on both systems (release builds, every
+   test, a check of a game folder). The README and website change to say the
+   notice shows only when the game slows. Publishing still waits for your
+   word.
+
+   > Yes, prepare 0.11 (Recommended)
+
+4. In the check, the new notice still showed once in each 3-minute run, at a
+   brief stutter of a few frames that the new code didn't cause. Its line is
+   98% of the console's speed over 3 seconds. Keep 98%, or make it 95% so only
+   clear slowdowns show it?
+
+   > Keep 98% (Recommended)
+
+How they are read:
+
+- **Committed and pushed** with these records; the commit's date asked on its
+  own.
+- **Their folders** made again from that commit, as after the fix: their
+  PS2Native folders on both systems, and their ten game folders through their
+  PS2Native folder's wizard. Jak 3's mark to count once more stays.
+- **0.11 prepared** as docs/development.md's "A release" has it, with the
+  README and the website saying when the notice shows. It is published only at
+  the maintainer's word.
+- **98% stays,** as the session chose it.

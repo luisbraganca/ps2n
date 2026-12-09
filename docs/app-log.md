@@ -12518,3 +12518,132 @@ its programs after, the copies deleted, and the notice a step of its own,
 shown only where the game falls behind the console's pace for a few seconds
 while it runs new code, put to them before it goes into their folders or a
 release.
+
+### Committed, and their folders given it (2026-12-09)
+
+- **Committed and pushed** as `c8865ab`, dated as the maintainer asked.
+- **Their PS2Native folders made again from it:** inside WSL
+  (`scripts/linux/update-games.sh`, exit 0; `build/PS2Native` has no games)
+  and on Windows (`scripts\windows\update-games.ps1`, 17:52 to 17:55 UTC, no
+  game running; its log is `build\measure\update-games-84.log`). The Windows
+  folder's licences name the commit.
+- **Their ten game folders.** Each was brought up to date by the wizard
+  ("Made with another build of PS2Native 0.10"), then its compile before play
+  ran:
+  - every folder but Jak 3 found nothing new (1 to 2 s);
+  - Jak 3 merged the session `20261209-114807` and compiled what it had lost:
+    242 of its 611 files were made again, and the 231 of them that came to
+    other code were compiled, in 71 s.
+
+  Each folder with a session ran 900 frames of its latest session again with
+  its new programs, and was the session at all 18 fingerprints. Resident Evil
+  – Code: Veronica X and Secret Agent Clank have no session. Jak 3's run
+  interpreted 4,399 of its 4,423,188,542 EE cycles. The memory cards were as
+  before, and the wizard, asked again, found every folder up to date.
+- **Jak 3 counts once more.** The update brought the folder up to date, and
+  its compile before play then compiled code for it. So the folder is marked
+  to count again (`work\count-again.txt`, "0.10"; `ps2n-remake` writes it
+  where a folder brought up to date compiles, its counts being of earlier
+  code: ADR 0048, ADR 0072). After its next session of 3 minutes or more it
+  counts and compiles again at closing, as after its first session (3 min 19
+  s then). SSX Tricky's mark, "0.6", has been there since its update to 0.6.
+- **The copies deleted:**
+  - `build\measure\repair84` (0.82 GB);
+  - in `build\measure\merge84`, the copies (0.80 GB) and the PS2Native folder
+    (0.59 GB);
+  - the development tree's run folders `m84-*` (0.10 GB).
+
+  Their logs and scripts are kept.
+
+### The notice only where the game falls behind (2026-12-09)
+
+At the maintainer's "Only when it slows the game (Recommended)" (ADR 0084).
+
+- **The rule,** `host/new_code_notice.h`, needs nothing of PCSX2.
+  - It holds the last seven of `WatchNewCode`'s readings, one every 30 frames:
+    the frame, the time played without the menu's time
+    (`s_latest_frame_time`), and whether code met for the first time ran since
+    the reading before.
+  - Over the six intervals between them (180 frames), the game is behind where
+    it went under 98% of the console's frames a second, with new code in at
+    least one interval.
+  - Behind so, and at least a minute after the last notice, the notice is due.
+  - After a reboot (`s_reboots`) and after modules are put in place
+    (`s_new_code_counts_anew`), the readings begin again.
+- **Why 98% over three seconds.** PCSX2's limiter (`VMManager::Internal::
+  Throttle`) makes up for a frame late by less than one frame's time: the next
+  frame starts where it was due. A frame late by a whole frame's time or more
+  moves the start on by whole frames, and that time is lost. So a frame or two
+  late cost nothing, and 98% over three seconds means about four frames' time
+  lost.
+- **The run's log and report.** The log has a line each time the notice is
+  due: the frame, the frames a second over the readings, the seconds they
+  span, the console's frames a second, and whether it was shown. The report's
+  line on new code ends "behind the console's pace with it at N of them; the
+  notice due N times, shown N times". Nothing reads either line.
+- **The test,** `unit/host` (`tests/unit/host_tests.cpp`), has nine cases. A
+  game is played as readings of 30 frames at a chosen pace, with the time
+  played and the wall clock going on together unless the menu is open.
+- **Built** in both Windows trees. In the module tree the profile of play no
+  longer matches `OnGuestFrame`, into which the watch is inlined. Its counts
+  are dropped for that function alone (`-Wbackend-plugin`, "function control
+  flow change detected"), which runs once a frame.
+
+**Checked in the game's window** (`build\measure\notice84-check.ps1`, logs in
+`build\measure\notice84\logs`), on the measurement's hidden desktop, muted:
+
+- **The folder:** Jak and Daxter's, made from its disc by a PS2Native folder
+  built from the module tree with the change (`--no-opening`, 15 s). Nearly
+  all a session meets is new to it.
+- **The runs:** each on a copy, its controls keys only and player 2 on none,
+  started as the launcher starts it (`ps2n-host -settings settings.txt`) with
+  `-frames 9000 -mute -window-size 1280x720`, nothing pressed. Each met new
+  code in all 299 of its half seconds, with 62.98% of the EE's cycles
+  interpreted (up to 88.55% in a half second). The four were the same run of
+  the machine: the same EE cycle at their last frame, and the same share of
+  each processor's work interpreted in each of their 30 stretches.
+
+| Run | Frames a second (the console: 50.00) | Stretches under 99% / 98% | Slowest stretch | Readings behind with new code | Notice due / shown |
+|---|---:|---:|---:|---:|---:|
+| 0.10's `ps2n-host.exe` (for any new code) | 49.98 | 0 / 0 of 30 | 49.66 (to frame 300) | not counted | 3 shown |
+| The change | 49.95 | 1 / 0 of 30 | 49.31 (to 5,100) | 6 | 1 / 1 |
+| The change, again | 49.95 | 1 / 0 of 30 | 49.34 (to 3,900) | 3 | 1 / 1 |
+| The change, `-interpreters reference` | 41.53 | 20 / 20 of 30 | 32.21 (to 5,700) | 181 | 3 / 3 |
+
+- **0.10's notice** showed once a minute, as ADR 0055 has it, though the game
+  kept the console's pace.
+- **The change** showed it once in each run, at a stutter:
+  - the first run at frame 5,100: 48.86 frames a second over the last 3.6 s;
+    its stretches to frames 5,100 and 5,400 had frames of 53.4 and 43.3 ms on
+    the CPU thread;
+  - the second at frame 3,810: 48.91; its stretch to frame 3,900 had one of
+    49.8 ms.
+
+  0.10's run had no frame over 22.4 ms in those stretches, with the same
+  share of the work interpreted. So something else on the computer held the
+  game back there, not more code to interpret. The rule does not look for the
+  cause.
+- **With the reference interpreters,** slower than 0.9's, the game was behind
+  in two thirds of its stretches. The notice showed at frames 1,650 (47.91
+  frames a second over 3.7 s), 4,770 (47.29 over 3.8 s) and 6,990 (37.44 over
+  4.8 s), a minute or more apart.
+
+**Every test** (`build\measure\notice84-tests.ps1`, `notice84-linux.ps1
+-Tests`, the WSL clone given back to its commit after), none skipped:
+
+- on Windows, 1,440 passed in the development tree (18 min) and 1,501 in the
+  tree that makes modules (14 min), 13 disabled there as before;
+- inside WSL 2 (Ubuntu 22.04), 1,440 and 1,500, the same 13 disabled (ctest
+  lists each twice: 26 lines);
+- the tools' unit tests, 4 on each system, `unit/host` among them.
+
+A comment in `host/new_code_notice.h` was corrected after the tests, and both
+Windows trees were built again; the host's unit test passed again.
+
+### The maintainer's answers on the notice (2026-12-09)
+
+Asked once every test had passed, the maintainer answered "Commit and push
+(Recommended)", "Now, after the commit (Recommended)" for their folders, "Yes,
+prepare 0.11 (Recommended)" for a release with the fix and the notice, and
+"Keep 98% (Recommended)" for the line the game must fall under. ADR 0084 has
+the questions and how the answers are read.

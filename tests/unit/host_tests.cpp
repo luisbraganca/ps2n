@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's rules that need nothing of PCSX2: when the pointer hides over a
-// game's picture (host/pointer_hiding.h, docs/adr/0068).
+// game's picture (host/pointer_hiding.h, docs/adr/0068), and when the notice of
+// code met for the first time shows (host/new_code_notice.h, docs/adr/0084).
 #include "testing.h"
 
+#include "new_code_notice.h"
 #include "pointer_hiding.h"
 
 #include <chrono>
+#include <cstdint>
 
 using ps2n::host::window::PointerHiding;
 using namespace std::chrono_literals;
@@ -129,6 +132,161 @@ TEST_CASE(pointer_shows_when_the_window_stops_covering_the_screen) {
     p.SetFullscreen(true, t0 + 5s);
     CHECK(!p.Hidden());
     CHECK(p.Until() == t0 + 7s);
+}
+
+// When the notice of code met for the first time shows (host/new_code_notice.h,
+// docs/adr/0084): where the game falls behind the console's pace over the last
+// few seconds while it runs such code, at most once a minute.
+
+namespace {
+
+using ps2n::host::NewCodeNotice;
+
+// A game played: a reading every 30 frames, as WatchNewCode takes them, the
+// time played and the wall clock going on together unless told otherwise.
+struct Played {
+    NewCodeNotice notice;
+    double console = 60.0;
+    std::uint32_t frame = 0;
+    NewCodeNotice::Clock::time_point played{}, wall{};
+    int shown = 0;
+    int behind = 0;
+
+    // One reading, `seconds` after the one before.
+    void Reading(double seconds, bool new_code, double menu = 0.0) {
+        const auto step = std::chrono::duration_cast<NewCodeNotice::Clock::duration>(std::chrono::duration<double>(seconds));
+        const auto menu_step = std::chrono::duration_cast<NewCodeNotice::Clock::duration>(std::chrono::duration<double>(menu));
+        frame += 30;
+        played += step;
+        wall += step + menu_step;
+        if (notice.Read(frame, played, new_code, console, wall))
+            shown++;
+        if (notice.Behind())
+            behind++;
+    }
+
+    // `count` readings at `fps` frames a second.
+    void Run(int count, double fps, bool new_code) {
+        for (int i = 0; i < count; i++)
+            Reading(30.0 / fps, new_code);
+    }
+};
+
+} // namespace
+
+TEST_CASE(notice_not_shown_at_the_consoles_pace) {
+    // Jak 3's session: new code met at nearly every reading, the game at the
+    // console's pace throughout.
+    Played p;
+    p.Run(2000, 60.0, true);
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
+}
+
+TEST_CASE(notice_shown_where_the_game_falls_behind_running_new_code) {
+    Played p;
+    p.Run(10, 60.0, true);
+    CHECK(p.shown == 0);
+    // 55 frames a second: behind once the readings looked at are slower
+    // than 98% of the console's pace, the second of them.
+    p.Run(1, 55.0, true);
+    CHECK(p.shown == 0);
+    p.Run(1, 55.0, true);
+    CHECK(p.shown == 1);
+    CHECK(p.notice.Behind());
+    // Not again within the minute, however long it stays behind.
+    p.Run(90, 55.0, true);
+    CHECK(p.shown == 1);
+    CHECK(p.behind == 91);
+    // Again once the minute is up, and not twice in it.
+    p.Run(30, 55.0, true);
+    CHECK(p.shown == 2);
+}
+
+TEST_CASE(notice_not_shown_behind_the_pace_without_new_code) {
+    // Slower for something else than new code: compiling would not help.
+    Played p;
+    p.Run(10, 60.0, false);
+    p.Run(30, 45.0, false);
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
+}
+
+TEST_CASE(notice_not_shown_for_new_code_before_the_readings) {
+    // New code met, then none for longer than the readings looked at, then
+    // slower: not its doing.
+    Played p;
+    p.Run(10, 60.0, true);
+    p.Run(static_cast<int>(NewCodeNotice::kReadings), 60.0, false);
+    p.Run(30, 45.0, false);
+    CHECK(p.shown == 0);
+    // Met within them, it counts.
+    p.Run(1, 45.0, true);
+    CHECK(p.shown == 1);
+}
+
+TEST_CASE(notice_not_shown_for_a_frame_or_two_late) {
+    // A hitch that loses two frames' time: the three seconds at 59.3 frames a
+    // second, 98.9% of the console's pace. Two of them in three seconds, 97.8%,
+    // and it is behind.
+    Played p;
+    p.Run(10, 60.0, true);
+    p.Reading(0.5 + 2.0 / 60.0, true);
+    p.Run(10, 60.0, true);
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
+    p.Reading(0.5 + 2.0 / 60.0, true);
+    p.Reading(0.5 + 2.0 / 60.0, true);
+    CHECK(p.shown == 1);
+}
+
+TEST_CASE(notice_takes_the_pace_without_the_menus_time) {
+    // The menu over the game open for half a minute between two readings: the
+    // time played leaves it out, and the game is not behind.
+    Played p;
+    p.Run(10, 60.0, true);
+    p.Reading(0.5, true, 30.0);
+    p.Run(10, 60.0, true);
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
+}
+
+TEST_CASE(notice_at_a_console_of_50_frames_a_second) {
+    Played p;
+    p.console = 50.0;
+    p.Run(20, 50.0, true);
+    p.Run(20, 49.5, true);
+    CHECK(p.shown == 0);
+    p.Run(20, 48.0, true);
+    CHECK(p.shown == 1);
+}
+
+TEST_CASE(notice_readings_begin_again_after_a_reset) {
+    // After a reboot, or modules put in place of those in use: the readings
+    // begin again, kReadings of them and the one they are taken from, and the
+    // minute since the last notice still counts.
+    Played p;
+    p.Run(10, 60.0, true);
+    p.notice.Reset();
+    p.Run(static_cast<int>(NewCodeNotice::kReadings), 30.0, true);
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
+    p.Run(1, 30.0, true);
+    CHECK(p.shown == 1);
+    p.notice.Reset();
+    p.Run(20, 30.0, true);
+    CHECK(p.shown == 1);
+    p.Run(60, 30.0, true);
+    CHECK(p.shown == 2);
+}
+
+TEST_CASE(notice_nothing_without_the_consoles_pace) {
+    // No pace to hold the game to (no frequency known yet): nothing.
+    Played p;
+    p.console = 0.0;
+    p.Run(30, 20.0, true);
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }
