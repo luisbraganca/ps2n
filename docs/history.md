@@ -1220,3 +1220,18 @@ its draft at the maintainer's word, its notes counting eleven games tried:
 Jak 3 and Silent Hill 2: Director's Cut, which they had played, among them.
 Their folders took its programs, and the website and the README moved to it.
 docs/app-log.md, "0.11 (ADR 0085)".
+
+On 2026-12-11 the maintainer's report to PCSX2 that it starts a VU0 micro
+program without the current status flags, its issue 15185, had had no reply
+in 30 days, and at their word its correction became PS2Native's fifth change
+to PCSX2's code (ADR 0087), the first that alters a result of a run: a micro
+program starts with the flags the console starts it with. The
+console-recorded test it cost matches the console with it in every
+configuration of PS2Native's, and in PCSX2's own with its recompilers as
+PS2Native builds them. With PCSX2's interpreters the test still differs, by a
+second defect of PCSX2's, in its VU interpreter, found on the way; the cause
+written for that difference on 2026-11-27 had been the first, and was wrong.
+Of the four timed sessions only Jak and Daxter's changes with it, in VU0's
+registers alone: its place, its time, the EE's registers, its pictures and
+its sound are as they were. PCSX2 had corrected the maintainer's issue 15223
+itself, in v2.9.204. docs/app-log.md, "PCSX2's issue 15185 after 30 days".

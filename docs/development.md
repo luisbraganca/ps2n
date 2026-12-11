@@ -147,7 +147,10 @@ second line which a runtime has, and a release's `licences` folder carries
 the patches. So in every other tree the tests' "stock" configurations run
 PCSX2 with PS2Native's changes: a change that would alter a result of a
 run is not one to carry this way without the maintainer's word on that
-too.
+too. Change 0005 is the one so far (ADR 0087): with it a VU0 micro program
+starts with the current status flags, as on the console, and the tests'
+"stock" configurations print the console's line where PCSX2 itself does
+not (`tests/ps2autotests-known-differences.cmake`).
 
 A change the session is trying, not yet decided, is a patch in a folder of
 its own in the build tree (`build\measure\pcsx2-trial\<set>`), given to a

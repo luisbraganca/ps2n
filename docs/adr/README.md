@@ -21,8 +21,8 @@ The numbers are the records' own; each is in the list below.
 | Subject | Records |
 |---|---|
 | What PS2Native is, and on what | 0001 (the platforms), 0002 (the game's code compiled, PCSX2's core the machine), 0003 and 0006 (no recompiler for PS2 code in a game), 0007 (the BIOS's code compiled too), 0028 (Phase 4's design) |
-| What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected) |
-| PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile) |
+| What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected), 0087 (a defect of PCSX2's corrected in PS2Native after 30 days without a reply) |
+| PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run) |
 | Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon) |
 | Commits, and sessions at work at once | 0018, 0020, 0021, 0086 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
@@ -1596,3 +1596,15 @@ The numbers are the records' own; each is in the list below.
   before. Twenty minutes after, the list still named Claude; on 2026-12-11 it
   named the maintainer alone. When GitHub built it again, and whether the
   renames made it do so, is not known.
+- [ADR 0087](0087-vu0-micro-programs-start-with-the-current-status-flags-the-correction-carried-after-30-days.md):
+  the maintainer's "2. Yes" (2026-12-11), told that PCSX2's issue 15185, their
+  report that PCSX2 starts a VU0 micro program without the current status
+  flags, had had no reply in 30 days (ADR 0010). Its correction is carried as
+  PS2Native's fifth change to PCSX2's code, the first that alters a result of
+  a run: `vu/lower/integer` prints the console's output with it in every
+  configuration but PCSX2's interpreters', where a second defect of PCSX2's,
+  in its VU interpreter, found then, still shows. Of the four timed sessions
+  only Jak and Daxter's VU0 registers differ with it. At their "2. Wait" it
+  waits for the next release, and their folders keep 0.11 until then; at
+  their "4. Ok" the second defect is tried by experiment. Their third
+  question, a newer PCSX2, had no answer: PS2Native stays on v2.9.198.

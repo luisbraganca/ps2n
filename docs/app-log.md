@@ -12826,3 +12826,146 @@ Done from 23:32 to 23:35 UTC (`build\measure\release-11-theirs.ps1`, its log
   37.51 s); the tests' tile dated 2026-12-09, its numbers as before; the
   hero, the descriptions, the closing words and the date at the foot.
 - **`docs/site/README.md`** says where each of those comes from.
+
+## PCSX2's issue 15185 after 30 days: its correction carried (ADR 0087)
+
+CLAUDE.md had the session read, from 2026-12-11, whether PCSX2's issue 15185,
+the maintainer's report of 2026-11-11 that PCSX2 starts a VU0 micro program
+without the current status flags, had a reply (ADR 0010). It had none in its
+30 days, and at the maintainer's word its correction is carried in
+`patches/pcsx2`. ADR 0087 has their answer and how it is read.
+
+### Read (2026-12-11)
+
+Without signing in, at 21:34 UTC:
+
+- **15185:** open. Labelled by a member of PCSX2's team the day it was opened
+  (Bug, Vector Units, Recompiler), and nothing since: no comment, no pull
+  request or commit that refers to it, no commit to `pcsx2/VU0micro.cpp` since
+  2026-11-01. The one pull request about VU0 merged since then, 15213 (`LWR`
+  and `FBRST`), is in v2.9.198. Its 30 days ended at 23:28 UTC.
+- **15223** (ADR 0047): closed on 2026-11-29. A member of PCSX2's team
+  confirmed it ("you're right it was offsetting in to the array when it
+  shouldn't have been") and corrected it in a pull request of their own, 15263,
+  "Vif-JIT: Correct mask reg base offset", whose merge is the tag v2.9.204.
+  `dma/vif/stcycl` comes off the list of comparisons unsteady with a
+  link-time-optimized runtime when PS2Native follows that version or a later
+  one.
+- **15292** (ADR 0078): open, labelled, no reply.
+- **PCSX2's newest tag:** v2.9.226.
+- **GitHub's list of contributors:** ADR 0086, "Afterwards".
+
+### The change (2026-12-11)
+
+- **`patches/pcsx2/0005-a-vu0-micro-program-starts-with-the-current-status-flags.patch`:**
+  the two right shifts of `vu0DenormalizeMicroStatus` (`pcsx2/VU0micro.cpp`,
+  by 11 and by 14) made left, as in `mVUallocSFLAGd`, which it was taken from;
+  made from two copies of the file with LF endings, as `docs/development.md`,
+  "Build", says. Its header has no line saying that stock PCSX2's tree is
+  built with it: that tree stays without it.
+- **Both Windows trees built with it,** CMake run again by the new patch:
+  `VU0micro.cpp` compiled from its copy and the programs linked, under a minute
+  each (`build\measure\rt87\build-quiet.ps1`).
+- **The profile of play loses nothing:** the file's two static functions are
+  inlined into `vu0ExecMicro`, which has external linkage and is named without
+  a path (as on 2026-12-05, "The profile of play and the patched files").
+
+### The console-recorded test (2026-12-11)
+
+`vu/lower/integer` in every configuration (`test.ps1 -Filter lower/integer`,
+23 tests, the development tree):
+
+- **The console's output, with the change,** in `stock-jit` and in each of
+  PS2Native's configurations (`ps2n-ee`, `ps2n-static`, `ps2n-static-microvu`,
+  `ps2n-static-vu-thread`): those five failed as expected to differ, and pass
+  since the program is off their lists
+  (`tests/ps2autotests-known-differences.cmake`): 41 of the 55 programs match
+  the console in `stock-jit` and in `ps2n-ee`, where 40 did. 23 of 23 passed.
+- **`stock-interp` still differs,** on every line, by the zero flag's sticky
+  copy (`st=+0040`). The cause written for it on 2026-11-27 (PCSX2 v2.9.198
+  tried, "A console recording PCSX2's interpreter matched no longer matches
+  it") was this defect, 15185; with it corrected the difference stays, so that
+  was wrong. Found by reading PCSX2's code: its VU interpreter puts the flag
+  reads `FCGET`, `FMOR` and `FSOR` in its FMAC pipeline as it puts arithmetic
+  (`_vuRegsFCGET` and the others, `VUPIPE_FMAC`), and an entry leaving the
+  pipeline sets the sticky copies of the flags the VU computed last
+  (`_vuFMACflush` and `_vuFlushAll`, `VUops.cpp` lines 59-62 and 163-166), which
+  at a micro program's start are the status register's (`vu0ExecMicro`,
+  `VU0.statusflag = STATUS`). The program clears the sticky flags with `CTC2`
+  while the zero flag stays set, as on the console since v2.9.198's `CTC2`,
+  and its exit code reads the flags with `FCGET`, `FMOR` and `FSOR`: the
+  first sets the zero flag's sticky copy before the last reads it. On the
+  console a flag read sets nothing. ADR 0010 noted the same `st=+0040` on
+  2026-11-11 with only the VUs interpreted, not looked into then. It is in
+  PCSX2's interpreter only, which no configuration of PS2Native's runs (the
+  `interpreters` tests hold PS2Native's own VU interpreter to its reference,
+  and pass); not tried by experiment, and not reported to PCSX2. The entry now
+  gives this cause.
+
+### The four timed sessions held to the runtime without it (2026-12-11)
+
+ADR 0078's gate (`build\measure\same-78.ps1`), the module tree's runtime as
+0.11 built it (kept in `build\measure\rt87\base` before the change) against
+the same tree with the change (`rt87\cand`), on the hidden desktop, 21:55 to
+22:06 UTC (`rt87\gate.log`):
+
+- **Gran Turismo 3, Agent Under Fire and Killzone passed:** the sessions whole
+  the same in every fingerprint line, sound and pictures included; their first
+  600 frames the same at every sync point (3,689,361, 4,923,422 and 3,831,931);
+  with the VU thread on, Gran Turismo 3's and Killzone's the session at every
+  fingerprint.
+- **Jak and Daxter's VU0 registers differ, nothing else:** the session whole
+  the same in all 56 fingerprint lines, each run the session at every one of
+  its 167 fingerprints of the registers, with the VU thread on too. In its first
+  600 frames, place and time are the same as without the change at every one
+  of 1,779,893 sync points, and so are the EE's and the IOP's registers; VU0's
+  differ from sync point 1,401,523 (EE cycle 2,671,343,089, PC `0x008F6490`)
+  on, at 375,516 sync points. That is the change: the game starts VU0 micro
+  programs while flags are set, and they now start with them. Nothing of it
+  reached the EE in the session.
+- **So the timings against stock PCSX2,** which is built without PS2Native's
+  changes, compare the same runs as before, place for place and cycle for
+  cycle, in all four.
+
+### Every test on both systems (2026-12-11)
+
+- **Windows** (`build\measure\rt87\tests87.ps1`, on the hidden desktop, 21:57
+  to 22:19 UTC, beside the gate), the two trees built with the change and the
+  lists as they are now:
+  - **The development tree:** 1,440 passed, none failed, skipped or disabled;
+    the tools' unit tests 4 (11 min).
+  - **The tree that makes modules:** 1,501 passed, none failed or skipped, 13
+    disabled, as before (11 min).
+- **Linux, inside WSL 2 (Ubuntu 22.04)** (`rt87\linux87.ps1 -Tests`, 22:19 to
+  22:34 UTC; logs `build\wsl\linux87-*.log`), the working tree carried into the
+  clone (`-Sync tree`), both trees configured again and built with the change:
+  - **The development tree:** 1,440 passed, none failed, skipped or disabled;
+    the tools' unit tests 4.
+  - **The tree that makes modules:** 1,500 passed, none failed or skipped, 13
+    disabled, as before.
+  - **The clone given back to its commit** after (`rt87\wsl87-clean.sh`; ADR
+    0086's record, which the sync had carried as well, removed by hand).
+- **A comment of `tests/same-as-stock-known-differences.cmake`** (PCSX2
+  corrected 15223 in v2.9.204) was written while the Linux tests ran. It
+  changes no test.
+- **Two comments of `tests/ps2autotests-known-differences.cmake`** (on why
+  `stock-interp` still differs) were reworded after both runs. Both Windows
+  trees were configured and built again, and the 40 tests of `vu/lower/integer`
+  and `dma/vif/stcycl` in the development tree passed, none skipped
+  (`rt87\test-after-comments.log`).
+- **Left on disk by the checks:** the two runtimes compared (`rt87\base`,
+  `rt87\cand`, with the logs about 200 MB), the gate's runs
+  (`build\windows-clang\ps2n\tests\game\g78-p87-*`, 19 folders, 430 MB) and its
+  twins of the timed folders (`build\measure\kit75\games\*-g-a`, `*-g-b`), which
+  every run of the gate makes again.
+
+### The maintainer's answers (2026-12-11)
+
+Asked the same evening, four things with a recommendation each (ADR 0087,
+"What the maintainer decided after"): "1. Yes 2. Wait 3. Yes 4. Ok". So the
+work is committed and pushed; the change waits for the next release, and
+their folders keep 0.11; the second defect is tried by experiment. The two
+runtimes compared (`rt87\base`, `rt87\cand`) and the gate's 19 runs
+(`g78-p87-*`) were deleted at about 22:41 UTC, after a look that no process ran
+from them; the logs stay in `rt87`, and the other gates' runs (133 folders)
+were not touched.

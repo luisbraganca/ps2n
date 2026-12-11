@@ -52,6 +52,7 @@ pcsx2/FPU.cpp | the self-test: the FPU, interpreted
 pcsx2/COP0.cpp | ops_cop0.h
 pcsx2/COP2.cpp | the EE's COP2, interpreted
 pcsx2/MMI.cpp | the self-test: the multimedia instructions, interpreted
+pcsx2/VU0micro.cpp | patches/pcsx2 0005 (vu0DenormalizeMicroStatus; it goes when PCSX2 has the correction, ADR 0087); how a VU0 micro program is started
 pcsx2/VU0* | PCSX2's VU0 interpreter and the EE's COP2 through it: runtime/ops_vu0.cpp
 pcsx2/VU1* | PCSX2's VU1 interpreter: the tests' stock-interp configuration
 pcsx2/VUops* | PCSX2's VU interpreters' instructions

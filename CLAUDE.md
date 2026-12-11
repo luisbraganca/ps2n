@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-09. This section is replaced when it changes, never added to.
+As of 2026-12-11. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -119,12 +119,16 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   compiled again but what Jak 3's session `20261209-114807` had lost, its line
   taken out of `captures\merged.txt` at their word; Jak 3 counts once more
   after its next session of 3 minutes (`work\count-again.txt`).
-- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with four
+- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with five
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
-  v2.9.201; and ADR 0078's two. The newest on 2026-11-30, v2.9.206, is not
-  looked into, at the maintainer's word. The module version is 9 since 0.7
-  (ADR 0074, ADR 0075).
+  v2.9.201; ADR 0078's two; and since 2026-12-11 ADR 0087's, in no release
+  yet: the correction of the maintainer's issue 15185, which had no reply in
+  30 days, so that a VU0 micro program starts with the current status flags,
+  the one change that alters a result of a run. A newer PCSX2 is not looked
+  into, at the maintainer's word (2026-11-30); on 2026-12-11 the newest was
+  v2.9.226, and v2.9.204 has PCSX2's correction of their issue 15223. The
+  module version is 9 since 0.7 (ADR 0074, ADR 0075).
 - **Games tried, eleven:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3, Primal and Silent Hill 2 – Director's Cut, European
   releases; Resident Evil – Code: Veronica X, Secret Agent Clank, SSX Tricky
@@ -142,7 +146,8 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   described so.
 - **Tests:** 1,440 in the development trees on both systems; 1,501 (Windows)
   and 1,500 (Linux) in the trees a release is made from, where thirteen
-  comparisons are disabled; none skipped (0.11's release trees, 2026-12-09).
+  comparisons are disabled; none skipped (0.11's release trees, 2026-12-09;
+  the same with ADR 0087's change, 2026-12-11).
   Since ADR 0082 those trees have the `modules-swapped` kind, 72 tests (0.9's
   had 1,429 and 1,428, twelve disabled); since ADR 0084 `unit/host` holds the
   notice's rule.
@@ -166,10 +171,10 @@ As of 2026-12-09. This section is replaced when it changes, never added to.
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
   (`b542370`), used for 0.5 to 0.11; this file cut.
-- **Dates:** from 2026-12-11, read whether PCSX2's issue 15185 has a reply,
-  and tell the maintainer (ADR 0010); issue 15223, opened on 2026-11-22,
-  likewise from 2026-12-22; issue 15292, opened on 2026-12-06, from
-  2027-01-05.
+- **Dates:** from 2027-01-05, read whether PCSX2's issue 15292, opened on
+  2026-12-06, has a reply, and tell the maintainer (ADR 0010). Issue 15185 had
+  none in its 30 days, and its correction is carried (ADR 0087); PCSX2
+  corrected issue 15223 itself, in v2.9.204.
 
 ## Rules for every session
 

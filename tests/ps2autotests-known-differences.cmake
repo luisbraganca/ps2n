@@ -20,9 +20,14 @@ set(PS2AUTOTESTS_NO_STOCK_RUN
 )
 
 # Stock PCSX2 with its recompilers, BIOS SCPH-70004 v2.00 (v2.9.170 on
-# 2026-11-10, v2.9.189 the same on 2026-11-22; v2.9.198 on 2026-11-27): 40 of
-# 55 programs match the console. (cpu/ee/lsu matches since v2.9.198, whose
-# recompiler's LWR keeps the upper half.)
+# 2026-11-10, v2.9.189 the same on 2026-11-22; v2.9.198 on 2026-11-27): 41 of
+# 55 programs match the console since 2026-12-11. "Stock" here is PCSX2 with
+# PS2Native's changes to its code (patches/pcsx2), as in every tree but the one
+# stock PCSX2 is timed on. (cpu/ee/lsu matches since v2.9.198, whose
+# recompiler's LWR keeps the upper half; vu/lower/integer since change 0005,
+# with which a VU0 micro program starts with the current status flags, as on
+# the console. PCSX2's own code starts it without them, docs/adr/0087, and
+# prints one line of that program otherwise: the zero flag lost.)
 set(PS2AUTOTESTS_DIFFERS_stock-jit
 	cpu/ee/branchdelay          # a branch in a branch's delay slot
 	cpu/ee_cop0/performance     # performance counter control register bits
@@ -38,15 +43,16 @@ set(PS2AUTOTESTS_DIFFERS_stock-jit
 	dma/vif/unpack              # UNPACK with no data
 	vu/games/triace             # one result differs in its last bit
 	vu/lower/efu                # EATAN
-	vu/lower/integer            # a VU0 micro program starts without the current status flags: the bug in
-	                            # vu0DenormalizeMicroStatus described at this program's entry further down
 )
 
 # Stock PCSX2 with its interpreters, the same BIOS, versions and dates:
 # 38 of 55 programs match the console.
 #
-# Against the recompilers: cpu/ee_simd/funnel and cpu/ee_simd/muldiv do not
-# match the console here; PCSX2's two implementations disagree on those two.
+# Against the recompilers: cpu/ee_simd/funnel, cpu/ee_simd/muldiv and
+# vu/lower/integer do not match the console here; PCSX2's two implementations
+# disagree on those three (on the third since change 0005, which corrects what
+# the recompilers start a micro program with; the interpreter's difference is
+# another defect, below).
 # (Until v2.9.198 they also disagreed on cpu/ee/lsu and vu/lower/integer,
 # which matched here, and cpu/ee_fpu/transfer, which did not.)
 set(PS2AUTOTESTS_DIFFERS_stock-interp
@@ -66,9 +72,21 @@ set(PS2AUTOTESTS_DIFFERS_stock-interp
 	dma/vif/unpack
 	vu/games/triace
 	vu/lower/efu
-	vu/lower/integer            # since v2.9.198, as stock-jit: CTC2 leaves the current status flags here too, as
-	                            # on the console, which uncovers vu0DenormalizeMicroStatus, described at
-	                            # ps2n-ee's entry for this program further down
+	# Since v2.9.198, whose CTC2 leaves the current status flags here too, as on
+	# the console: every line of this program shows the zero flag's sticky copy
+	# set (st=+0040). PCSX2's VU interpreter puts the flag reads FCGET, FMOR and
+	# FSOR in its FMAC pipeline as it puts arithmetic, and an entry leaving the
+	# pipeline sets the sticky copies of the flags the VU computed last
+	# (VUops.cpp, _vuFMACflush and _vuFlushAll); at a micro program's start those
+	# are the status register's (VU0micro.cpp, vu0ExecMicro). The program clears
+	# the sticky flags with CTC2 while the zero flag stays set, and its exit code
+	# reads the flags with FCGET, FMOR and FSOR: the first sets the zero flag's
+	# sticky copy before the last reads it. On the console a flag read sets
+	# nothing. Found by reading PCSX2's code on 2026-12-11 (docs/adr/0087), when
+	# change 0005, which this entry had named as the cause, left it as it was:
+	# that change is to what the recompilers start a micro program with, which
+	# the interpreter does not use.
+	vu/lower/integer
 )
 
 # PS2Native's EE provider, with the IOP and the VUs on PCSX2's recompilers,
@@ -76,7 +94,7 @@ set(PS2AUTOTESTS_DIFFERS_stock-interp
 # instructions, loads and stores, the FPU, the multimedia instructions, the
 # COP0 transfers and the transfers to and from VU0 itself; the VU0
 # instructions and the rest of COP0 call PCSX2's interpreter functions.
-# 40 of 55 programs match the console, as many as stock-jit (more than either
+# 41 of 55 programs match the console, as many as stock-jit (more than either
 # stock configuration until v2.9.198).
 #
 # Against stock-jit (the output differs on one of the 54 programs it
@@ -109,15 +127,14 @@ set(PS2AUTOTESTS_DIFFERS_ps2n-ee
 	dma/vif/unpack              # the core: UNPACK with no data
 	vu/games/triace             # the core: one result of the VU recompiler differs in its last bit
 	vu/lower/efu                # the core: EATAN and other EFU results of the VU recompiler
-	# As stock-jit, one line. Cause, confirmed by experiment on 2026-11-11: PCSX2's
-	# vu0DenormalizeMicroStatus (pcsx2/VU0micro.cpp) shifts right by 11 and 14
-	# where mVUallocSFLAGd, which it was copied from, shifts left, so a VU0 micro
-	# program starts without the current status flags. CTC2 leaves those flags
-	# in the register, as on the console (cpu/vu0_macro/transfer), so the EE
-	# and the micro program then read different values. This program matched
-	# while CTC2 was PCSX2's interpreter function, which overwrites all 32 bits
-	# and so hid the core's bug.
-	vu/lower/integer
+	# vu/lower/integer matches since 2026-12-11, with change 0005. Until then it
+	# printed one line as stock-jit did: PCSX2's vu0DenormalizeMicroStatus
+	# (pcsx2/VU0micro.cpp) shifts right by 11 and 14 where mVUallocSFLAGd, which
+	# it was copied from, shifts left, so a VU0 micro program started without
+	# the current status flags, which CTC2 leaves in the register, as on the
+	# console (cpu/vu0_macro/transfer): the EE and the micro program read
+	# different values. Confirmed by experiment on 2026-11-11; the change shifts
+	# left (docs/adr/0010, 0087).
 )
 
 # The same provider running each program's code compiled ahead of time. A

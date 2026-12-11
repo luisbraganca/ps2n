@@ -1,0 +1,42 @@
+PS2Native's change to PCSX2 number 5: a VU0 micro program starts with the
+current status flags.
+
+Made on 2026-12-11 for PCSX2 v2.9.198, at the maintainer's word (docs/adr/0087
+in PS2Native's repository). They reported the defect to PCSX2 on 2026-11-11,
+as PCSX2's issue 15185, and had decided that its correction is carried here if
+the report had no reply in 30 days (docs/adr/0010); it had none. It is
+PS2Native's own, not PCSX2's: PCSX2's source as PCSX2 released it is the
+submodule third_party/pcsx2, which this is applied to a copy of when
+PS2Native's runtime is built. Licence: PCSX2's, GPL-3.0-or-later.
+
+What it changes. pcsx2/VU0micro.cpp, vu0DenormalizeMicroStatus, with which
+vu0ExecMicro gives a VU0 micro program, as it starts, the status flags in the
+layout PCSX2's VU recompiler keeps them in. Its comment says it is taken from
+mVUallocSFLAGd (x86/microVU_Alloc.inl), which shifts the register left by 11
+and by 14; it shifted right, so a micro program started without the six
+current flags and four of the six sticky ones. This shifts left, as
+mVUallocSFLAGd does, and as the EE recompiler's CTC2 to the status register
+(x86/microVU_Macro.inl) and PS2Native's (runtime/ops_cop2.cpp) do.
+
+Why. ps2autotests' vu/lower/integer, recorded on a console, reads the status
+flags, starts a micro program and compares what the program saw with them: on
+the console they are the same; under PCSX2's recompilers the zero flag is lost.
+
+What it changes of a run: a VU0 micro program that starts while one of those
+flags is set has it, as on the console; what the program reads of its flags,
+and the status register it leaves, follow from that. So it is not applied to
+the tree stock PCSX2 is timed on, and in every other tree the tests' "stock"
+configurations run with it. It goes when PCSX2's own code has the correction:
+v2.9.226, the newest on 2026-12-11, does not.
+
+--- a/pcsx2/VU0micro.cpp
++++ b/pcsx2/VU0micro.cpp
+@@ -22,7 +22,7 @@
+ static __fi u32 vu0DenormalizeMicroStatus(u32 nstatus)
+ {
+ 	// from mVUallocSFLAGd()
+-	return ((nstatus >> 3) & 0x18u) | ((nstatus >> 11) & 0x1800u) | ((nstatus >> 14) & 0x3cf0000u);
++	return ((nstatus >> 3) & 0x18u) | ((nstatus << 11) & 0x1800u) | ((nstatus << 14) & 0x3cf0000u);
+ }
+ 
+ static __fi void vu0SetMicroFlags(u32* flags, u32 value)

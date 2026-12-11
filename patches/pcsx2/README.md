@@ -14,6 +14,7 @@ PCSX2's licence, the GNU General Public License, version 3 or later.
 | `0002-fullscreenui-settings-includes-sstream` | 2026-11-27 | `pcsx2/ImGui/FullscreenUI_Settings.cpp` includes `<sstream>`, which it uses and, since PCSX2 v2.9.196, no longer gets through `common/StringUtil.h`. Without it PCSX2's source does not compile on Linux here (Ubuntu 22.04's libstdc++). It changes nothing a run does, and so stock PCSX2's tree is built with it too ([docs/adr/0062](../../docs/adr/0062-ps2native-moves-to-pcsx2-2-9-198-carrying-a-missing-include.md)). It goes when PCSX2's own code includes it: PCSX2 does since v2.9.201 (its commit of 2026-11-28), so it goes when PS2Native moves to that version or later. |
 | `0003-the-hand-off-to-the-vu-and-gs-threads-without-shared-cache-lines` | 2026-12-05 | The VU thread's ring has its two private cursors, the VU thread's read position and the EE thread's write position, on a cache line of its own each, instead of on the one `VU_Thread` keeps them on with the work semaphore both threads signal, so that the line no longer moves between their cores at every word read and every item written; the EE thread keeps the read position it loaded last and uses it where it shows the room, as `MTGS::GenericStall` does for the GS thread's. What the rings hold, and every decision taken from them, are unchanged ([docs/adr/0078](../../docs/adr/0078-speed-pcsx2s-own-work-on-the-cpu-thread-with-patches-to-pcsx2-measured-first.md)). |
 | `0004-the-ipus-colour-conversion-two-rows-at-a-time` | 2026-12-05 | The films' colour space conversion (`pcsx2/IPU/yuv2rgb.cpp`) in AVX2's two 128-bit halves, two luma rows at a time, in the build of the file for processors that have it: each half computes exactly what PCSX2's SSE2 steps compute for its row, held to them byte for byte (ADR 0078). |
+| `0005-a-vu0-micro-program-starts-with-the-current-status-flags` | 2026-12-11 | `vu0DenormalizeMicroStatus` (`pcsx2/VU0micro.cpp`) shifts the status register left, as `mVUallocSFLAGd`, which it was taken from, does: a VU0 micro program starts with the current status flags, as on the console, where PCSX2 starts it without the six current flags and four of the six sticky ones. The maintainer reported the defect to PCSX2 (its issue 15185) and decided that its correction is carried here if the report had no reply in 30 days; it had none ([docs/adr/0087](../../docs/adr/0087-vu0-micro-programs-start-with-the-current-status-flags-the-correction-carried-after-30-days.md)). The one change here that alters a result of a run: the console-recorded `vu/lower/integer` prints the console's line with it. It goes when PCSX2's own code has the correction. |
 
 - **They are PS2Native's, not PCSX2's.** A run that is compared with stock
   PCSX2 for time is compared with PCSX2 built without them
@@ -22,6 +23,13 @@ PCSX2's licence, the GNU General Public License, version 3 or later.
   does. Such a change says so on a line of its own in its header, "Stock
   PCSX2's tree is built with it too.", which `cmake/ps2n-pcsx2-patches.cmake`
   reads: without it that tree would not build.
+- **Change 0005 alters a result of a run,** with the maintainer's word on
+  that too: a VU0 micro program starts with the current status flags. Held to
+  the runtime without it, the four timed sessions were the same at every
+  fingerprint of the whole session, and in their first 600 frames at every
+  sync point in place and in time; only Jak and Daxter's VU0 registers differ
+  (docs/app-log.md, 2026-12-11). So the timings against PCSX2 built without it
+  still compare the same runs.
 - **Each is decided by the maintainer** before it is here
   ([docs/adr/0050](../../docs/adr/0050-pcsx2s-vu-thread-not-woken-where-it-is-not-in-use-ps2natives-first-change-to-pcsx2s-code.md)),
   and goes when the PCSX2 pinned here no longer needs it.
