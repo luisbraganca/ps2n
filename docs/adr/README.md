@@ -1603,8 +1603,9 @@ The numbers are the records' own; each is in the list below.
   PS2Native's fifth change to PCSX2's code, the first that alters a result of
   a run: `vu/lower/integer` prints the console's output with it in every
   configuration but PCSX2's interpreters', where a second defect of PCSX2's,
-  in its VU interpreter, found then, still shows. Of the four timed sessions
+  in its VU interpreter, still shows: lower instructions that compute no
+  flags, `SQ` among them, set the sticky flags there. Found then, and
+  confirmed at their "4. Ok" by a trial change. Of the four timed sessions
   only Jak and Daxter's VU0 registers differ with it. At their "2. Wait" it
-  waits for the next release, and their folders keep 0.11 until then; at
-  their "4. Ok" the second defect is tried by experiment. Their third
-  question, a newer PCSX2, had no answer: PS2Native stays on v2.9.198.
+  waits for the next release, and their folders keep 0.11 until then. Their
+  third question, a newer PCSX2, had no answer: PS2Native stays on v2.9.198.

@@ -12900,7 +12900,8 @@ Without signing in, at 21:34 UTC:
   PCSX2's interpreter only, which no configuration of PS2Native's runs (the
   `interpreters` tests hold PS2Native's own VU interpreter to its reference,
   and pass); not tried by experiment, and not reported to PCSX2. The entry now
-  gives this cause.
+  gives this cause. (Which instructions set the flag was wrong here: "The
+  second defect tried", below.)
 
 ### The four timed sessions held to the runtime without it (2026-12-11)
 
@@ -12969,3 +12970,48 @@ runtimes compared (`rt87\base`, `rt87\cand`) and the gate's 19 runs
 (`g78-p87-*`) were deleted at about 22:41 UTC, after a look that no process ran
 from them; the logs stay in `rt87`, and the other gates' runs (133 folders)
 were not touched.
+
+### The second defect tried (2026-12-11)
+
+At the maintainer's "4. Ok" (ADR 0087), trial changes to PCSX2's
+`pcsx2/VUops.cpp`, each in a folder of its own under
+`build\measure\pcsx2-trial`, made from two copies of the file with LF endings.
+Each was given to the development tree (`build.ps1 -Pcsx2Trial`), the
+`stock-interp` configuration's 73 tests run, and the trial taken away
+(`-Pcsx2Trial none`) and the tree built again and the same tests run, in one
+script on the hidden desktop (`build\measure\rt87\trial87.ps1`,
+`trial87b.ps1`; each build under 10 s, each test run 20 s). The development
+tree rather than a tree of its own, as `docs/development.md` asks of a trial:
+a trial that changes nothing measured needs only its tests, and a tree of its
+own would have been built whole; the session's choice, for the maintainer to
+decide otherwise.
+
+- **`vu-flag-reads`, 22:52 UTC:** `FCGET`, `FMOR` and `FSOR` given no pipe
+  (`VUPIPE_NONE` in `_vuRegsFCGET` and the others). `VUops.cpp` compiled from
+  the patched copy. The program's output was the same, line for line, as
+  without the trial: 144 of 167 lines unlike the console's. All 73 tests
+  passed as before.
+- **`vu-lower-entries`, 22:56 UTC:** `SQ` as well. The program printed the
+  console's output, every line, so its test failed for matching where it is
+  listed as differing; the other 72 passed as before.
+- **After each,** without the trial: the 73 tests passed, the program's output
+  again 144 lines unlike the console's; the tree's cache names no trial
+  (`PS2N_PCSX2_TRIAL_PATCHES` empty) and `VUops.cpp` is compiled from PCSX2's
+  source again.
+
+So the reading of earlier the same day named the wrong instructions. PCSX2's
+VU interpreters put in the FMAC pipeline, beside the arithmetic, the lower
+instructions `LQ`, `SQ` and their `D` and `I` forms, `MFIR`, `MTIR`, `MR32`,
+`MFP`, the R register's and the flag instructions (the `_vuRegs` functions),
+and a pair of instructions makes an entry when either is in it
+(`_vu0Exec`, `VU0microInterp.cpp`). Every entry leaving the pipeline writes
+the status flag from the flags the VU computed last, setting the sticky copies
+of the current ones. The exit code of ps2autotests' VU programs
+(`tests/vu/test_runner.cpp`, `RunnerExit`) stores the 32 vector registers with
+`SQ` before it reads the flags with `FCGET`, `FMOR` and `FSOR`, so the first
+store's entry sets the zero flag's sticky copy; by reading, the flag reads'
+entries would set it too, but the stores' leave first. The instructions the
+program tests, and those that set its registers, are all integer ones (`IADD`
+to `ISUBIU`, `ILW`), which PCSX2 puts in no such pipeline. The entry in
+`tests/ps2autotests-known-differences.cmake` gives this cause; the trial
+patches stay in `build\measure\pcsx2-trial`.

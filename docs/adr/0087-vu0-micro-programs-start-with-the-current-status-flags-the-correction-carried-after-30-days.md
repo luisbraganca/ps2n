@@ -108,13 +108,15 @@ docs/app-log.md, "PCSX2's issue 15185 after 30 days: its correction carried
   and in every configuration of PS2Native's, and is off their lists of known
   differences.
 - **In `stock-interp`, PCSX2's interpreters, the program still differs,** by
-  another defect of PCSX2's, found by reading its code: its VU interpreter
-  puts the flag reads `FCGET`, `FMOR` and `FSOR` in its FMAC pipeline, and an
-  entry leaving it sets the sticky copies of the flags the VU computed last,
-  at a micro program's start the status register's. The cause written for
-  this difference on 2026-11-27, when PCSX2 v2.9.198 was tried (ADR 0061), was
-  15185, and was wrong. No configuration of PS2Native's runs that interpreter.
-  Not reported to PCSX2.
+  another defect of PCSX2's: its VU interpreter puts in its FMAC pipeline
+  lower instructions that compute no flags, `SQ` and the flag reads `FCGET`,
+  `FMOR` and `FSOR` among them, and an entry leaving the pipeline sets the
+  sticky copies of the flags the VU computed last, at a micro program's start
+  the status register's. (Written first, from reading, with the three flag
+  reads alone; corrected by the experiment, "The second defect tried",
+  below.) The cause written for this difference on 2026-11-27, when PCSX2
+  v2.9.198 was tried (ADR 0061), was 15185, and was wrong. No configuration
+  of PS2Native's runs that interpreter. Not reported to PCSX2.
 - **The four timed sessions, held to 0.11's runtime:** Gran Turismo 3's,
   Agent Under Fire's and Killzone's the same at every sync point and every
   fingerprint. Jak and Daxter's VU0 registers differ, from sync point
@@ -162,3 +164,34 @@ How it is read:
   (`build\measure\pcsx2-trial`; docs/development.md, "Build"), and what it
   shows is written here and beside the program's entry in
   `tests/ps2autotests-known-differences.cmake`.
+
+## The second defect tried (2026-12-11)
+
+At the maintainer's "4. Ok", two trial changes to PCSX2's code, never kept
+(`build\measure\pcsx2-trial`), each given to the development tree, its
+`stock-interp` tests run, and taken away in the same run; after each, the
+tree was built again without it and the same 73 tests passed as before:
+
+- **The three flag reads out of the FMAC pipeline** (`FCGET`, `FMOR` and
+  `FSOR` given no pipe): nothing changed. The program printed the same, line
+  for line, as without the trial.
+- **`SQ` out of it as well:** the program printed the console's output, every
+  line, under PCSX2's interpreters, and no other program of that
+  configuration changed its result.
+
+So the cause, read again in PCSX2's code: its VU interpreters put in the FMAC
+pipeline, beside the arithmetic, the lower instructions `LQ`, `SQ` and their
+`D` and `I` forms, `MFIR`, `MTIR`, `MR32`, `MFP`, the R register's and the flag
+instructions (`VUops.cpp`, the `_vuRegs` functions), and every entry leaving
+the pipeline writes the status flag from the flags the VU computed last,
+setting the sticky copies of the current ones (`_vuFMACflush`,
+`_vuFlushAll`). The program's exit code stores the 32 vector registers with
+`SQ` before it reads the flags, so the first store's entry sets the zero
+flag's sticky copy. On the console a store or a flag read sets no flag. The
+reading written first, and told to the maintainer, named the three flag
+reads alone: by reading, their entries would set it too, but the stores'
+leave the pipeline first. `tests/ps2autotests-known-differences.cmake` gives
+the cause as now found.
+
+It is in PCSX2's VU interpreters only, which no configuration of PS2Native's
+runs. Whether PCSX2 is told is the maintainer's to decide (ADR 0010).

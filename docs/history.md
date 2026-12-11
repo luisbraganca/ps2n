@@ -1229,9 +1229,11 @@ program starts with the flags the console starts it with. The
 console-recorded test it cost matches the console with it in every
 configuration of PS2Native's, and in PCSX2's own with its recompilers as
 PS2Native builds them. With PCSX2's interpreters the test still differs, by a
-second defect of PCSX2's, in its VU interpreter, found on the way; the cause
-written for that difference on 2026-11-27 had been the first, and was wrong.
-Of the four timed sessions only Jak and Daxter's changes with it, in VU0's
-registers alone: its place, its time, the EE's registers, its pictures and
-its sound are as they were. PCSX2 had corrected the maintainer's issue 15223
-itself, in v2.9.204. docs/app-log.md, "PCSX2's issue 15185 after 30 days".
+second defect of PCSX2's, in its VU interpreter, found on the way and
+confirmed by a trial change; the cause written for that difference on
+2026-11-27 had been the first, and was wrong, and so was the first reading of
+the second. Of the four timed sessions only Jak and Daxter's changes with it,
+in VU0's registers alone: its place, its time, the EE's registers, its
+pictures and its sound are as they were. PCSX2 had corrected the maintainer's
+issue 15223 itself, in v2.9.204. docs/app-log.md, "PCSX2's issue 15185 after
+30 days".

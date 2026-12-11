@@ -74,18 +74,24 @@ set(PS2AUTOTESTS_DIFFERS_stock-interp
 	vu/lower/efu
 	# Since v2.9.198, whose CTC2 leaves the current status flags here too, as on
 	# the console: every line of this program shows the zero flag's sticky copy
-	# set (st=+0040). PCSX2's VU interpreter puts the flag reads FCGET, FMOR and
-	# FSOR in its FMAC pipeline as it puts arithmetic, and an entry leaving the
-	# pipeline sets the sticky copies of the flags the VU computed last
-	# (VUops.cpp, _vuFMACflush and _vuFlushAll); at a micro program's start those
-	# are the status register's (VU0micro.cpp, vu0ExecMicro). The program clears
-	# the sticky flags with CTC2 while the zero flag stays set, and its exit code
-	# reads the flags with FCGET, FMOR and FSOR: the first sets the zero flag's
-	# sticky copy before the last reads it. On the console a flag read sets
-	# nothing. Found by reading PCSX2's code on 2026-12-11 (docs/adr/0087), when
-	# change 0005, which this entry had named as the cause, left it as it was:
-	# that change is to what the recompilers start a micro program with, which
-	# the interpreter does not use.
+	# set (st=+0040). PCSX2's VU interpreter puts in its FMAC pipeline, beside the
+	# arithmetic, lower instructions that compute no flags (LQ and SQ and their
+	# D and I forms, MFIR, MTIR, MR32, MFP, the R register's and the flag
+	# instructions: the _vuRegs functions of VUops.cpp), and every entry leaving
+	# the pipeline writes the status flag from the flags the VU computed last,
+	# setting the sticky copies of the current ones (_vuFMACflush, _vuFlushAll).
+	# At a micro program's start those are the status register's (VU0micro.cpp,
+	# vu0ExecMicro). The program clears the sticky flags with CTC2 while the zero
+	# flag stays set, and its exit code stores the vector registers with SQ
+	# before it reads the flags with FCGET, FMOR and FSOR: the first store's
+	# entry sets the zero flag's sticky copy. On the console a store or a flag
+	# read sets no flag. Confirmed on 2026-12-11 by trial changes to PCSX2's
+	# code, never kept (docs/adr/0087): with no pipeline entry for SQ, FCGET,
+	# FMOR and FSOR the program prints the console's output here, and no other
+	# program of this configuration changes its result; with none for the three
+	# flag reads alone, nothing changes. Until then this entry named change
+	# 0005's defect as the cause, which that change, to what the recompilers
+	# start a micro program with, did not alter here.
 	vu/lower/integer
 )
 
