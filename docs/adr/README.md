@@ -24,8 +24,8 @@ The numbers are the records' own; each is in the list below.
 | What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected) |
 | PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile) |
 | Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon) |
-| Commits, and sessions at work at once | 0018, 0020, 0021 |
-| AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
+| Commits, and sessions at work at once | 0018, 0020, 0021, 0086 |
+| AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end) |
@@ -1586,3 +1586,13 @@ The numbers are the records' own; each is in the list below.
     games tried; their folders given it and 0.10's release files deleted at
     their "Yes, give them 0.11 (Recommended)" and "Yes, delete them
     (Recommended)"; the website and the README moved to it.
+- [ADR 0086](0086-the-default-branch-renamed-away-and-back-for-githubs-list-of-contributors.md):
+  the maintainer's "Do the renames please" (2026-12-09), asked why Claude
+  still showed among the repository's contributors on GitHub after ADR 0020's
+  rewrite. No commit names Claude, and GitHub's API names the maintainer
+  alone; only the list the page's sidebar loads still named Claude. The
+  default branch was renamed from `main` to `main-tmp` and back, which was
+  reported to make GitHub build that list again; the repository is as
+  before. Twenty minutes after, the list still named Claude; on 2026-12-11 it
+  named the maintainer alone. When GitHub built it again, and whether the
+  renames made it do so, is not known.
