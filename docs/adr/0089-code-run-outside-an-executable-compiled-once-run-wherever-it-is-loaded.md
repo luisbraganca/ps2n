@@ -249,3 +249,18 @@ How it is read:
   `build\measure\logs`). The runtime's profile of play that the rehearsals
   made with ADR 0089's code gave way to 0.11's again
   (`build\pgo\runtime-windows-0.11.profdata`).
+
+Asked afterwards, the same morning, whether a sentence of the log found
+wrong after the push is corrected and pushed (recommended: yes), and whether
+every test runs again on the two Windows build trees built from `main` once
+ADR 0089's code was taken out, about 35 minutes (recommended: no, the next
+release runs them all), they answered:
+
+> 1. Yes
+> 2. No
+
+How it is read: the sentence, which said that the rehearsals changed none of
+the generated code of the three other training folders, is corrected and
+pushed: ADR 0089's first rehearsal compiled most of their files to other
+code. The trees built from `main` are not tested again before the next
+release.

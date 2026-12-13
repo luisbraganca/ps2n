@@ -13721,8 +13721,12 @@ it out 2. Yes 3. Delete" (ADR 0089, "The maintainer's answer"):
 
   The logs, the profiles and the scripts are kept. The runtime's profile of
   play is 0.11's again, the same file byte for byte
-  (`build\pgo\runtime-windows-0.11.profdata`), and the build trees are built
-  again from `main`. The three other training folders (`kit15\games`) keep
-  the programs the rehearsals gave them until the next release's rehearsal
-  brings them up to date, as it brings them all. None of their generated
-  code changed.
+  (`build\pgo\runtime-windows-0.11.profdata`), and the two Windows build
+  trees were built again from `main` (`rt89\rebuild89.log`). At the
+  maintainer's word they are not tested again before the next release, which
+  tests them all (ADR 0089, "The maintainer's answer"). The three other
+  training folders (`kit15\games`: primal, jakfirst, gt3first) keep ADR
+  0089's programs, which the rehearsals gave them, and the code those
+  compiled: 73, 70 and 67 of their 77 files came to other code than 0.11's
+  in the first rehearsal. The next release's rehearsal brings them up to
+  date, as it brings all seven, and compiles again what its programs change.
