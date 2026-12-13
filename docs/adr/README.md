@@ -28,7 +28,7 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085 |
@@ -1622,3 +1622,17 @@ The numbers are the records' own; each is in the list below.
   change 5, and their folders keep 0.11. The second of the three things put
   to them, a first session timed on their laptop, is not taken up for now;
   the third is ADR 0089.
+- [ADR 0089](0089-code-run-outside-an-executable-compiled-once-run-wherever-it-is-loaded.md):
+  the same "Work on 1 and 3", against the session's "not now": code a game
+  runs outside its executable is compiled once and run wherever it is loaded,
+  so that Jak 3, which loads the same code at other addresses as it goes,
+  stops meeting it as new. Such code is compiled to run at any distance from
+  where it was met, the runtime finds it by what memory holds, and time is
+  counted as before, a block that the code cannot end where PCSX2's
+  recompiler ends it there being interpreted, as now. The module version goes
+  to 10. Built and measured on copies (2026-12-13): it halves the code Jak 3
+  meets as new and interprets two thirds less, the same runs, but Jak 3's
+  session takes 6.1% longer, Jak and Daxter's 2.0%, Gran Turismo 3's 0.7%,
+  and Jak 3's module is 6.2% bigger. Kept out at the maintainer's "1. Keep it
+  out" (2026-12-13): its code is on the branch `adr-0089` on the development
+  computer, not pushed, and the module version stays 9.

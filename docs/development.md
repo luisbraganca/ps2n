@@ -1275,6 +1275,22 @@ and `Use-ReadyModules` puts the `.pdb` files in place with the modules.
   with its own generated line and "in" the function it stands in. Without
   that, a third to a half of a game's compiled code was filed under the lines
   that call functions.
+- **What the compiler put into a function,** where a module grows: its
+  address from the `.pdb` (`llvm-pdbutil dump --publics`: an offset in section
+  1, past `0x1000` and the image base `0x180000000`), the addresses of its
+  instructions (`llvm-objdump -d --start-address --stop-address` of the
+  module), and each named by the function its line is in, the innermost
+  (`llvm-symbolizer --inlines --obj=<module>`), counted by name; all three in
+  the Visual Studio install's `VC\Tools\Llvm\x64\bin`. To try a change on one
+  generated file of a folder, compile it alone with the folder's own
+  `toolchain\bin\clang-cl.exe`, the options `CompileArguments` gives
+  (`wizard/platform.h`), its counts (`/clang:-fprofile-use=` its
+  `captures\profile.profdata`; left without `-Wno-profile-instr-out-of-date`,
+  the compiler says where they no longer match) and `/FIps2n/asm.h`, and count
+  each function's instructions (`llvm-objdump -d` of the object); from Git
+  Bash with `MSYS_NO_PATHCONV=1`, or its `/` options become paths. How ADR
+  0089's compiler was found putting whole functions into others
+  (docs/app-log.md).
 
 ## A release
 

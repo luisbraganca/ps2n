@@ -1250,3 +1250,20 @@ same runs with it, to the last register. It waits for the next release with
 the fifth. They had code a game loads at other addresses compiled once, to
 run wherever it is loaded, worked on too, against the session's "not now"
 (ADR 0089). docs/app-log.md, "PCSX2's correction of issue 15223 carried".
+
+ADR 0089 was built and measured on copies on 2026-12-12 and 13. Code a game
+runs outside its executable is compiled to run at any address, the copies of
+it captured at several addresses are compiled once, and the runtime finds it
+by what memory holds. Replayed on two copies of the maintainer's Jak 3
+folder, Jak 3's last session met half as much code as new and interpreted two
+thirds less, the run the same, but it took 6.1% longer, and the module came
+out 6.2% bigger. As first built it had taken 20% longer, through two faults
+that were corrected. Then the search for code that moved, and the compiler
+putting whole functions into others, cost Jak and Daxter 4.3% and Gran
+Turismo 3 1.8%; two changes halved that, to 2.0% and 0.7%, but took nothing
+off Jak 3's cost, two thirds of which is in the code that runs anywhere
+itself. Every test passes on both systems, and the four timed sessions are
+the same runs. Put to the maintainer, it was kept out at their word, its
+code on a branch of its own on the development computer, not pushed; ADR
+0088's change was committed and pushed alone. docs/app-log.md, "Code run
+outside an executable compiled once".

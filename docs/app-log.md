@@ -13104,3 +13104,625 @@ four passed.
   `rt88\cand`, about 200 MB), the gate's runs
   (`build\windows-clang\ps2n\tests\game\g78-p88-*`, 19 folders, 430 MB) and
   its twins of the timed folders.
+
+## Code run outside an executable compiled once (ADR 0089)
+
+The third thing the maintainer's "Work on 1 and 3" took up (ADR 0089,
+"Decision"): Jak 3's code, which it loads wherever its heap has room,
+compiled once for every address it is loaded at. Worked on against the
+session's recommendation (not now), and measured on copies before anything
+goes into a folder or a release.
+
+### The compiled code and the runtime (2026-12-11 to 12)
+
+As ADR 0089, "The design", and the execution model's "Wherever memory holds
+it" say:
+
+- **The recompiler** (`recompiler/src/codegen.cpp`) compiles the images of
+  code run outside the executable, the other versions' too, to run at any
+  address: each function takes, beside the PC, where it runs
+  (`ps2n::ee::Moved`: the distance from its home, and the table of its blocks
+  there; nothing at home), and every address of its own code is its home
+  address plus the distance (`ps2n_delta`). What a `J` or a `JAL` names stays
+  the address it names. A relative call or jump to another function goes, at
+  home, to the function compiled there itself, at its label, as the
+  executable's code does; elsewhere a call goes through the dispatcher, and a
+  jump to that function as far from where it was compiled, which the runtime
+  finds (`jumpMoved`) and remembers for the next (`callSites`). The
+  executable's code, the BIOS's and that of executables a program loads
+  itself are compiled as before.
+- **The runtime** (`runtime/ee_provider.cpp`) lists every leader of those
+  images by the fingerprint of its segment and finds a block there by the
+  words memory holds (`FindMoved`), checks it as any block (`IdentifyBody`, at
+  the distance), and runs it there only where compiled code can end it where
+  PCSX2's recompiler ends it (`PlacementFits`). What it makes for each place
+  (`MovedPlace`, one for each function and distance) it keeps for the run,
+  256 MB at most. The run's report counts the blocks found, the places, those
+  that did not fit and were interpreted, and the dispatcher's entries there.
+- **The module version** goes to 10 (`kGameModuleVersion`).
+- **A test program,** `tests/programs/relocate.s`, copies one routine to five
+  places and runs it at each, one of them across a 4 KB page boundary.
+  Compiled with what a run at one place reported (`relocate.one-place.toml`),
+  `programs/moved/relocate` finds 24 blocks of it at the four other places, in
+  4 places of its functions, and interprets the 2 of the place where a page
+  begins inside it, where the function has no label; the comparisons with the
+  interpreted run, with stock PCSX2 at its six EE cycle rates and with its
+  modules swapped mid-run (`programs/moved-*`) hold it to them. Compiled with
+  what a run at all five reported, `programs/rebuilt/relocate` runs it
+  compiled at every place.
+
+### Each version compiled once (2026-12-12)
+
+`foldCopies` (`recompiler/src/analysis.cpp`), as ADR 0089 says: each run of
+words captured at consecutive addresses, the largest first, goes where the
+same words are held already, in the same 256 MB, where it agrees with every
+word held there and shares 16 of them at least, with its blocks' starts and
+ends; one that a `J` or a `JAL` names stays where it is. Tried on copies of
+three folders (`build\measure\rt89\fold89.ps1`), 0.11's recompiler against the
+tree's, the code run outside the executable alone:
+
+| | Instructions, 0.11 | With the fold | C++, 0.11 | With the fold | Runs folded | The recompiler's time |
+|---|---:|---:|---:|---:|---:|---|
+| Jak 3 | 1,484,884 | 1,348,157 (−9.2%) | 267.2 MB | 268.2 MB | 5,508 | 5.7 s, 7.6 s |
+| Jak and Daxter | 423,223 | 399,991 (−5.5%) | 72.6 MB | 75.3 MB | 995 | 1.6 s, 2.1 s |
+| Gran Turismo 3 | 158,885 | 157,560 (−0.8%) | 28.8 MB | 32.0 MB | 157 (28 more named by a `JAL`, left) | 0.6 s, 0.7 s |
+
+- **The C++ does not shrink:** code compiled to run anywhere takes 10 to 12%
+  more of it for each instruction (Jak and Daxter 171.5 bytes, then 188; Gran
+  Turismo 3 181, then 203), for every address it writes as its home plus the
+  distance.
+- **Wider limits** (more places tried, fingerprints held at more places
+  followed) folded 141,148 of Jak 3's instructions where these fold 136,727,
+  in more time: not kept.
+- **What is left of Jak 3's copies:** blocks with the same words at other
+  addresses are 31% of its captured words (498,449), where whole runs are 9.5%.
+  The rest lie in runs that differ somewhere: a run folded only whole, so that
+  a function is not split between places, which would add a way through the
+  dispatcher at each split.
+- **What can never be found elsewhere:** Jak 3's code is GOAL's, compiled by
+  its own compiler, and much of it writes absolute addresses (`lui` and `ori`
+  of an address, stored into tables of methods; the code a file runs once when
+  it is loaded). Such code holds other words at each address it is loaded at,
+  and is new each time. So Jak 3 will keep meeting some new code.
+
+### Every test on Windows, and the rehearsal (2026-12-12)
+
+- **The development tree** (`rt89\tests89.ps1 -Trees dev`, on the hidden
+  desktop, 01:00 to 01:11 UTC): 1,493 passed, none failed, skipped or
+  disabled, the 53 new ones the relocation program's; the tools' unit tests 4.
+  The recompiler's unit tests (59) check the code compiled to run anywhere and
+  the fold (`code_captured_at_several_addresses_is_compiled_once`).
+- **The measurements' procedure, ADR 0075's,** for a change to the generated
+  code and its headers. Put aside first (`rt89\aside89.ps1`): the runtime of
+  the tree that makes modules as it stood, module version 9 with PCSX2's
+  changes 5 and 6 and 0.11's profile of play, in
+  `build\measure\runtimes\base89`; the four measurement copies, whole, as
+  `kit75\games\<game>-asis-base89`, counted on 2026-12-04 with the code they
+  still have (nothing of the generated code or its headers changed after ADR
+  0075's commit of that night); 0.11's profile as
+  `build\pgo\runtime-windows-0.11.profdata` (the rehearsal keeps the one it
+  replaces only where no earlier one is kept under its name).
+- **The rehearsal** (`release.ps1 -Rehearsal -Parts
+  first,training,profile,build,test`, 01:12 to 01:46 UTC,
+  `rt89\rehearsal89.log`): the tree built as it stands in 280 s; the seven
+  training copies brought up to date by its wizard and compiled by their own
+  `ps2n-remake --before-play` in 10 to 135 s each (Jak and Daxter's: 144 of
+  its 151 files that changed came to other code and were compiled; the VU's and
+  the IOP's modules came out as they were); the runtime's profile of play from
+  the seven runs on their new modules, each the session at every fingerprint
+  compared (577 s); the tree built with it in 70 s; and every test of the tree
+  that makes modules: 1,569 passed, none failed, skipped or disabled, in
+  722 s, the 55 new ones the relocation program's (`modules-swapped` and
+  `moved-modules-swapped` among them); the tools' unit tests 4.
+- **The four measurement copies counted anew** (`rt89\count89.ps1`, 01:46 to
+  02:08 UTC): `work\count-again.txt` in each and its own `ps2n-remake` as after
+  a session, counting on the session in its folder (not the one timed). Each
+  counting run was the session at every fingerprint, in 170 to 475 s with the
+  compiles. Their game modules, against the copies put aside:
+
+  | | Put aside (version 9) | Counted anew (version 10) |
+  |---|---:|---:|
+  | Jak and Daxter | 35,002,368 bytes | 37,062,144 (+5.9%) |
+  | Gran Turismo 3 | 16,032,768 | 17,004,544 (+6.1%) |
+  | Agent Under Fire | 96,919,552 | 97,845,760 (+1.0%) |
+  | Killzone | 93,834,752 | 94,888,960 (+1.1%) |
+
+### The four timed sessions held to the runtime without it (2026-12-12)
+
+ADR 0078's gate on the copies (`rt89\gate89.ps1`, on the hidden desktop, 02:08
+to 02:20 UTC, `rt89\gate89.log`): the runtime and the copies put aside against
+the tree's runtime and the copies counted anew. All four passed.
+
+- **The sessions whole, with VU1 on the CPU thread,** the same EE cycles and
+  the same in every fingerprint line: Jak and Daxter's 56, Gran Turismo 3's
+  58, Agent Under Fire's 60, Killzone's 62.
+- **Their first 600 frames** the same at every sync point: 1,779,893,
+  3,689,361, 4,923,422 and 3,831,931.
+- **With the VU thread on,** the replays of Jak and Daxter's, Gran Turismo 3's
+  and Killzone's sessions the session at every one of their 167, 173 and 186
+  fingerprints.
+- **What the new runtime found at other addresses:**
+  - Jak and Daxter: a block found 4,485 times, in 1,783 places of its
+    functions (1,304 KB), the dispatcher entering such code 1,470,511 times;
+    16 blocks that end where the code has no label there, interpreted. Its
+    timed session meets code its copy's own session did not (the copy is
+    counted on another): interpreted, 2,281,429 of the EE's cycles before,
+    1,703,975 now (−25%); blocks run outside the executable where nothing was
+    compiled, 15,473 before, 12,708 now.
+  - Gran Turismo 3: 181 times, in 172 places (11 KB), entered 213,188 times,
+    none interpreted: its code is compiled once now, where the fold put it.
+  - Agent Under Fire and Killzone run no code outside their executables.
+
+### Every test inside WSL (2026-12-12)
+
+`rt89\linux89.ps1 -Tests` (01:46 to 02:18 UTC, beside the counting and the
+gate; logs `build\wsl\linux89-*.log`), the working tree carried into the clone
+(`-Sync tree`), both trees built (295 s and 375 s):
+
+- **The development tree:** 1,493 passed, none failed, skipped or disabled;
+  the tools' unit tests 4.
+- **The tree that makes modules:** 1,568 passed, none failed, skipped or
+  disabled; the tools' unit tests 4.
+- **The clone given back to its commit** after (`rt89\wsl89-clean.sh`, then
+  `rt88\wsl88-clean2.sh` for the three files of commits after `10f22cd` the
+  sync carried again): `10f22cd` with no change.
+
+### Jak 3 replayed: slower, and why (2026-12-12)
+
+`rt89\jak3-89.ps1`: two copies of the maintainer's Jak 3 folder, its last
+session (`20261211-153906`) taken out and what the others met gathered anew
+without it; one keeps 0.11's programs, the other is brought up to date by the
+wizard of a PS2Native folder made from the tree; each compiled whole by its
+own programs (145 s each). The session taken out, which neither was compiled
+for, replayed on each with the VU thread on, as it was played, a pace file
+each (`-Pace`).
+
+- **Both the session** at all 2,723 fingerprints, with the same EE cycles.
+- **Interpreted:** 0.14% of the EE's cycles with 0.11's code, 0.04% with the
+  tree's (-65%); blocks met for the first time 12,102 and 5,774; the worst
+  stretch of 300 frames 2.34% and 1.01%; stretches over 0.1%, 215 and 66.
+- **But slower:** 646 s with 0.11's code, 775 s with the tree's (+20%), every
+  stretch 13 to 28% slower.
+- **The dispatcher's entries:** 258,756,461 with 0.11's code, 5,398,369,758
+  with the tree's (21 times), of which 162,613,892 into code found at another
+  address: the rest into code at its home address. The gate's runs show it
+  too: Jak and Daxter 6,344,599 and 142,366,809, Gran Turismo 3 28,614,290
+  and 78,490,791; Agent Under Fire and Killzone, which run no code outside
+  their executables, the same.
+- **Why:** in code compiled to run anywhere, a relative branch out of a
+  function went through the runtime's `jump()` wherever the code ran, at home
+  too, where 0.11's code jumped to the function itself, at the label
+  (`PS2N_JUMP(fn, target)`: 6,747 places of Jak and Daxter's code outside its
+  executable, 4,260 of Gran Turismo 3's, 163 of Jak 3's). `jump()` enters
+  nothing but a function's start: it serves a function's `default:`, where a
+  return through another register than `$ra` may arrive. At any other label it
+  gives the PC back, every compiled frame on the stack is left, and each comes
+  back through the dispatcher when what it called returns.
+
+### The jumps fixed (2026-12-12)
+
+- **At home,** a relative call or jump to another function goes to the
+  function compiled there itself, at its label, as 0.11's code does
+  (`PS2N_CALL`, `PS2N_JUMP`; where nothing is compiled there, the PC goes back
+  to the dispatcher, as in 0.11's).
+- **Elsewhere,** a call goes through the dispatcher (`PS2N_CALL_DYNAMIC`), as
+  one through a register does; a jump goes to the function of the same image
+  compiled at its target, as far from where it was compiled, entered at the
+  label (`PS2N_JUMP_MOVED`, `ps2n::ee::jumpMoved`): the code jumped to is taken
+  to have moved with the code that jumps, and its label checks that memory
+  holds it there. The place found is remembered where the dispatcher
+  remembers the targets of calls (`callSites`), so the next such jump goes
+  there from compiled code itself. The run's report counts the jumps the
+  runtime found ("by its own jumps through the runtime").
+- **The test program** has a relative jump of that kind now: its routine's
+  last two instructions, which it returns through, are a second function, past
+  a word that never runs, and the first branches into it past its start. Its
+  captures made again from its first build's run; compiled with what a run at
+  one place reported, `programs/moved/relocate` finds 24 blocks at the four
+  other places, in 8 places of its functions (each of the two functions at
+  each), and the runtime finds the jump 4 times, once at each place, the
+  second round going there from compiled code; the comparisons with the
+  interpreted run and with stock PCSX2 at its EE cycle rates hold the jumps to
+  them. A unit test holds the generated code to it
+  (`code_run_outside_the_executable_goes_to_its_other_functions_itself_where_it_was_compiled`).
+- **Every test:** the development tree 1,493 passed, none failed, skipped or
+  disabled, the tools' unit tests 4 (a first run was cut short by Windows
+  Update's restart at 03:29, 1,425 passed and none failed by then); the
+  rehearsal again (`rt89\rehearsal89b.log`, 18:18 to 18:48): its update
+  compiled again 65 of Jak and Daxter's 147 files, 26 of Gran Turismo 3's
+  102, 1 of Killzone's 84 and none of the others'; every training run the
+  session at every fingerprint compared; the tree built with the profile, and
+  1,569 tests passed, none failed, skipped or disabled.
+
+### Code at its address and code from elsewhere in each other's way (2026-12-12)
+
+After the jumps were fixed, the copies counted anew and the gate passed again
+(`rt89\chain89.log`, 18:48 to 19:11), but Jak and Daxter's timed session
+still entered the dispatcher 8,418,123 times where the baseline's did
+6,344,599, and a label passed its block on to other code 5,006,621 times
+where the baseline's never did; Gran Turismo 3's 29,146,174 and 28,614,290,
+28,825 and 3. A count of where labels passed blocks on, built into the
+runtime for the purpose and taken out again (`rt89\diag89.ps1`, the timed
+sessions on twins of the copies), found three causes:
+
+- **One loop in two versions.** Code compiled at its own address ran there,
+  and so did the same code compiled elsewhere, which the runtime had found
+  there (`FindMoved`) where another block of the function differed from what
+  was compiled at home. Which code holds a block is decided by the first label
+  that asks; Jak and Daxter's loop that waits at `00721190` ended with one
+  block held by each, and every turn of it passed from one to the other and
+  back: 4,258,645 of the 5,006,621.
+- **Entries left on the code that passes on.** Where a label passed its block
+  on, the dispatcher's entry for that address and the target remembered there
+  for calls (`callSites`) still named the code that passes it on, and every
+  call went through it again: 117,119 times at `008F99A8` alone.
+- **Jumps into code compiled elsewhere.** Where the fold put a run of code at
+  another address, a relative branch into it from code compiled at home found
+  nothing compiled at its target there and gave the PC back to the
+  dispatcher, leaving every compiled frame; the code that follows a function's
+  end, the same in many functions, was the usual target. 3,784 such branches
+  in Jak and Daxter's code outside its executable, 2,744 in Gran Turismo 3's,
+  where 0.11's code jumped to the function itself.
+
+The changes, in the runtime and the generated code:
+
+- **Code at its own address first** (`blockStart`): a label of code run at
+  another address than it was compiled at asks first whether code compiled
+  where memory holds the block is that block, as the dispatcher already does
+  (`Lookup`); where it is, that code holds the block and runs.
+- **The entries follow** (`PointAt`): where a label passes its block on, the
+  dispatcher's entry there and the target remembered there name the code it
+  passes it on to.
+- **Such jumps through the runtime** (`codegen.cpp`, `transfer`): a relative
+  jump at home to where nothing was compiled goes where one elsewhere goes
+  (`PS2N_JUMP_MOVED`), and the runtime enters what memory holds there
+  compiled, as the dispatcher finds it, at the label, and remembers it
+  (`jumpMoved`, `JumpTo`); where there is nothing, the dispatcher. A unit test
+  holds the generated code to it.
+
+With them (the diagnostic build, the copies compiled again by the tree's
+wizard, `rt89\rehearsal89c.log`):
+
+| | Baseline | First fix | Second fix |
+|---|---:|---:|---:|
+| Jak and Daxter: dispatcher entries | 6,344,599 | 8,418,123 | 6,222,114 (−1.9%) |
+| passed on to other code | 0 | 5,006,621 | 139,076 |
+| entries into code from elsewhere | | 1,380,884 | 283,929 |
+| blocks met where nothing was compiled | 17,685 | 12,876 | 12,876 |
+| Gran Turismo 3: dispatcher entries | 28,614,290 | 29,146,174 | 28,614,690 |
+| passed on to other code | 3 | 28,825 | 2,119 |
+
+Each run the session at every fingerprint.
+
+### Every test, the counting and the gate, as it stands (2026-12-12)
+
+The count taken out, one step after another on the hidden desktop
+(`rt89\chain89b.ps1`, 19:40 to 20:56, `rt89\chain89b.log`):
+
+- **The rehearsal** (`rt89\rehearsal89d.log`): the tree built as it stands;
+  the training copies brought up to date by its wizard, nothing new to
+  compile; the runtime's profile of play made again from the seven runs, each
+  the session at every fingerprint compared (927 s, beside WSL's tests); the
+  tree built with it; 1,569 tests passed, none failed, skipped or disabled;
+  the tools' unit tests 4.
+- **The development tree:** 1,493 passed, none failed, skipped or disabled;
+  the tools' unit tests 4.
+- **The four copies counted anew** on the sessions in their folders, each
+  counting run the session at every fingerprint.
+- **The gate** (`gate89.ps1 -Label g89g`): all four passed. The sessions whole
+  the same in every fingerprint line (56, 58, 60 and 62), with the same EE
+  cycles; their first 600 frames the same at every sync point (1,779,893,
+  3,689,361, 4,923,422, 3,831,931); with the VU thread on, Jak and Daxter's,
+  Gran Turismo 3's and Killzone's the session at every one of their 167, 173
+  and 186 fingerprints.
+
+  | | Dispatcher entries, baseline | Now | Passed on, baseline | Now | Entries into code from elsewhere |
+  |---|---:|---:|---:|---:|---:|
+  | Jak and Daxter | 6,344,599 | 6,222,114 | 0 | 139,076 | 283,929 |
+  | Gran Turismo 3 | 28,614,290 | 28,614,690 | 3 | 2,119 | 2,843 |
+  | Agent Under Fire | 7,126,703 | 7,126,703 | 0 | 0 | |
+  | Killzone | 5,320,358 | 5,320,358 | 0 | 0 | |
+
+  Jak and Daxter's blocks met where nothing was compiled, 17,685 with the
+  baseline, 12,876 now; Gran Turismo 3's none on either.
+- **Every test inside WSL** (`rt89\linux89.ps1 -Tests`, 19:41 to 20:14,
+  beside the rehearsal; `build\wsl\linux89-*.log`): the development tree
+  1,493 passed, the tree that makes modules 1,568, none failed, skipped or
+  disabled; the tools' unit tests 4 in each. The clone given back to its
+  commit after (`rt89\wsl89-clean.sh`, `rt88\wsl88-clean2.sh`), and two empty
+  files the sync had carried there removed: `10f22cd` with no change.
+
+### Jak 3 replayed again (2026-12-12)
+
+`rt89\jak3-89.ps1`, the same two copies as before: the new one brought up to
+date by the wizard of the rehearsal's PS2Native folder and compiled whole
+(134 s; 0.11's copy 145 s); then each counted anew on the same session, the
+last left in it (`20261211-135457`, its first 10,800 frames, as a folder
+counts once more after its next session: 363 s and 384 s), so that their
+modules compare; then the session taken out of them, which neither was
+compiled for, replayed on each with the VU thread on, as it was played.
+
+| | 0.11's code | Compiled once |
+|---|---:|---:|
+| The session at every fingerprint | all 2,723 | all 2,723 |
+| Time | 662 s | 696 s (+5.1%) |
+| Interpreted, of the EE's cycles | 0.14% | 0.04% |
+| Instructions interpreted | 683,176,664 | 240,426,708 (−65%) |
+| Blocks met where nothing was compiled | 12,102 | 5,773 (−52%) |
+| Half seconds with code met for the first time | 1,991 of 4,538 | 1,870 |
+| The worst of them | 2.34% | 1.01% |
+| Dispatcher entries | 258,756,461 | 170,734,495 (−34%) |
+| Blocks passed on to another version | 311,114,266 | 328,899,600 |
+| `ps2n-game.dll`, counted on the same session | 111,016,448 bytes | 121,764,864 (+9.7%) |
+
+Code found at other addresses than it was compiled at: 11,026 blocks, in
+5,810 places of its functions (938 KB); 304 that end where the code has no
+label there, and 19,715 runs of blocks whose COP2 instruction PCSX2's
+recompiler decides otherwise at the new place, interpreted; the dispatcher
+entering such code 41,382,901 times, its own jumps 1,841,691.
+
+A third fewer entries into the dispatcher, two thirds less interpreted, and
+still 5% slower. The four timed games, next, show it where code runs outside
+the executable, and the profile why: most of it was the search of the list of
+places and what the compiler made of the code, not the code that runs anywhere
+itself.
+
+### The four timed games: slower where code runs outside the executable (2026-12-12)
+
+`time-turns.ps1 -Mark t89` (21:34 to 22:14, ten rounds, the VU thread on,
+alone on the computer, `rt89\turns89.log`): the runtime and the copies put
+aside against the tree's runtime and the copies counted anew.
+
+| | 0.11's code | Compiled once | Against 0.11's |
+|---|---:|---:|---:|
+| Jak and Daxter | 33.06 s | 34.48 s | +4.30%, standard error 0.13% |
+| Gran Turismo 3 | 18.85 s | 19.19 s | +1.79%, 0.12% |
+| Agent Under Fire | 21.35 s | 21.36 s | +0.03%, 0.09% |
+| Killzone | 32.51 s | 32.63 s | +0.35%, 0.14% |
+
+The two games that run code outside their executables slower, the two that
+run none as before; in each the CPU thread's processor time, not the VU's or
+the GS's.
+
+### Why: the lookup, and what the compiler made of the code (2026-12-12)
+
+One run of each side profiled (`rt89\prof89.ps1`, `ps2n-host -profile`), then
+copies of both sides compiled again by their own `ps2n-remake` with line tables
+(`rt89\lt89.ps1`, `PS2N_LINE_TABLES`, their counts kept) and profiled again:
+
+- **The lookup.** `FindMoved` took 2.2% of Jak and Daxter's run (512 of its
+  23,483 samples), nearly all of it in the search of the index: one binary
+  search over every leader of the images in use for each word of each block
+  it looks at, which is every block formed outside the executable where no
+  code compiled at its address holds it (Jak and Daxter forms 41,634 blocks in
+  its timed session); and of a block that ends short of its branch, up to
+  1,024 words past its end, to count it where it is such code. Gran Turismo
+  3's run shows none of it.
+- **The compiled code grew.** Jak and Daxter's `ps2n-game.dll` 35.0 MB with
+  0.11's code, 39.1 MB counted anew (+11.7%); Gran Turismo 3's 16.0 and
+  18.8 MB (+17.1%); their C++ 3% more. In one file of Jak and Daxter's code
+  outside its executable (`game_outside_at00720000`), 236,416 instructions
+  where 0.11's had 145,116 (+63%); in one function of it, `fn_00722628`,
+  42,357 where 5,690: the compiler had put the whole of `fn_00721F48`, which
+  it jumps to, into it, and more besides (the module's line tables, read with
+  `llvm-symbolizer --inlines`). At home, compiled code calls and jumps to
+  another function telling it that it runs at home (`PS2N_CALL`,
+  `PS2N_JUMP`, `nullptr` for where it runs); told so, the compiler sees every
+  `ps2n_moved ? … : …` and `+ ps2n_delta` of the callee fold away, takes the
+  callee for much shorter than it is, and puts far more of it into its callers
+  than it put of 0.11's code, by the same counts of play.
+
+That file compiled alone three ways, with the folder's own options and counts
+(`clang-cl` of its toolchain, `-fprofile-use` of its `captures`; no count of
+play went unused in any):
+
+| | Instructions |
+|---|---:|
+| 0.11's code | 145,116 |
+| Compiled once, as built | 236,416 (+63%) |
+| Told it runs at home by a value the compiler cannot see | 179,837 (+24%) |
+| Calls and jumps never put into the caller (`[[clang::noinline]]`) | 136,316 (−6%) |
+
+### The two changes (2026-12-12)
+
+- **Calls and jumps out of code run outside the executable** never put the
+  function they go to into the one they leave (`PS2N_JUMP_APART`,
+  `PS2N_CALL_APART` in `recomp.h`, written by `codegen.cpp`'s `transfer()` and
+  `call()`; the executable's code, the BIOS's and that of executables a
+  program loads itself as before). The unit tests hold the generated code to
+  it. 0.11's compiler put some functions into others there; none is now.
+- **A filter in front of the index** (`ee_provider.cpp`, `MovedFilterBits`):
+  each leader's key sets two bits of one 64-bit word, about 16 bits for each
+  leader; a word of memory whose key finds either bit clear is no leader's,
+  in one read, and is searched for only where both are set. The look also
+  stops at the longest segment of any leader in the index, past which no key
+  can match. What it finds is what it found.
+
+The first tried alone on copies (`rt89\apart89.ps1`: the timed copies given
+the tools' new generator and `recomp.h`, compiled by their own `ps2n-remake`
+with their own counts): Jak and Daxter's `ps2n-game.dll` 37.6 MB, Gran Turismo
+3's 16.4 MB; timed against both (`time-turns -Mark t89ap`, 22:41 to 23:10, ten
+rounds, the runtime without the filter):
+
+| | 0.11's code | As built | Calls kept apart |
+|---|---:|---:|---:|
+| Jak and Daxter | 33.21 s | 34.78 s (+4.73%, standard error 0.37%) | 34.40 s (+3.59%, 0.35%) |
+| Gran Turismo 3 | 18.90 s | 19.34 s (+2.34%, 0.14%) | 19.06 s (+0.84%, 0.29%) |
+
+### Every test, the counting and the gate, with both (2026-12-12 and 13)
+
+One step after another on the hidden desktop (`rt89\chain89c.ps1`, 23:11 to
+00:46, `rt89\chain89c.log`):
+
+- **The rehearsal** (`rt89\rehearsal89e.log`): the tree built as it stands
+  (481 s); the training copies brought up to date by its wizard, their own
+  `ps2n-remake` compiling again only the files whose code changed, 64 of
+  Jak and Daxter's 147 and 26 of Gran Turismo 3's 102, none of the other
+  five's; the runtime's profile of play made again from the seven runs, each
+  the session at every fingerprint compared (1,157 s, beside WSL's tests);
+  the tree built with it (191 s); 1,569 tests passed, none failed, skipped or
+  disabled (1,303 s); the tools' unit tests 4.
+- **The development tree:** 1,493 passed, none failed, skipped or disabled;
+  the tools' unit tests 4.
+- **The four copies counted anew** on the sessions in their folders, each
+  counting run the session at every fingerprint: Jak and Daxter's
+  `ps2n-game.dll` 37,558,784 bytes (0.11's code 35,002,368, +7.3%), Gran
+  Turismo 3's 16,400,384 (16,032,768, +2.3%), Agent Under Fire's and
+  Killzone's as before.
+- **The gate** (`gate89.ps1 -Label g89h`): all four passed, as before: the
+  sessions whole the same in every fingerprint line, with the same EE cycles;
+  their first 600 frames the same at every sync point; with the VU thread on,
+  the session at every fingerprint. What the runtime found and did is what it
+  found and did without the two changes, count for count (the table of
+  "Every test, the counting and the gate, as it stands").
+- **Every test inside WSL** (`rt89\linux89.ps1 -Tests`, 23:11 to 23:40,
+  beside the rehearsal; `build\wsl\linux89-*.log`): the development tree
+  1,493 passed, the tree that makes modules 1,568, none failed, skipped or
+  disabled; the tools' unit tests 4 in each. The clone given back to its
+  commit after (`rt89\wsl89-clean.sh`, `rt88\wsl88-clean2.sh`): `10f22cd` with
+  no change.
+
+### The four timed games with both (2026-12-13)
+
+`time-turns.ps1 -Mark t89c` (00:47 to 01:27, ten rounds, the VU thread on,
+alone on the computer, `rt89\turns89c.log`): the runtime and the copies put
+aside against the tree's runtime, its profile of play made again, and the
+copies counted anew.
+
+| | 0.11's code | Compiled once | Against 0.11's | Before the two changes |
+|---|---:|---:|---:|---:|
+| Jak and Daxter | 33.34 s | 33.99 s | +1.95%, standard error 0.24% | +4.30% |
+| Gran Turismo 3 | 18.94 s | 19.08 s | +0.70%, 0.17% | +1.79% |
+| Agent Under Fire | 21.49 s | 21.34 s | −0.71%, 0.13% | +0.03% |
+| Killzone | 32.66 s | 32.68 s | +0.06%, 0.17% | +0.35% |
+
+- **Where code runs outside the executable,** half the cost left: Jak and
+  Daxter 2%, its CPU thread 32.23 s of processor time and 32.84 s; Gran
+  Turismo 3 0.7%, 17.27 s and 17.42 s.
+- **Agent Under Fire,** which runs no such code and whose modules did not
+  change, 0.7% faster: the runtime's profile of play made again, and its code
+  laid out anew, not this work. So a profile made again moves a time by as
+  much, either way.
+- **Each run the session at every fingerprint,** but Agent Under Fire's, on
+  neither side, as with 0.11's runtime (its session is not repeatable with the
+  VU thread on).
+
+### Jak 3 with both (2026-12-13)
+
+`rt89\jak3-89-again.ps1` (01:28 to 01:59, `rt89\jak3-89f.log`): the new copy
+brought up to date by the rehearsal's wizard, compiled whole (139 s, all 688
+files to other code) and counted anew on the same session as before (369 s);
+then the session taken out replayed on both copies, one after the other, as
+before.
+
+| | 0.11's code | Compiled once |
+|---|---:|---:|
+| The session at every fingerprint | all 2,723 | all 2,723 |
+| Time | 652 s | 692 s (+6.1%) |
+| Interpreted, of the EE's cycles | 0.14% | 0.04% |
+| Blocks met where nothing was compiled | 12,102 | 5,773 |
+| Dispatcher entries | 258,756,461 | 170,734,495 |
+| Blocks passed on to another version | 311,114,266 | 328,899,600 |
+| Times compiled code was told to run a block | 6,103,356,601 | 6,117,824,535 |
+| `ps2n-game.dll`, counted on the same session | 111,016,448 bytes | 117,910,016 (+6.2%; 121,764,864 before the two changes) |
+
+What the runtime found and did is what it found and did before the two
+changes, count for count; only the time and the size moved. The two changes
+that halved the cost of Jak and Daxter and Gran Turismo 3 took nothing off
+Jak 3's: its 40 seconds go somewhere else. Neither side was ever behind the
+console's pace on the development computer (the notice due 0 times on each).
+
+### Jak 3's time, profiled (2026-12-13)
+
+`rt89\prof89j3.ps1` (02:00 to 02:23, `rt89\prof89-jak3-*.txt`): the session
+replayed once more on each copy's twin, profiled (`-TimeProfile`, 676
+samples a second of the CPU thread):
+
+| | 0.11's code | Compiled once | More |
+|---|---:|---:|---:|
+| The game's compiled code | 206,427 | 230,770 | +24,343 (+11.8%) |
+| PS2Native's runtime | 65,036 | 74,499 | +9,463 (+14.6%) |
+| The IOP's compiled code | 47,392 | 50,535 | +3,143 (+6.6%) |
+| PCSX2's core | 67,815 | 69,525 | +1,710 (+2.5%) |
+| The vector units' micro code | 9,071 | 9,055 | −16 |
+| Windows, drivers and other libraries | 44,999 | 42,521 | −2,478 (−5.5%) |
+| All | 440,740 (651.8 s) | 476,905 (705.2 s) | +36,165 (+8.2%) |
+
+- **Two thirds of it in the game's own compiled code,** the code that runs
+  anywhere, 11.8% longer.
+- **A quarter in the runtime,** most of it in `blockStart`: 11,218 samples
+  and 18,750. Where a label's block is held by another version of the code
+  (ADR 0057's layers), the label hands it on (`Known::other`): 311 million
+  times in the session with 0.11's code too. Each time now also points the
+  dispatcher's entry and the remembered target of calls there at the other
+  code (`PointAt`), two reads at random places of two large tables, which is
+  needed only the first time: about 30 ns each time, some 10 s. `dispatch`
+  4,108 and 5,807, with a third fewer entries.
+- **Less interpreting:** `ProviderExecute` 4,825 and 2,942, `RunRecBlock`
+  1,250 and 492.
+- **The IOP's code 6.6% longer,** which this work does not touch: from one
+  run to the next, or the game's longer code crowding the processor's caches;
+  one run of each does not tell.
+
+### Where in Jak 3's compiled code (2026-12-13)
+
+`rt89\lt89j3.ps1` (02:27 to 03:08, `rt89\lt89-jak3-*.txt`): copies of both
+copies compiled again by their own `ps2n-remake` with line tables (145 s and
+147 s), their counts kept; the session replayed once on each, profiled. The
+game's compiled code took 209,513 samples and 228,397 (+9.0%). By the kind of
+generated line:
+
+| | 0.11's code | Compiled once | More |
+|---|---:|---:|---:|
+| A function's entry and exit | 17,910 | 22,583 | +4,673 (+26%) |
+| Calls, jumps, returns, and lines of `if` | 22,173 | 25,957 | +3,784 (+17%) |
+| Other kinds of line | 6,296 | 10,211 | +3,915 |
+| The start of a block | 21,846 | 24,687 | +2,841 (+13%) |
+| The end of a block | 13,775 | 14,904 | +1,129 (+8%) |
+| Loads, stores, registers put back | 54,983 | 56,915 | +1,932 (+3.5%) |
+| The rest | 72,036 | 72,686 | +650 |
+| All | 209,019 | 227,943 | +18,924 (+9.1%) |
+
+- **Spread over the code, in no one place:** the 25 functions with the most
+  samples hold 3,525 of the 18,924. `askAbout`, which compares the words of
+  blocks in pages that are not write-protected 6 billion times a session,
+  holds 916 (18,058 and 18,974).
+- **What code that runs anywhere does more than 0.11's,** at every function,
+  call and block:
+  - at its entry, the distance and its table chosen;
+  - at a call or a jump, the test of the distance (a call or a jump of such
+    code is a line of `if`), and no function put into another;
+  - at a block, its address plus the distance;
+  - and more registers to keep.
+- **What follows:** a change to the runtime cannot take this away. Compiling
+  to run anywhere only the code met at several addresses could, for the
+  rest; how much of Jak 3's time is in code met at several addresses, no run
+  has said.
+
+### The maintainer's answers (2026-12-13)
+
+Asked whether it goes into a release (recommended: keep it out), whether ADR
+0088's change is committed and pushed alone (recommended: yes), and whether
+the measurement copies are deleted (recommended: yes), they answered "1. Keep
+it out 2. Yes 3. Delete" (ADR 0089, "The maintainer's answer"):
+
+- **Kept out:** ADR 0089's code, its tests, the test program and its part of
+  the execution model are committed on the branch `adr-0089` on the
+  development computer, after ADR 0088's change, and not pushed. `main` keeps
+  the module version at 9.
+- **ADR 0088's change** is committed and pushed alone, with the website's
+  tile of tests, its date and the README.
+- **Deleted** (`rt89\clean89.ps1`, 09:46, `rt89\clean89.log`):
+  - the copies the checks left in `build\measure`;
+  - the 111 runs in the development tree;
+  - the four timed copies compiled and counted with ADR 0089's code, the
+    copies put aside before it taking their place (0.11's programs), so that
+    they are as they were.
+
+  The logs, the profiles and the scripts are kept. The runtime's profile of
+  play is 0.11's again, the same file byte for byte
+  (`build\pgo\runtime-windows-0.11.profdata`), and the build trees are built
+  again from `main`. The three other training folders (`kit15\games`) keep
+  the programs the rehearsals gave them until the next release's rehearsal
+  brings them up to date, as it brings them all. None of their generated
+  code changed.

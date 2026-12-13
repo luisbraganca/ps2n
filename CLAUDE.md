@@ -43,6 +43,13 @@ As of 2026-12-13. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
+- **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
+  (2026-12-11) and kept out at their word (2026-12-13): code a game runs
+  outside its executable compiled once and run wherever it is loaded. It
+  halved the code Jak 3 meets as new, but made Jak 3's session 6.1% longer
+  (Jak and Daxter 2.0%, Gran Turismo 3 0.7%), two thirds of it in the code
+  that runs anywhere itself. Its code is on the branch `adr-0089` on the
+  development computer, never pushed; `main` keeps the module version at 9.
 - **Released:** 0.11, a pre-release, on 2026-12-09: the tag `v0.11` on
   `10f22cd` (ADR 0085), with PCSX2 v2.9.198, compiling at the menu (ADR 0082,
   since 0.10) and ADR 0084's fix and notice. Published from its draft at the
