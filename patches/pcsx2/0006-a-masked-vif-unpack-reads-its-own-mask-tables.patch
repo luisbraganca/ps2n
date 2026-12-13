@@ -1,0 +1,45 @@
+PS2Native's change to PCSX2 number 6: a masked VIF unpack reads its own mask
+tables.
+
+Made on 2026-12-11 for PCSX2 v2.9.198, at the maintainer's word (docs/adr/0088
+in PS2Native's repository). It is PCSX2's own correction: the maintainer
+reported the defect to PCSX2 on 2026-11-22, as PCSX2's issue 15223, and a
+member of PCSX2's team corrected it, in PCSX2 since v2.9.204. This is the same
+line: with it the file is the one of v2.9.204 and of v2.9.226. It is applied to
+a copy of PCSX2's source as PCSX2 released it (the submodule
+third_party/pcsx2) when PS2Native's runtime is built. Licence: PCSX2's,
+GPL-3.0-or-later.
+
+What it changes. pcsx2/x86/Vif_UnpackSSE.cpp, VifUnpackSSE_Simple::doMaskWrite:
+the masked write of the unpack routines PCSX2 makes as it starts, which carry
+out an UNPACK with masks that would run past the end of a VU's memory
+(dVifUnpack, x86/Vif_Dynarec.cpp, falls back to them). It loaded the address
+of nVifMask and counted the places of its three tables from nVifMask[2], so
+it took the data mask and the write-protect mask from the 128 bytes before
+nVifMask, and the row and column values from the data mask's table. This
+counts from nVifMask, as PCSX2's arm64 routine does.
+
+Why. What those 128 bytes hold is the linker's to say. In a runtime built with
+link-time optimization, as a release's is, they held pointers into the heap,
+which change from run to run: ps2autotests' dma/vif/stcycl, recorded on a
+console, printed one of two results for its VIF0 cases with a CL of 253 to
+255, under stock PCSX2 too, and its comparisons of two runs were switched off
+in the trees releases are made from
+(tests/same-as-stock-known-differences.cmake).
+
+What it changes of a run: such an UNPACK writes what its masks say. So it is
+not applied to the tree stock PCSX2 is timed on, and in every other tree the
+tests' "stock" configurations run with it. It goes when PS2Native moves to
+PCSX2 v2.9.204 or a later one.
+
+--- a/pcsx2/x86/Vif_UnpackSSE.cpp
++++ b/pcsx2/x86/Vif_UnpackSSE.cpp
+@@ -332,7 +332,7 @@
+ {
+ 	xMOVAPS(xmm3, ptr[dstIndirect]);
+ 	const int offX = std::min(curCycle, 3);
+-	sptr base = reinterpret_cast<sptr>(nVifMask[2]);
++	sptr base = reinterpret_cast<sptr>(nVifMask);
+ 	xLoadFarAddr(rax, nVifMask);
+ 	xPAND(regX, ptr128[rax + (reinterpret_cast<sptr>(nVifMask[0][offX]) - base)]);
+ 	xPAND(xmm3, ptr128[rax + (reinterpret_cast<sptr>(nVifMask[1][offX]) - base)]);

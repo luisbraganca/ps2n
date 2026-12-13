@@ -22,7 +22,7 @@ The numbers are the records' own; each is in the list below.
 |---|---|
 | What PS2Native is, and on what | 0001 (the platforms), 0002 (the game's code compiled, PCSX2's core the machine), 0003 and 0006 (no recompiler for PS2 code in a game), 0007 (the BIOS's code compiled too), 0028 (Phase 4's design) |
 | What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected), 0087 (a defect of PCSX2's corrected in PS2Native after 30 days without a reply) |
-| PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run) |
+| PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run), 0088 (PCSX2's own correction of their report, from a version not followed, carried) |
 | Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon) |
 | Commits, and sessions at work at once | 0018, 0020, 0021, 0086 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
@@ -1609,3 +1609,16 @@ The numbers are the records' own; each is in the list below.
   only Jak and Daxter's VU0 registers differ with it. At their "2. Wait" it
   waits for the next release, and their folders keep 0.11 until then. Their
   third question, a newer PCSX2, had no answer: PS2Native stays on v2.9.198.
+- [ADR 0088](0088-a-masked-vif-unpack-reads-its-own-mask-tables-pcsx2s-correction-carried.md):
+  the maintainer's "Work on 1 and 3" (2026-12-11), asked what to work on
+  next. PCSX2's own correction of their issue 15223, one line of v2.9.204, is
+  carried as PS2Native's sixth change to PCSX2's code: a masked unpack PCSX2's
+  own routines carry out reads its three mask tables from their place, where
+  it took two of them from the 128 bytes before, which hold pointers into the
+  heap in a runtime built with link-time optimization. `dma/vif/stcycl` prints
+  the console's output with it in every configuration, and the thirteen
+  comparisons the trees that make modules disabled run again; the four timed
+  sessions are the same runs with it. It waits for the next release, with
+  change 5, and their folders keep 0.11. The second of the three things put
+  to them, a first session timed on their laptop, is not taken up for now;
+  the third is ADR 0089.

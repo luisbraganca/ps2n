@@ -13015,3 +13015,92 @@ program tests, and those that set its registers, are all integer ones (`IADD`
 to `ISUBIU`, `ILW`), which PCSX2 puts in no such pipeline. The entry in
 `tests/ps2autotests-known-differences.cmake` gives this cause; the trial
 patches stay in `build\measure\pcsx2-trial`.
+
+## PCSX2's correction of issue 15223 carried (ADR 0088)
+
+Asked "What should we work on next?", the maintainer answered "Work on 1 and
+3" (ADR 0088, "Decision"): PCSX2's own correction of their issue 15223 carried
+as PS2Native's sixth change to PCSX2's code, checked as change 5 was, and the
+third thing put to them, ADR 0089.
+
+### The change (2026-12-11)
+
+- **Read without signing in:** PCSX2's pull request 15263, which closed 15223,
+  changes one line of `pcsx2/x86/Vif_UnpackSSE.cpp`. The file of v2.9.204, the
+  first tag with it, and of v2.9.226, the newest, differs from v2.9.198's by
+  that line alone.
+- **`patches/pcsx2/0006-a-masked-vif-unpack-reads-its-own-mask-tables.patch`:**
+  `VifUnpackSSE_Simple::doMaskWrite` takes the address of its three mask
+  tables from `nVifMask`, where it counted from `nVifMask[2]`; made from two
+  copies of the file with LF endings, as `docs/development.md`, "Build", says.
+  Its header says it is PCSX2's own correction, from which version, and that
+  it goes when PS2Native moves to v2.9.204 or a later one. It has no line
+  saying that stock PCSX2's tree is built with it: that tree stays without it.
+- **Both Windows trees built with it,** CMake run again by the new patch: the
+  tree that makes modules in 40 s, the development tree in 9 s
+  (`build\measure\rt88\build-quiet.ps1`, 23:23 to 23:24 UTC), and again after
+  the lists below (38 s and 6 s). The runtime of the tree that makes modules
+  without it was kept in `rt88\base` first, and with it in `rt88\cand`.
+
+### The console-recorded test (2026-12-11)
+
+`dma/vif/stcycl` in every configuration (`test.ps1 -Filter vif/stcycl`):
+
+- **Before its lists were changed,** five of its tests failed in each Windows
+  tree (`rt88\stcycl-first.log`): `stock-jit`, `stock-interp`, `ps2n-ee` and
+  `ps2n-static`, each listed as differing from the console, printed the
+  console's output, and `never-further`, which needs those of `stock-jit` and
+  `ps2n-static` to have passed (a fixture), did not run. In the tree that
+  makes modules its 13 comparisons of two runs were still disabled.
+- **The lists,** `tests/ps2autotests-known-differences.cmake` (no longer
+  differing in `stock-jit`, `stock-interp` and `ps2n-ee`, and so in none of
+  PS2Native's configurations; 42 of the 55 programs match the console in
+  `stock-jit` and in `ps2n-ee`, where 41 did, and 39 in `stock-interp`, where
+  38 did) and `tests/same-as-stock-known-differences.cmake` (the list of
+  programs unsteady with a link-time-optimized runtime empty, its comment
+  saying what was on it and why it ended).
+- **After:** 17 of 17 passed in the development tree and 18 of 18 in the tree
+  that makes modules, none skipped, none disabled (`rt88\stcycl-lists.log`).
+
+### The four timed sessions held to the runtime without it (2026-12-11)
+
+ADR 0078's gate (`build\measure\same-78.ps1 -Label p88`), `rt88\base` against
+`rt88\cand`, on the hidden desktop, 23:28 to 23:40 UTC (`rt88\gate.log`): all
+four passed.
+
+- **The sessions whole, with VU1 on the CPU thread,** the same in every
+  fingerprint line: Jak and Daxter's 56, Gran Turismo 3's 58, Agent Under
+  Fire's 60, Killzone's 62.
+- **Their first 600 frames** the same at every sync point, place, time and
+  registers, VU0's among them: 1,779,893, 3,689,361, 4,923,422 and 3,831,931.
+- **With the VU thread on,** the replays of Jak and Daxter's, Gran Turismo 3's
+  and Killzone's sessions the session at every one of their 167, 173 and 186
+  fingerprints.
+- **So the timings against stock PCSX2,** which is built without PS2Native's
+  changes, compare the same runs as before.
+
+### Every test on both systems (2026-12-11 to 12)
+
+- **Windows** (`rt88\tests88.ps1`, on the hidden desktop, 23:28 to 23:51 UTC,
+  beside the gate), the two trees built with the change and the lists as they
+  are now:
+  - **The development tree:** 1,440 passed, none failed, skipped or disabled;
+    the tools' unit tests 4 (12 min).
+  - **The tree that makes modules:** 1,514 passed, none failed, skipped or
+    disabled, where 1,501 passed with 13 disabled before (11 min).
+- **Linux, inside WSL 2 (Ubuntu 22.04)** (`rt88\linux88.ps1 -Tests`, 23:52 to
+  00:07 UTC; logs `build\wsl\linux88-*.log`), the working tree carried into
+  the clone (`-Sync tree`), both trees built with the change (9 s and 32 s):
+  - **The development tree:** 1,440 passed, none failed, skipped or disabled;
+    the tools' unit tests 4.
+  - **The tree that makes modules:** 1,513 passed, none failed, skipped or
+    disabled, where 1,500 passed with 13 disabled before.
+  - **The clone given back to its commit** after (`rt88\wsl88-clean.sh`), and
+    the copies of ADR 0086's and ADR 0087's records and of change 5 that
+    earlier syncs had left in it, each the same as in the Windows repository's
+    commit, removed (`rt88\wsl88-clean2.sh`): the clone is `10f22cd` with no
+    change.
+- **Left on disk by the checks:** the two runtimes compared (`rt88\base`,
+  `rt88\cand`, about 200 MB), the gate's runs
+  (`build\windows-clang\ps2n\tests\game\g78-p88-*`, 19 folders, 430 MB) and
+  its twins of the timed folders.

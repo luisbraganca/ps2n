@@ -359,12 +359,14 @@ PCSX2's too, so that runs repeat; PCSX2's own default where there are three
 cores or more is its VU thread ("MTVU"), which `game.ps1 -Config stock-jit
 -Pcsx2VuThread` (`ps2n-host -pcsx2-vu-thread`, `-DPCSX2_VU_THREAD=1`
 through `tests/guest_test.cmake`) switches on, for timing stock PCSX2 as
-its users mostly have it (ADR 0050). With a runtime built with
-link-time optimization the three comparisons of two runs of
-`dma/vif/stcycl` are disabled, for a defect of PCSX2's that makes its runs
-differ there (`tests/same-as-stock-known-differences.cmake`); they run in
-the development tree. `build\measure\rpgo.ps1` is the trial that measured
-both, `build\measure\batch26.ps1` the measurement as 0.2 has it.
+its users mostly have it (ADR 0050). Until 2026-12-11, with a runtime
+built with link-time optimization, the comparisons of two runs of
+`dma/vif/stcycl` were disabled, for a defect of PCSX2's that made its runs
+differ there; PCSX2's own correction, carried as change 0006 (ADR 0088),
+ended that, and a program whose runs do not repeat in such a runtime would
+be listed in `tests/same-as-stock-known-differences.cmake` again.
+`build\measure\rpgo.ps1` is the trial that measured both,
+`build\measure\batch26.ps1` the measurement as 0.2 has it.
 
 ## The compiled code in modules of its own
 

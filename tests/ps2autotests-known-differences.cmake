@@ -20,14 +20,18 @@ set(PS2AUTOTESTS_NO_STOCK_RUN
 )
 
 # Stock PCSX2 with its recompilers, BIOS SCPH-70004 v2.00 (v2.9.170 on
-# 2026-11-10, v2.9.189 the same on 2026-11-22; v2.9.198 on 2026-11-27): 41 of
+# 2026-11-10, v2.9.189 the same on 2026-11-22; v2.9.198 on 2026-11-27): 42 of
 # 55 programs match the console since 2026-12-11. "Stock" here is PCSX2 with
 # PS2Native's changes to its code (patches/pcsx2), as in every tree but the one
 # stock PCSX2 is timed on. (cpu/ee/lsu matches since v2.9.198, whose
 # recompiler's LWR keeps the upper half; vu/lower/integer since change 0005,
 # with which a VU0 micro program starts with the current status flags, as on
 # the console. PCSX2's own code starts it without them, docs/adr/0087, and
-# prints one line of that program otherwise: the zero flag lost.)
+# prints one line of that program otherwise: the zero flag lost.
+# dma/vif/stcycl since change 0006, PCSX2's own correction from v2.9.204: a
+# masked UNPACK that would run past the end of a VU's memory took two of its
+# three mask tables from the 128 bytes before them, docs/adr/0088, and the
+# program printed for its VIF0 cases with a CL of 253 to 255 what those held.)
 set(PS2AUTOTESTS_DIFFERS_stock-jit
 	cpu/ee/branchdelay          # a branch in a branch's delay slot
 	cpu/ee_cop0/performance     # performance counter control register bits
@@ -39,14 +43,14 @@ set(PS2AUTOTESTS_DIFFERS_stock-jit
 	cpu/ee_fpu/sqrt             # RSQRT of zero, as above
 	cpu/vu0_macro/transfer      # CTC2 writes to masked VU control registers
 	dma/vif/intstall            # VIF interrupt stall
-	dma/vif/stcycl              # VIF STCYCL with CL greater than WL
 	dma/vif/unpack              # UNPACK with no data
 	vu/games/triace             # one result differs in its last bit
 	vu/lower/efu                # EATAN
 )
 
 # Stock PCSX2 with its interpreters, the same BIOS, versions and dates:
-# 38 of 55 programs match the console.
+# 39 of 55 programs match the console (dma/vif/stcycl since change 0006, as
+# above).
 #
 # Against the recompilers: cpu/ee_simd/funnel, cpu/ee_simd/muldiv and
 # vu/lower/integer do not match the console here; PCSX2's two implementations
@@ -68,7 +72,6 @@ set(PS2AUTOTESTS_DIFFERS_stock-interp
 	cpu/ee_simd/muldiv          # PMADDW with -2147483648 * -1
 	cpu/vu0_macro/transfer
 	dma/vif/intstall
-	dma/vif/stcycl
 	dma/vif/unpack
 	vu/games/triace
 	vu/lower/efu
@@ -100,7 +103,7 @@ set(PS2AUTOTESTS_DIFFERS_stock-interp
 # instructions, loads and stores, the FPU, the multimedia instructions, the
 # COP0 transfers and the transfers to and from VU0 itself; the VU0
 # instructions and the rest of COP0 call PCSX2's interpreter functions.
-# 41 of 55 programs match the console, as many as stock-jit (more than either
+# 42 of 55 programs match the console, as many as stock-jit (more than either
 # stock configuration until v2.9.198).
 #
 # Against stock-jit (the output differs on one of the 54 programs it
@@ -129,7 +132,6 @@ set(PS2AUTOTESTS_DIFFERS_ps2n-ee
 	cpu/ee_fpu/sqrt             # as stock-jit: RSQRT of zero, and of such operands
 	cpu/vu0_macro/transfer      # CTC2 to registers that neither PCSX2 implementation masks as the console does
 	dma/vif/intstall            # the core: VIF interrupt stall
-	dma/vif/stcycl              # the core: VIF STCYCL with CL greater than WL
 	dma/vif/unpack              # the core: UNPACK with no data
 	vu/games/triace             # the core: one result of the VU recompiler differs in its last bit
 	vu/lower/efu                # the core: EATAN and other EFU results of the VU recompiler
@@ -141,6 +143,11 @@ set(PS2AUTOTESTS_DIFFERS_ps2n-ee
 	# console (cpu/vu0_macro/transfer): the EE and the micro program read
 	# different values. Confirmed by experiment on 2026-11-11; the change shifts
 	# left (docs/adr/0010, 0087).
+	# dma/vif/stcycl matches since 2026-12-11, with change 0006, PCSX2's own
+	# correction (v2.9.204) of a masked unpack the core carries out here as
+	# under stock PCSX2. Until then the program printed, as stock-jit did, for
+	# its VIF0 cases with a CL of 253 to 255, what the 128 bytes before PCSX2's
+	# mask tables held (docs/adr/0088; tests/same-as-stock-known-differences.cmake).
 )
 
 # The same provider running each program's code compiled ahead of time. A

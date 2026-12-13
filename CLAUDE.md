@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-11. This section is replaced when it changes, never added to.
+As of 2026-12-13. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -115,19 +115,20 @@ As of 2026-12-11. This section is replaced when it changes, never added to.
   their ten game folders have 0.11's programs since 2026-12-09, at the
   maintainer's word; the PS2Native folders are made from its commit,
   `10f22cd`, and hold the downloads' files. The maintainer compiled at the
-  menu in Jak 3 and Silent Hill 2 on 2026-12-09. Nothing of a game was
-  compiled again but what Jak 3's session `20261209-114807` had lost, its line
-  taken out of `captures\merged.txt` at their word; Jak 3 counts once more
-  after its next session of 3 minutes (`work\count-again.txt`).
-- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with five
+  menu in Jak 3 and Silent Hill 2 on 2026-12-09, and in Jak 3 nine times more
+  on 2026-12-11. Nothing of a game was compiled again but what Jak 3's session
+  `20261209-114807` had lost, its line taken out of `captures\merged.txt` at
+  their word; Jak 3 counted once more after its next session (2026-12-10).
+- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with six
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
-  v2.9.201; ADR 0078's two; and since 2026-12-11 ADR 0087's, in no release
-  yet: the correction of the maintainer's issue 15185, which had no reply in
+  v2.9.201; ADR 0078's two; and since 2026-12-11, in no release yet, ADR
+  0087's, the correction of the maintainer's issue 15185, which had no reply in
   30 days, so that a VU0 micro program starts with the current status flags,
-  the one change that alters a result of a run. A newer PCSX2 is not looked
-  into, at the maintainer's word (2026-11-30); on 2026-12-11 the newest was
-  v2.9.226, and v2.9.204 has PCSX2's correction of their issue 15223. The
+  and ADR 0088's, PCSX2's own correction of their issue 15223 from v2.9.204,
+  so that a masked unpack reads its own mask tables: the two changes that
+  alter a result of a run. A newer PCSX2 is not looked into, at the
+  maintainer's word (2026-11-30); on 2026-12-11 the newest was v2.9.226. The
   module version is 9 since 0.7 (ADR 0074, ADR 0075).
 - **Games tried, eleven:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
   Daxter, Silent Hill 3, Primal and Silent Hill 2 – Director's Cut, European
@@ -144,13 +145,13 @@ As of 2026-12-11. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,440 in the development trees on both systems; 1,501 (Windows)
-  and 1,500 (Linux) in the trees a release is made from, where thirteen
-  comparisons are disabled; none skipped (0.11's release trees, 2026-12-09;
-  the same with ADR 0087's change, 2026-12-11).
-  Since ADR 0082 those trees have the `modules-swapped` kind, 72 tests (0.9's
-  had 1,429 and 1,428, twelve disabled); since ADR 0084 `unit/host` holds the
-  notice's rule.
+- **Tests:** 1,440 in the development trees on both systems; 1,514 (Windows)
+  and 1,513 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-11 and 12, with ADR 0087's and ADR 0088's changes).
+  0.11's release trees had 1,501 and 1,500, thirteen comparisons disabled
+  there until ADR 0088's change. Since ADR 0082 those trees have the
+  `modules-swapped` kind, 72 tests (0.9's had 1,429 and 1,428, twelve
+  disabled); since ADR 0084 `unit/host` holds the notice's rule.
 - **Speed, as 0.11 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play: Jak and Daxter 0.91 times its time, Gran
@@ -174,7 +175,8 @@ As of 2026-12-11. This section is replaced when it changes, never added to.
 - **Dates:** from 2027-01-05, read whether PCSX2's issue 15292, opened on
   2026-12-06, has a reply, and tell the maintainer (ADR 0010). Issue 15185 had
   none in its 30 days, and its correction is carried (ADR 0087); PCSX2
-  corrected issue 15223 itself, in v2.9.204.
+  corrected issue 15223 itself, in v2.9.204, and that correction is carried
+  too (ADR 0088).
 
 ## Rules for every session
 

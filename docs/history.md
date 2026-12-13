@@ -1237,3 +1237,16 @@ in VU0's registers alone: its place, its time, the EE's registers, its
 pictures and its sound are as they were. PCSX2 had corrected the maintainer's
 issue 15223 itself, in v2.9.204. docs/app-log.md, "PCSX2's issue 15185 after
 30 days".
+
+The same evening, asked what to work on next, the maintainer had that
+correction of PCSX2's carried as well, the sixth change to PCSX2's code (ADR
+0088): one line of v2.9.204, with which a masked unpack PCSX2's own routines
+carry out reads its mask tables from their place, not from the 128 bytes
+before them. The console-recorded test that showed it matches the console in
+every configuration, and the thirteen comparisons of two runs the trees a
+release is made from had switched off, since what those bytes held changed
+from run to run there, run again and pass. The four timed sessions are the
+same runs with it, to the last register. It waits for the next release with
+the fifth. They had code a game loads at other addresses compiled once, to
+run wherever it is loaded, worked on too, against the session's "not now"
+(ADR 0089). docs/app-log.md, "PCSX2's correction of issue 15223 carried".
