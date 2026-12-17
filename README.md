@@ -58,12 +58,21 @@ compiler.
 
 ## Status
 
-A preview. It has been tried with eleven games: the European releases of
-Killzone, 007: Agent Under Fire, Gran Turismo 3: A-Spec, Jak and Daxter: The
-Precursor Legacy, Silent Hill 3, Primal and Silent Hill 2: Director's Cut,
-and the American releases of Jak 3, SSX Tricky, Resident Evil – Code:
-Veronica X and Secret Agent Clank, the last two as far as their menus. Every
-other game is untried and may not work.
+PS2Native is a preview. **Thirteen games** have been tried on Windows.
+
+- European releases include Killzone, 007: Agent Under Fire, Gran Turismo 3:
+  A-Spec, Jak and Daxter: The Precursor Legacy, Silent Hill 3, Primal,
+  Silent Hill 2: Director's Cut and Jak II – Renegade.
+- US releases include Jak 3, SSX Tricky, Ratchet & Clank 2 – Going Commando,
+  Resident Evil – Code: Veronica X and Secret Agent Clank. The last two
+  have only been tried as far as their menus.
+
+In two sessions on 0.11, Jak II kept close to the console's 50 Hz pace.
+Ratchet & Clank 2 averaged 59.75 against 59.93 Hz in 67 minutes of play,
+with some slowdowns. These rates measure how fast the console runs.
+The game itself can draw fewer new pictures per second. See the
+[session records](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090).
+Other games are untried and may not work.
 
 - **Windows x64.** Everything measured was measured there, on Windows 11, on
   the development computer. PCSX2 gives the console's second vector unit

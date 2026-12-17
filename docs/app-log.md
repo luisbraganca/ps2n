@@ -13730,3 +13730,207 @@ it out 2. Yes 3. Delete" (ADR 0089, "The maintainer's answer"):
   compiled: 73, 70 and 67 of their 77 files came to other code than 0.11's
   in the first rehearsal. The next release's rehearsal brings them up to
   date, as it brings all seven, and compiles again what its programs change.
+
+## Jak II and Ratchet & Clank 2 (ADR 0090)
+
+### Sessions played on Windows (2026-12-14 to 17)
+
+The maintainer made both games with PS2Native 0.11 and played them with
+VU1 on its own thread. Both reached gameplay, bringing the number of games
+tried to thirteen. Only these releases and these sessions are covered.
+
+| Game | Disc and executable CRC | Session | Frames | Approximate time in play |
+|---|---|---|---:|---:|
+| Jak II – Renegade | Europe/Australia, SCES-51608, `2479F4A9` | `20261214-224855` | 84,995 | 28 min 20 s |
+| Jak II – Renegade | Same disc | `20261216-133504` | 100,204 | 33 min 24 s |
+| Ratchet & Clank 2 – Going Commando | USA v2.00, SCUS-97268, `B3A71D10` | `20261217-111918` | 239,821 | 66 min 53 s |
+
+The end frame comes from each session's `input.txt`. The time in play
+excludes time in the menu. The rates in `pace.txt` measure the progress
+of the emulated console over 300 frames. A game can draw fewer distinct
+pictures while the console runs at full speed.
+
+- **Jak II** kept close to 50 Hz. The lowest recorded rates were 49.50 and
+  49.17 Hz, both at startup. The second session averaged 49.99 Hz. The
+  interpreter accounted for 0.40% of EE cycles in that session, none
+  inside the executable. The new code notice never appeared in it.
+- **Ratchet & Clank 2** averaged 59.75 Hz against 59.93 Hz. Of 799 complete
+  stretches, 47 ran below 99% of that pace. In 35 of those, the interpreter
+  accounted for more than half the EE cycles. The notice appeared 14 times.
+  The slowest stretch ended at frame 192,000, at 51.24 Hz, with 85.13% of
+  EE cycles interpreted. In that stretch all IOP and VU blocks ran compiled
+  to the precision recorded. The player compiled at the menu six times.
+
+### The code in the executable
+
+The Ratchet session's `last-run.log` reports 172,556,897,609 interpreted
+EE cycles out of 1,179,943,178,405 (14.62%). Of the interpreted cycles,
+152,382,124,337 (88.31%) were at addresses in the executable. These
+are guest cycles. Measuring host CPU time requires a separate profile.
+
+The session's `capture.toml` holds 3,390 versions of code at **1,428**
+distinct function addresses. Of those addresses, 1,084 had more than
+one captured version, with up to four at one address. Of 41,679 distinct
+block starts recorded inside the executable, 41,667 were at or above
+`002A0000`, in the executable's `.text` section ending at `00352D08`.
+Of 3,389 captured versions starting in that region, 3,388 differed in
+more than half their words from the corresponding part of the executable
+on disc.
+
+All six paused captures and the final record are in the folder's merge
+list. Every captured version and entry in the session is present in the
+merged capture, checked by address and content. The number of distinct
+versions seen in the session rose from 567 at the first pause to 1,665
+at the second, 1,848, 2,294, 3,203 and 3,364 at the next four, then
+3,390 at close. The original executable alone could not supply those
+versions. The runtime checks the words in memory before running compiled
+code, so a new version goes through the interpreter until it is compiled.
+Jak 3 loaded the same words at other addresses
+([ADR 0089](adr/0089-code-run-outside-an-executable-compiled-once-run-wherever-it-is-loaded.md)).
+
+### The Ratchet recording after compilation (2026-12-17)
+
+The comparison uses the game's 0.11 runtime and the four modules ready
+for its next launch after the end-of-session compile and profiling. They
+were taken from `work/next-20261217-125954-979` on a measurement copy.
+The game's module is 143,464,960 bytes. The recording trained that module
+on its first 10,800 frames. Use these results for this recording only.
+The release benchmark series uses separate training sessions.
+
+On the Windows development computer, `build/measure/rc2-90/fresh.ps1`
+ran `scripts/windows/game.ps1` through `Invoke-Replay` on two isolated
+folders, stock first. Both used the same disc, recorded clock and inputs,
+empty cards, fresh console settings, the session's 16:9 patch, Vulkan
+at 1×, fast cores and VU1 on its own thread, without a window or a speed
+limit. Stock was PCSX2 v2.9.198 from `windows-clang-stock`, built with
+link-time optimization, without profile data or PS2Native's patches.
+The two runtimes used `stock-jit` and `ps2n-static` respectively.
+
+**Both runs matched the recording at all 4,796 register fingerprints.**
+Both finished at frame 239,821 and EE cycle 1,179,943,178,405, with
+the same final picture (`E7B750591DC00E14`) and sound (`4FF8C5E4827D27A4`).
+The table gives seconds between frame marks, one run each. Only the first
+row covers the whole session. The shorter spans overlap it.
+
+| Frames | Stock PCSX2 | PS2Native 0.11 | PS2Native time / stock time |
+|---|---:|---:|---:|
+| 1 to 239,821 | 736.434 | 2,103.090 | 2.86× |
+| 25,800 to 29,100 | 12.524 | 29.078 | 2.32× |
+| 59,700 to 86,100 | 94.782 | 333.303 | 3.52× |
+| 191,100 to 192,000 | 4.793 | 13.135 | 2.74× |
+
+Most of the extra time was on the CPU thread. It used 2,052.2 processor
+seconds against stock's 708.0. The VU thread used 248.8 against 257.5
+and the GS thread 467.9 against 473.1. Thread times overlap.
+
+Of the 799 complete 300-frame stretches, three fell below 99% of console
+speed in the compiled replay, ending at frames 63,900, 88,800 and 95,100.
+The lowest rate was 57.91 Hz. Stock's lowest was 95.10 Hz. At the original
+session's slowest stretch, ending at frame 192,000, the compiled replay
+managed 65.29 Hz with 12.69% of EE cycles interpreted. Stock managed
+192.23 Hz. The original session ran with the speed limit in a window
+and included six module changes, so its 47 slow stretches are context
+for the replays. Only the two uncapped runs are timed against one another.
+
+The compiled replay interpreted zero IOP, VU0 or VU1 blocks. It still
+interpreted 66,172,990,249 EE cycles (5.6%), including 65,850,840,813
+inside the executable. Every one of its 2,356 missing entry addresses was
+in the original capture **and** in the generated table of 110,990 block
+starts. Of 2,089 captured function versions in the replay, 1,947 matched
+a version already in the original capture byte for byte. The other 142
+were new. A missing block can therefore occur even when the compiler
+already knows its starting address and the function containing it.
+
+**Reproducing the initial state matters.** The harness could not create
+a BIOS link in the sandbox. Its normal fallback read the existing NVRAM
+beside the BIOS. Both first attempts departed from the recording at frame
+2,100 with the same register fingerprint. Those timings are excluded.
+The measured runs used an existing read-only measurement directory with
+the identical BIOS and companion ROMs and no NVRAM or MEC files, matching
+the initial state of the first session. The core could not persist those
+settings. Each replay started fresh. The game's own folder and the BIOS
+files were unchanged. The accepted logs are `fresh-stock.log` and
+`fresh-warm.log`, with their `-pace.txt` files in `build/measure/rc2-90`.
+`inspect-fresh.ps1` compared the capture records and the generated labels.
+
+### Why known code still ran in the interpreter
+
+The shorter checks ran to frame 29,100, through the first sustained
+slowdown. They used the same recording with a separate build of the host
+from `243cdbd`. Its EE provider is the same as 0.11's. The core also has
+the two fixes in patches 0005 and 0006. These checks are separate from
+the timings above.
+
+With VU1 on the CPU thread and pictures taken every 300 frames, the
+modules made before the first session and those ready after it gave
+the following counts. Both runs matched all 582 register fingerprints
+through frame 29,100 and ended at EE cycle 143,170,571,885.
+
+| Modules | Interpreted EE cycles | Share of EE cycles | Of those interpreted, cycles inside the executable |
+|---|---:|---:|---:|
+| After the wizard's opening | 9,711,976,541 | 6.78% | 7,971,274,690 |
+| After the session | 875,910,263 | 0.61% | 874,541,524 |
+
+Stock PCSX2 with VU1 on the CPU thread also matched all 582 fingerprints
+and ended at the same cycle. Across all three runs, every one of the
+97 saved pictures matched byte for byte by SHA-256, and all 97 sound
+fingerprints agreed. These comparisons sample the output every 300
+frames, including the last frame of the check.
+
+With VU1 back on its own thread, a local copy of `runtime/ee_provider.cpp`
+counted why compiled code was passed over. It left the choice of code
+unchanged. The final modules gave the same cycle counts and matched
+all 582 fingerprints again. The counters use eighths of a guest cycle
+and cover all 6,996,332,196 eighths interpreted inside the executable
+in this run. They assign a reason to a whole interpreted block when
+it returns, so check the sum again before using them on another run.
+
+| What the block contained | Executions | Eighths of an EE cycle |
+|---|---:|---:|
+| Parts of several functions, each part known | 22,743,591 | 6,942,195,499 |
+| Parts of several functions, at least one unmatched | 210,599 | 53,802,091 |
+| One function, unmatched | 7,181 | 334,606 |
+
+**99.23% of the interpreted cycles inside the executable in these
+29,100 frames** came from the first row. The check took each function's
+part of the block and compared the hashes of all its segments with one
+version of that function at a time, including the original. Each part
+matched. This does not establish that the combination was compiled as
+a unit or how often this happened later in the session.
+
+In `IdentifyBody`, a PCSX2 block can extend across several functions.
+Only the first may match a captured variant. All the later parts must
+match the original executable. When this fails, `blockStart` records
+the function at the start again and the interpreter runs the block.
+Recompiling that function alone leaves the same problem on the next run.
+
+### Time on the CPU thread
+
+For frames 25,800 to 29,100 the host with debug symbols, without the
+extra counters, took 19,285 samples of the CPU thread. The final game
+module had no line information. The run matched all 582 fingerprints.
+The profile attributed 47.80% of samples to PS2Native's runtime and
+30.53% to compiled EE game code. **25.67% of all samples** were in
+`ps2n::ee::blockStart`, including 7.48% on one line of the binary search
+in `lower_bound`. The full 0.11 replay recorded 24,689,873,414 checks
+from variant labels and 4,874,615,959 calls passed on to variants.
+The guest's share of interpreted cycles alone cannot tell us how much
+time a change would save on the computer.
+
+Two experiments follow from this. First, keep the result of a lookup
+that redirects to a variant in the same image, subject to the existing
+checks for changes to code and pages. Measure the effect on repeated
+calls through `blockStart`. Second, capture and compile the complete
+blocks seen crossing function boundaries. Check the whole sequence in
+memory before using it, invalidate it on changes, and preserve PCSX2's
+block timing, including branches and their delay slots. Unseen code
+still needs a fallback. Both ideas apply without identifying a game.
+Neither has been implemented or timed here. Test them separately on this
+recording, a different session and the existing benchmark games. Judge
+them by time during play with the same results, even if compilation takes
+longer.
+
+The local measurement directory holds `test1-rawprobe.log`,
+`test1-probe.log`, `test1-stock.log`, `explain-probe.log`, `build-probe.ps1`,
+`diagnostic.txt` and `sample1-sample.log`. The CPU profile is in
+`build/windows-clang/ps2n/tests/game/rc2-90/sample1-sample/ps2n-static/profile.txt`.

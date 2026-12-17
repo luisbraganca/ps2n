@@ -1267,3 +1267,14 @@ the same runs. Put to the maintainer, it was kept out at their word, its
 code on a branch of its own on the development computer, not pushed; ADR
 0088's change was committed and pushed alone. docs/app-log.md, "Code run
 outside an executable compiled once".
+
+**2026-12-17 (ADR 0090).** The maintainer asked for Jak II and Ratchet &
+Clank 2 to be counted, bringing the games tried to thirteen, and gave
+priority to speed during play. On a copy with the final modules, the
+Ratchet recording took 35 min 3 s against stock PCSX2's 12 min 16 s.
+Both matched all 4,796 register fingerprints. The share of EE cycles
+interpreted fell from 14.62% in play to 5.6% in the replay. In a shorter
+check most remaining interpretation inside the executable came from
+blocks crossing functions. The runtime recognised the parts separately
+but could only select a variant for the first function. See
+[the session records and profile](app-log.md#jak-ii-and-ratchet--clank-2-adr-0090).

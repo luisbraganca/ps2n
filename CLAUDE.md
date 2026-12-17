@@ -39,10 +39,14 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-13. This section is replaced when it changes, never added to.
+As of 2026-12-17. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
+- **Speed during play takes priority over compilation time** (ADR 0090).
+  Ratchet & Clank 2's recording took 2.86 times as long on 0.11 with
+  the final modules as on stock PCSX2. See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
+  for the profile of `blockStart` and the blocks crossing functions.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
@@ -137,17 +141,19 @@ As of 2026-12-13. This section is replaced when it changes, never added to.
   alter a result of a run. A newer PCSX2 is not looked into, at the
   maintainer's word (2026-11-30); on 2026-12-11 the newest was v2.9.226. The
   module version is 9 since 0.7 (ADR 0074, ADR 0075).
-- **Games tried, eleven:** Killzone, Agent Under Fire, Gran Turismo 3, Jak and
-  Daxter, Silent Hill 3, Primal and Silent Hill 2 – Director's Cut, European
-  releases; Resident Evil – Code: Veronica X, Secret Agent Clank, SSX Tricky
-  and Jak 3, from the USA. The maintainer's discs are in `C:\ps2\<game>`. At
-  their word on 2026-11-28 (ADR 0065), Silent Hill 3 was deleted whole, its
+- **Thirteen games tried on Windows.** The European releases are Killzone,
+  Agent Under Fire, Gran Turismo 3, Jak and Daxter, Silent Hill 3, Primal,
+  Silent Hill 2 – Director's Cut and Jak II – Renegade. The US releases are
+  Resident Evil – Code: Veronica X, Secret Agent Clank, SSX Tricky, Jak 3
+  and Ratchet & Clank 2 – Going Commando. The first two US games reached
+  their menus. Jak II and Ratchet & Clank 2 reached gameplay on 0.11
+  (ADR 0090). Each folder's `make.txt` gives the path to its disc. At the
+  maintainer's word on 2026-11-28 (ADR 0065), Silent Hill 3 was deleted whole, its
   disc image too, and Jak and Daxter's folders on both systems. Jak's disc
   stays, and its two sessions still in use are kept in
   `build\measure\sessions\jak`. Their game folders are in `build\kit\games`:
-  ten folders of nine of those games (Agent Under Fire has two), Jak 3 and
-  Silent Hill 2 – Director's Cut made by the maintainer on 2026-12-07 with
-  0.9's wizard and counted as tried since 0.11's notes (ADR 0085). Inside WSL,
+  twelve folders of eleven games (Agent Under Fire has two). The two newest
+  folders were made with 0.11 on 2026-12-14 and 2026-12-17. Inside WSL,
   `build/PS2Native/games` has none.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
