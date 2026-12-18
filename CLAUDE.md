@@ -47,6 +47,13 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 with
   the final modules as on stock PCSX2. See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for the profile of `blockStart` and the blocks crossing functions.
+- **0.12 in the making** (ADR 0092), at the maintainer's "2. Yes" of
+  2026-12-18: ADR 0091 and ADR 0087's and ADR 0088's changes to PCSX2's code
+  for users, made as 0.11 was as far as a draft whose notes they read first,
+  published at their word. The four timed copies (`kit75\games\<game>-asis`)
+  and `jak-vut` inside WSL have their captures and counts made anew with
+  0.12's programs before the profile is made; Ratchet & Clank 2's recording is
+  timed whole too.
 - **Committed, for 0.12:** ADR 0091, both of ADR 0090's
   targets. Code a program loads is captured as what was in memory together
   (`[[overlay]]`, `runtime/overlays.cpp`, `core/include/ps2n/follow.h`) and

@@ -14428,3 +14428,19 @@ the release only, then delete them." (ADR 0091, "The maintainer's answers"):
   kit15's three training folders, which 0.12's training part brings up to date.
 - **The copies in `build\measure\rt91`** (25 GB) are kept until 0.12 is
   released, then deleted; their logs and scripts are kept.
+
+## 0.12 (ADR 0092)
+
+The maintainer's answers of 2026-12-18 to ADR 0091's questions: "2. Yes" to
+"Release 0.12 with this work. The release counts the profile again and times
+everything.", and "3. Yes" to their game folders brought up to date after it.
+0.12 is ADR 0091 for users, with ADR 0087's and ADR 0088's changes to PCSX2's
+code, made as 0.11 was as far as the draft; ADR 0092 has how the answers are
+read and the session's choices.
+
+What differs from 0.11's making: a header every file of a game's EE code
+includes changed, so the training part compiles each training folder's EE code
+again, and the four timed copies on Windows and `jak-vut` inside WSL have their
+captures and counts made anew with 0.12's programs before the runtime's profile
+is made (ADR 0092). Ratchet & Clank 2's recording is timed whole on the
+release's runtime as well.

@@ -31,7 +31,7 @@ The numbers are the records' own; each is in the list below.
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1663,3 +1663,14 @@ The numbers are the records' own; each is in the list below.
   profile counted again. The module version stays 9. At the maintainer's word,
   committed and released with 0.12, their game folders brought up to date
   after it, the copies it was measured on deleted then.
+- [ADR 0092](0092-0-12-is-released.md): the maintainer's answers of 2026-12-18
+  to ADR 0091's questions: "2. Yes" to "Release 0.12 with this work. The
+  release counts the profile again and times everything.", "3. Yes" to their
+  game folders brought up to date after it.
+  - **0.12** is ADR 0091 for users, with ADR 0087's and ADR 0088's changes to
+    PCSX2's code and the two games of ADR 0090. A game's folder brought up to
+    it compiles its EE code again, once.
+  - **Made as 0.11 was,** as far as a draft whose notes the maintainer reads
+    first; published only at their word. The timed copies' captures and
+    counts are made anew with 0.12's programs first, and Ratchet & Clank 2's
+    recording is timed whole.
