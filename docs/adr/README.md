@@ -1699,5 +1699,6 @@ The numbers are the records' own; each is in the list below.
   first visit 0.81 times 0.12's time over three rounds each way, the
   compiled play before it 0.99; against stock PCSX2 v2.9.198 with its VU
   thread on, Jak and Daxter 0.91, Gran Turismo 3 0.97, Agent Under Fire 0.76,
-  Killzone 0.93. The module version stays 9. Committed, not pushed, not
-  released.
+  Killzone 0.93. The module version stays 9. Committed, then pushed at their
+  "1. Yes"; a release "Not yet"; the copies it was checked on deleted at
+  their "3. Yes".

@@ -14919,3 +14919,13 @@ profile (`build\pgo\runtime-windows.profdata`, 0.12's). It drops the counts of
 the six functions of `runtime/ee_provider.cpp` and the four of
 `host/main.cpp` that the change touched, until the next release counts the
 profile again.
+
+### After the commit (2026-12-18)
+
+At the maintainer's answers (ADR 0093): `main` pushed with the commit, and the
+website with it; no release for now ("Not yet"), so their game folders keep
+0.12; the copies the checks ran on deleted: the two games' copies in
+`build\measure\t93\jaks` (1.6 GB), the runtime copied for them (`t93\host`,
+102 MB) and the runs' outputs in `build\windows-clang\ps2n\tests\game\t93`
+(263 MB). The scripts and logs of `build\measure\t93` are kept, and the other
+session's `build\measure\play93` until the next release.

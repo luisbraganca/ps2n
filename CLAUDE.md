@@ -76,9 +76,12 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   Clank 2's first visit 0.81 times 0.12's time over three rounds each way, the
   compiled play before it 0.99; against stock PCSX2 with its VU thread on,
   Jak and Daxter 0.91, Gran Turismo 3 0.97, Agent Under Fire 0.76, Killzone
-  0.93. The module version stays 9. Not pushed until the maintainer says, not
-  in their folders. The tree a release is made from has main's profile again,
-  without the counts of the functions the change touched.
+  0.93. The module version stays 9. Pushed; a release "Not yet", at the
+  maintainer's word, so not in their folders. The tree a release is made from
+  has main's profile again, without the counts of the functions the change
+  touched. The copies it was checked on are deleted; the other session's
+  `build\measure\play93` is kept until the next release, the setup for timing
+  the first visit again.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It

@@ -2,8 +2,8 @@
 
 - Date: 2026-12-18
 - Status: accepted (the maintainer's answers, below); reviewed, checked and
-  timed on copies, and committed. Not pushed, not released, not in their game
-  folders.
+  timed on copies, committed and pushed. Not released ("Not yet"), not in
+  their game folders.
 
 ## Context
 
@@ -202,3 +202,36 @@ Alone on the computer, after the checks.
   released and not given to their game folders: a step that changes what
   users get is put to them before either. The copies it was checked on
   (`build\measure\t93`) are kept until they say.
+
+## After the commit (2026-12-18)
+
+Put to the maintainer with these results, three questions, each with a
+recommendation:
+
+> 1. **Push `main`?** This also publishes the website's new test counts. I
+>    recommend yes.
+> 2. **Release this as 0.13?** That's how it reaches your game folders. A
+>    release counts the profile again and times everything, about 3 hours of
+>    the computer. I recommend yes, when the computer is free for that long.
+> 3. **Delete the check copies?** That's the Jak II and Jak 3 copies (1.6 GB)
+>    and the runs' outputs (0.4 GB), keeping the scripts and logs. I recommend
+>    yes. I'd keep the other session's measurement folder (690 MB) until the
+>    next release, since it's the setup for timing the first visit again.
+
+Their answer:
+
+> 1. Yes
+> 2. Not yet
+> 3. Yes
+
+How it was read:
+
+1. `main` was pushed with the commit, and the website with it.
+2. No release for now: their game folders keep 0.12, and a release is put to
+   them again later.
+3. The copies the checks ran on were deleted: the two games' copies
+   (`build\measure\t93\jaks`), the runtime copied for them (`t93\host`) and the
+   runs' outputs in the development tree
+   (`build\windows-clang\ps2n\tests\game\t93`). The scripts and logs of
+   `build\measure\t93` are kept, and the other session's
+   `build\measure\play93` until the next release.

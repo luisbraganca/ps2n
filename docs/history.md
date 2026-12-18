@@ -1334,4 +1334,5 @@ in three rounds each way: Ratchet & Clank 2's first visit to a level took 0.81
 times 0.12's time, with no stretch of 300 frames under 99% of the console's
 pace, and the compiled play before it 0.99 times. Against stock PCSX2 the four
 timed games took 0.76 to 0.97 times its time, none slower than with 0.12.
-Committed, not released. docs/app-log.md, "A first visit to a level, faster".
+Committed and pushed at the maintainer's word; a release not yet.
+docs/app-log.md, "A first visit to a level, faster".
