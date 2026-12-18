@@ -195,6 +195,37 @@ Test: `scripts\windows\test.ps1 -Bios <BIOS image>`, optionally
 
 ## Timing and profiling a run
 
+### Frame times during play
+
+Give `scripts/windows/game.ps1` a `-Pace <file>` or
+`scripts/linux/game.sh` a `--pace <file>` to keep the usual 300-frame
+record and print a `ps2n-host: frame pacing:` line at the end of the run.
+Use `-PaceFrom 59700 -Frames 64500` (Linux `--pace-from 59700 --frames 64500`)
+to time the 4,800 intervals between those boundaries. The pace file still
+starts at boot. In `time-games.ps1` and `time-turns.ps1`, `-FramePacing`
+adds the figures to each result and writes a `.pace.txt` beside each run's
+log. Older runtimes can write the file without reporting percentiles.
+
+The CPU thread timestamps the start of each emulated frame. A replay without
+a window runs uncapped. A game can draw fewer distinct pictures, and the
+display can present them at different times. Compare runs with the same
+renderer, speed limit, VU thread, inputs and starting modules. Keep a first
+visit to a level separate from a replay with that level already compiled.
+
+- `p50_ms`, `p95_ms`, `p99_ms` and `p99_9_ms` use the nearest rank, rounding
+  the rank up. Smaller values mean shorter waits.
+- `low_1_fps` and `low_0_1_fps` are 1,000 divided by the mean duration in
+  milliseconds of the slowest 1% and 0.1% of the intervals. The sample
+  counts round up. Read `low_1_n` and `low_0_1_n` alongside them, especially
+  on short runs.
+- The last partial stretch counts too. `longest_at` is the frame ending
+  the longest interval. `skipped` counts interruptions by the menu, a
+  scripted compile, a module swap or a reboot, and nonpositive intervals.
+  Ordinary stalls count in full. Without a positive interval the summary
+  says `unavailable`.
+
+### Timing and CPU profiles
+
 Speed: `scripts\windows\bench.ps1 -Bios <BIOS image> -Repeat 3` runs
 `tests/programs/bench.s` under each configuration and prints the times.
 A run that is timed is kept on the processor's fast cores (`ps2n-host

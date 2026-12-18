@@ -141,6 +141,8 @@ param(
     # A file for the pace the run keeps, every 300 frames (ps2n-host -pace; docs\adr\0055): run again without a window,
     # what the game itself drew a second at the console's pace, and how much was interpreted.
     [string]$Pace = '',
+    # With -Pace, start the frame-time percentiles and lows here. The pace file still starts at boot.
+    [ValidateRange(1, 2147483647)][int]$PaceFrom = 1,
     # A session played in the window, run again without one (step G13): its folder under
     # build\game\<name>\play\sessions. The run gets the session's controller, clock, memory cards and
     # NVRAM, as many frames as it had unless -Frames says otherwise, and the patches it was played with
@@ -279,6 +281,7 @@ if ($Play) {
     if ($Osd) { $hostArgs += '-osd' }
     if ($Pad) { $hostArgs += @('-pad', (Resolve-Path -LiteralPath $Pad).Path) }
     if ($Pace) { $hostArgs += @('-pace', [IO.Path]::GetFullPath($Pace)) }
+    if ($Pace -and $PaceFrom -gt 1) { $hostArgs += @('-pace-from', "$PaceFrom") }
     if ($PSBoundParameters.ContainsKey('Frames')) { $hostArgs += @('-frames', "$Frames") }
     if ($PSBoundParameters.ContainsKey('Seconds')) { $hostArgs += @('-seconds', "$Seconds") }
     if ($FrameEvery -gt 0) { $hostArgs += @('-frame-every', "$FrameEvery") }
@@ -372,6 +375,7 @@ $arguments = @(
 if ($Renderer -ne 'null') { $arguments += @("-DRENDERER=$Renderer", "-DUPSCALE=$Upscale", "-DFRAME_EVERY=$FrameEvery") }
 if ($Pad) { $arguments += "-DPAD=$(ForCMake (Resolve-Path -LiteralPath $Pad).Path)" }
 if ($Pace) { $arguments += "-DPACE=$(ForCMake ([IO.Path]::GetFullPath($Pace)))" }
+if ($Pace -and $PaceFrom -gt 1) { $arguments += "-DPACE_FROM=$PaceFrom" }
 if ($Sync) { $arguments += '-DSYNC=1' }
 if ($SyncAgainst) { $arguments += "-DSYNC_AGAINST=$(ForCMake ([IO.Path]::GetFullPath($SyncAgainst)))" }
 if ($Patches) { $arguments += "-DPATCHES=$Patches" }

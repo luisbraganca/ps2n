@@ -13,6 +13,7 @@
 
 #include "disc.h"
 #include "compile_at_menu.h"
+#include "frame_pacing.h"
 #include "host_state.h"
 #include "menu.h"
 #include "menu_sound.h"
@@ -286,6 +287,7 @@ namespace
 		u32 frame_every = 0; // when not zero: the frame on display is also fingerprinted every so many frames
 		std::string pad_path; // a script of controller input for port 1
 		std::string pace_path; // -pace: the pace written down in a run without a window too (KeepPace)
+		u32 pace_from = 1; // first frame boundary for individual intervals, independent of KeepPace
 		std::string profile_path; // where the report of where the CPU thread's time went is written
 		std::string sample_profile_path; // where the same samples are written as a sampled profile of the compiled code, for clang
 		std::string code_size_path; // where the report of how much host code the compiled images became is written
@@ -459,6 +461,32 @@ namespace
 		float longest_shown_all = 0.0f;
 		u32 longest_shown_at = 0;
 	} s_pace;
+
+	// Only explicit -pace collects individual intervals. An ordinary game
+	// continues to write just the 300-frame stretches beside the session.
+	std::optional<ps2n::host::FramePacing> s_frame_pacing;
+
+	void InterruptFramePacing()
+	{
+		if (s_frame_pacing)
+			s_frame_pacing->Interrupt();
+	}
+
+	void ReportFramePacing()
+	{
+		const auto p = s_frame_pacing->Finish();
+		if (!p.samples)
+		{
+			std::fprintf(stderr, "ps2n-host: frame pacing: samples=0 skipped=%zu unavailable\n", p.skipped);
+			return;
+		}
+		std::fprintf(stderr,
+			"ps2n-host: frame pacing: samples=%zu skipped=%zu"
+			" p50_ms=%.4f p95_ms=%.4f p99_ms=%.4f p99_9_ms=%.4f low_1_fps=%.3f low_0_1_fps=%.3f"
+			" low_1_n=%zu low_0_1_n=%zu longest_ms=%.4f longest_at=%u\n",
+			p.samples, p.skipped, p.p50_ms, p.p95_ms, p.p99_ms, p.p99_9_ms, p.low_1_fps, p.low_0_1_fps,
+			p.low_1_n, p.low_0_1_n, p.longest_ms, p.longest_at);
+	}
 
 	// When the host started, when the profile began looking (-profile-from),
 	// and the wall-clock time at the frames asked for with -mark, in seconds
@@ -731,6 +759,14 @@ namespace
 			"                     run without a window, which goes as fast as it can, what\n"
 			"                     the game itself drew a second, at the console's pace, and\n"
 			"                     the interpreted parts mean what they say; not the rest.\n"
+			"                     Also report intervals between guest frame starts on the\n"
+			"                     CPU thread (uncapped without a window), including the\n"
+			"                     final partial stretch. Skip interrupted or nonpositive\n"
+			"                     intervals. Percentiles use nearest rank. Low FPS is 1000\n"
+			"                     divided by mean ms of the slowest 1% and 0.1%, rounding\n"
+			"                     each sample count up. longest_at is the ending frame.\n"
+			"  -pace-from <n>     With -pace, measure individual intervals from frame n.\n"
+			"                     The 300-frame log still covers the whole run.\n"
 			"  -pad <file>        Controller input for port 1, from a script: one line for\n"
 			"                     each press, \"<frame> <input> [<frames held> [<value>]]\".\n"
 			"                     Inputs: up down left right triangle circle cross square\n"
@@ -1005,17 +1041,20 @@ namespace
 				o.vu_report_path = argv[++i];
 			else if (is("-iop-report") && has_value)
 				o.iop_report_path = argv[++i];
-			else if ((is("-profile-from") || is("-mark")) && has_value)
+			else if ((is("-profile-from") || is("-pace-from") || is("-mark")) && has_value)
 			{
 				const bool mark = is("-mark");
+				const bool pace = is("-pace-from");
 				const std::optional<u32> n = StringUtil::FromChars<u32>(argv[++i]);
 				if (!n || *n == 0)
 				{
-					std::fprintf(stderr, "ps2n-host: %s takes a positive frame number\n", mark ? "-mark" : "-profile-from");
+					std::fprintf(stderr, "ps2n-host: %s takes a positive frame number\n", argv[i - 1]);
 					return false;
 				}
 				if (mark)
 					o.marks.push_back(*n);
+				else if (pace)
+					o.pace_from = *n;
 				else
 					o.profile_from = *n;
 			}
@@ -2499,6 +2538,7 @@ namespace
 	// keys and the controllers are the menu's. CPU thread.
 	void HoldForMenu()
 	{
+		InterruptFramePacing();
 		const auto opened = std::chrono::steady_clock::now();
 		s_menu_opened++;
 		VMManager::SetState(VMState::Paused);
@@ -3390,6 +3430,7 @@ namespace
 				if (s_options.swap_event != 0 && s_options.ee == EEProvider::Ps2n)
 				{
 					ps2n::ee::SetEventTestHook(s_options.swap_event, []() {
+						InterruptFramePacing();
 						if (SwapGameModules(s_options.swap_dir))
 							std::fprintf(stderr, "ps2n-host: event test %llu: the modules of compiled code in %s put in the place of those in use\n",
 								static_cast<unsigned long long>(s_options.swap_event), s_options.swap_dir.c_str());
@@ -3418,6 +3459,7 @@ namespace
 						// again, docs/adr/0060): PCSX2's reset, now that execution has
 						// been left, as its own frontend does it; the machine then runs
 						// on from the BIOS.
+						InterruptFramePacing();
 						VMManager::Reset();
 						s_reboots++;
 						std::fprintf(stderr, "ps2n-host: the game rebooted at frame %u\n", s_frames);
@@ -3595,6 +3637,8 @@ namespace
 							s_pace.path.c_str());
 					}
 				}
+				if (s_frame_pacing)
+					ReportFramePacing();
 				if (s_new_code.halves > 0)
 				{
 					// When code met for the first time ran interpreted (WatchNewCode),
@@ -3936,6 +3980,8 @@ namespace
 				std::fprintf(stderr, "ps2n-host: cannot write %s\n", s_pace.path.c_str());
 				return EXIT_ERROR;
 			}
+			if (!s_options.pace_path.empty())
+				s_frame_pacing.emplace(s_options.max_frames);
 			std::fprintf(s_pace.file,
 				"# The pace this run kept, every %u frames (ps2n-host; docs/adr/0055)%s. Each line: the frame; the seconds\n"
 				"# since the first frame; the frames a second over the stretch that ends there (the console shows about 59.94\n"
@@ -4481,6 +4527,7 @@ static void KeepPace()
 // ended, as the menu holds it.
 static void CompileAtFrame()
 {
+	InterruptFramePacing();
 	namespace cam = ps2n::host::compile_at_menu;
 	std::string why;
 	if (!cam::Start(&why))
@@ -4506,6 +4553,8 @@ void ps2n::host::OnGuestFrame()
 	// The time played: the time the menu over the game was open left out.
 	const auto now = std::chrono::steady_clock::now();
 	s_latest_frame_time = now - s_menu_time;
+	if (s_frame_pacing && s_frames >= s_options.pace_from)
+		s_frame_pacing->Frame(s_frames, now);
 	s_last_frame_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count());
 	if (s_frames == 1)
 	{
@@ -4552,6 +4601,7 @@ void ps2n::host::OnGuestFrame()
 	// a frame, as a game's folder compiling at the menu does (docs/adr/0082).
 	if (s_options.swap_frame != 0 && s_frames == s_options.swap_frame)
 	{
+		InterruptFramePacing();
 		if (SwapGameModules(s_options.swap_dir))
 			std::fprintf(stderr, "ps2n-host: frame %u: the modules of compiled code in %s put in the place of those in use\n", s_frames,
 				s_options.swap_dir.c_str());

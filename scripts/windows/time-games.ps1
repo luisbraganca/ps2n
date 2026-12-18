@@ -57,7 +57,9 @@ param(
     [string]$ReleaseTree = 'build\windows-clang-module',
     [string]$StockTree = 'build\windows-clang-stock',
     [string]$Results = 'build\measure\results.txt',
-    [switch]$CpuThread
+    [switch]$CpuThread,
+    # Append guest frame-time percentiles and 1% and 0.1% lows to each result.
+    [switch]$FramePacing
 )
 
 $ErrorActionPreference = 'Continue'
@@ -134,11 +136,12 @@ if ($part -contains 'time') {
                 $folder = "$($game.Folder)-$($turn[0])"
                 $name = "t-$($game.Name)-$Mark-$($turn[0])-$round"
                 $run = Invoke-Replay -Image $game.Image -Bios $Bios -Runtime (Join-Path $folder 'ps2n-host.exe') -Session $game.Session -Config $turn[1] `
-                    -Renderer $game.Renderer -Name $name -Seconds 2400 -Marks -VuThread:$thread -Log (Join-Path $logs "$name.log")
+                    -Renderer $game.Renderer -Name $name -Seconds 2400 -Marks -VuThread:$thread -Log (Join-Path $logs "$name.log") -FramePacing:$FramePacing
                 $seconds = ''
                 if ($null -ne $run.Seconds) { $seconds = Format-Seconds $run.Seconds }
                 $line = '{0} {1,-22} {2,-13} round {3}: {4,8} s (frames 1..{5}); {6}; {7}' -f (Get-Date -Format 'MM-dd HH:mm'), "$($game.Name)-$Mark-$($turn[0])",
                     $turn[1], $round, $seconds, $run.LastFrame, $run.Ee, $run.Verdict
+                if ($FramePacing) { $line += "; $($run.Pacing)" }
                 Add-Content -LiteralPath $resultsFile -Value $line
                 Write-Host $line
                 $all += [pscustomobject]@{ Game = $game.Name; Side = $turn[0]; Seconds = $run.Seconds; IsSession = $run.IsSession; Whole = ($run.Compared -eq $run.Written) }

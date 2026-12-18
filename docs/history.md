@@ -1319,3 +1319,19 @@ its code; 0.11's release files and ADR 0091's copies were deleted, their logs
 kept, and the website and the README moved to it. A sentence of its notes on
 the first session after an update was wrong, and was corrected on GitHub at
 their word. docs/app-log.md, "0.12 (ADR 0092)".
+
+**2026-12-18 (ADR 0093).** Another session, at the maintainer's word, made a
+first visit to a level faster. A compiled label where no image holds the
+block's code asks the runtime at every execution; the answer that the
+interpreter carries the block out is now kept with the block, as ADR 0091
+kept the others, and the transfers between the EE and VU0 take a short path,
+in the interpreter and in compiled code. It left its change in the working
+tree, timed on one pair of runs. At the maintainer's answers this session
+reviewed it and found nothing to correct, ran every test on both systems
+(1,611 in each development tree, 1,689 and 1,688 in a release's, none
+skipped), ran Jak II and Jak 3 to frame 60,000 as their sessions, and timed it
+in three rounds each way: Ratchet & Clank 2's first visit to a level took 0.81
+times 0.12's time, with no stretch of 300 frames under 99% of the console's
+pace, and the compiled play before it 0.99 times. Against stock PCSX2 the four
+timed games took 0.76 to 0.97 times its time, none slower than with 0.12.
+Committed, not released. docs/app-log.md, "A first visit to a level, faster".

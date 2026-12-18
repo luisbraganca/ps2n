@@ -66,7 +66,9 @@ param(
     # Every run stops at this frame. 0: each session whole.
     [int]$Frames = 0,
     [string]$Results = 'build\measure\results.txt',
-    [switch]$CpuThread
+    [switch]$CpuThread,
+    # Append guest frame-time percentiles and 1% and 0.1% lows to each result.
+    [switch]$FramePacing
 )
 
 $ErrorActionPreference = 'Continue'
@@ -222,7 +224,7 @@ foreach ($game in $timed) {
             if ($markFrames) { $extra += @('-Marks', ((@(1) + $markFrames) -join ',')) }
             $run = Invoke-Replay -Image $game.Image -Bios $Bios -Runtime (Join-Path $folder 'ps2n-host.exe') -Session $game.Session -Frames $Frames `
                 -Config $side.Config -Renderer $game.Renderer -Name $name -Seconds 2400 -Marks:(-not $markFrames) -VuThread:$side.Thread `
-                -Extra $extra -Log (Join-Path $logs "$name.log")
+                -Extra $extra -Log (Join-Path $logs "$name.log") -FramePacing:$FramePacing
             # (Not $marks: a name is one variable whatever its case, and -Marks is a parameter.)
             $noted = Get-RunMarks $run.Output
             $cpu = $null; $vu = $null; $gs = $null
@@ -243,6 +245,7 @@ foreach ($game in $timed) {
             $line = '{0} {1,-22} {2,-12} round {3}: {4,8} s (frames 1..{5}){6}; {7}; {8}{9}' -f (Get-Date -Format 'MM-dd HH:mm'), "$($game.Name)-$Mark-$($side.Name)",
                 $side.Config, $round, $seconds, $run.LastFrame, $threadText, $run.Ee, $run.Verdict,
                 $(if ($interpreted -gt 0) { "; INTERPRETED: blocks of micro code or IOP code ran $interpreted times interpreted" } else { '' })
+            if ($FramePacing) { $line += "; $($run.Pacing)" }
             Add-Content -LiteralPath $resultsFile -Value $line
             Write-Host $line
             $all += [pscustomobject]@{ Game = $game.Name; Side = $side.Name; Round = $round; Seconds = $run.Seconds; Cpu = $cpu; Vu = $vu; Gs = $gs

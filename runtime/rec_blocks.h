@@ -106,7 +106,8 @@ namespace ps2n::ee::blocks
 		uint64_t images = 0; // the provider's epoch of images then
 		uint32_t body = 0; // which of its function's compiled forms the label is in
 		uint32_t answer = 0;
-		void* other = nullptr; // the compiled code that runs in its place (ee_provider.cpp's StaticFn)
+		void* other = nullptr; // passed: the other compiled function (StaticFn). told: the interpreter's count at this
+		                       // label (u64*), null when the label's own code runs
 		uint32_t count = 0; // how often it was
 	};
 

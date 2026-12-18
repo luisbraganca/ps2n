@@ -1285,6 +1285,24 @@ namespace
 		return left == 0;
 	}
 
+	// VU0 is running. Bring it up to the EE's time if the EE is far enough
+	// ahead. An earlier interlocked transfer changes how far VU0 may run.
+	__fi void SyncVu0(bool interlocked)
+	{
+		s64 cycles = static_cast<s64>(cpuRegs.cycle - VU0.cycle);
+		// The recompiler reads 64 bits there (xSUB(rax, ptr64[&VU0.nextBlockCycles])),
+		// and compares all 64 with 4. The field is 32 bits since PCSX2 v2.9.174,
+		// and the four bytes after it are the low half of VU0.Mem, the address of
+		// VU0's memory. PS2Native subtracts the field alone, zero-extended, which
+		// is what the recompiler did while the field was 64 bits (v2.9.170).
+		// Where one of these two game fixes is on, the two comparisons differ unless
+		// that half is zero (docs/app-log.md, "The 64-bit read of nextBlockCycles").
+		if (EmuConfig.Gamefixes.VUSyncHack || EmuConfig.Gamefixes.FullVU0SyncHack)
+			cycles -= static_cast<u32>(VU0.nextBlockCycles);
+		if (cycles >= 4)
+			BaseVUmicroCPU::ExecuteBlockJIT(CpuVU0, interlocked);
+	}
+
 	// What the recompiler's code does about VU0 before a COP2 instruction it
 	// has marked (COP2_Interlock, mVUSyncVU0, mVUFinishVU0 in
 	// x86/microVU_Macro.inl). The cycles of the block so far have been added
@@ -1296,21 +1314,6 @@ namespace
 		if (!(VU0.VI[REG_VPU_STAT].UL & 1))
 			return; // VU0 is not running a micro program
 
-		// How far the EE is ahead of VU0.
-		const auto ahead = []() {
-			s64 cycles = static_cast<s64>(cpuRegs.cycle - VU0.cycle);
-			// The recompiler reads 64 bits there (xSUB(rax, ptr64[&VU0.nextBlockCycles])),
-			// and compares all 64 with 4. The field is 32 bits since PCSX2 v2.9.174,
-			// and the four bytes after it are the low half of VU0.Mem, the address of
-			// VU0's memory. PS2Native subtracts the field alone, zero-extended, which
-			// is what the recompiler did while the field was 64 bits (v2.9.170).
-			// Where one of these two game fixes is on, the two comparisons differ unless
-			// that half is zero (docs/app-log.md, "The 64-bit read of nextBlockCycles").
-			if (EmuConfig.Gamefixes.VUSyncHack || EmuConfig.Gamefixes.FullVU0SyncHack)
-				cycles -= static_cast<u32>(VU0.nextBlockCycles);
-			return cycles;
-		};
-
 		if (transfer && step.insn.interlock())
 		{
 			// An interlocked transfer, which only waits where it is marked for a
@@ -1320,8 +1323,7 @@ namespace
 				return;
 			if (gives)
 			{
-				if (ahead() >= 4)
-					BaseVUmicroCPU::ExecuteBlockJIT(CpuVU0, true);
+				SyncVu0(true);
 				_vu0WaitMicro();
 			}
 			else
@@ -1331,8 +1333,7 @@ namespace
 		}
 		else if (step.info & blocks::kCop2Sync)
 		{
-			if (ahead() >= 4)
-				BaseVUmicroCPU::ExecuteBlockJIT(CpuVU0, (step.info & blocks::kCop2Interlocked) != 0);
+			SyncVu0((step.info & blocks::kCop2Interlocked) != 0);
 		}
 		else
 		{
@@ -1813,9 +1814,44 @@ namespace
 #undef DEST
 #undef VUFLAGS
 
+	// A register or memory transfer. The interpreter already has a step
+	// function for each move. Do the work that precedes it in RunRecStep
+	// here, without dispatching the instruction again in Cop2Operation.
+	template <Op op, EStepFn move>
+	void PS2N_CC TransferStep(EState& st, const EStep* s)
+	{
+		const Step& step = *s->step;
+		const u32 after = s[1].cum;
+		CountTo(st, after);
+		if (step.info & blocks::kFlush)
+		{
+			const u32 eighths = st.base + after;
+			cpuRegs.cycle += ps2n::ee::blockCycles(eighths);
+			st.base = ps2n::ee::blockRemainder(eighths) - after;
+		}
+		if (step.info & (blocks::kCop2Sync | blocks::kCop2Finish))
+			Cop2Prologue(step, op != Op::LQC2 && op != Op::SQC2, op == Op::QMTC2 || op == Op::CTC2);
+		[[clang::musttail]] return move(st, s);
+	}
+
 	// The function for a VU0 instruction step, or null.
 	EStepFn Cop2FnOf(const Step& step)
 	{
+		constexpr u16 other = blocks::kCostOnly | blocks::kDisableInterrupts | blocks::kSkippedSyscall |
+							  blocks::kForcesEventTest | blocks::kEndsBlock | blocks::kBranch;
+		if (!(step.info & other))
+		{
+			switch (step.insn.op)
+			{
+#define S(o, fn, args) \
+	case Op::o: \
+		return &TransferStep<Op::o, &Plain_##o<Op::o == Op::LQC2 || Op::o == Op::SQC2, false>>;
+#include "ps2n/r5900_sem_cop2_ctl.inc"
+#undef S
+				default:
+					break;
+			}
+		}
 		const u32 code = step.insn.raw;
 		if ((step.info & kCop2Asks) || (code >> 26) != 022 || ((code >> 21) & 31) < 020)
 			return nullptr;
@@ -2861,13 +2897,23 @@ uint32_t ps2n::ee::blockExit = 0;
 
 namespace
 {
-	// What blockStart() answered a label before, where nothing changed since:
-	// the same block, the images in use what they were, compiled code still able
-	// to run it (Block::told, Block::passed).
+	// A block handed to the interpreter by a label. RunRecBlock still does
+	// the manual page check and can throw the block away, even on a cache hit.
+	[[gnu::noinline]] u32 InterpretAtLabel(Block& block, u64& count)
+	{
+		s_stats.blocks_interpreted_at_labels++;
+		count++;
+		RunRecBlock(block);
+		return MustUnwind() ? kUnwind : cpuRegs.pc;
+	}
+
+	// What blockStart() answered a label before, while the block and the
+	// images in use stay the same (Block::told, Block::passed).
 	enum class Before : u8
 	{
 		Unknown, // nothing: it is looked into (BlockStartAsked)
 		Runs, // the label's own code runs the block; `answer` is what it needs
+		Interpreted, // no image held its words; `answer` is where to go next
 		Passed, // `other` runs it
 	};
 
@@ -2878,9 +2924,14 @@ namespace
 			return Before::Unknown;
 		if (const blocks::Told& told = block->told; told.image == &image && told.body == body && told.images == s_images_epoch) [[likely]]
 		{
+			cpuRegs.pc = addr;
+			if (told.other)
+			{
+				*answer = InterpretAtLabel(*block, *static_cast<u64*>(told.other));
+				return Before::Interpreted;
+			}
 			// What is left to do is what the recompiler's code for it does at
 			// every execution, for a block of a page that is not write-protected.
-			cpuRegs.pc = addr;
 			const u32 kept = told.answer;
 			if ((block->flags & blocks::kManual) && !blocks::EnterManual(*block)) [[unlikely]]
 				return Before::Unknown; // thrown away: its words changed, or its page is protected again
@@ -2935,6 +2986,7 @@ uint32_t ps2n::ee::blockAsk(const ImageInfo& image, uint32_t pc)
 	switch (AnsweredBefore(image, pc, kBodyFunction, &answer, &other))
 	{
 		case Before::Runs: return answer;
+		case Before::Interpreted: blockExit = answer; return 0;
 		case Before::Passed: return PassOnAsked(other, pc);
 		default: return BlockAskAsked(image, pc);
 	}
@@ -3003,10 +3055,12 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t bo
 {
 	if (body != kBodyFunction)
 		s_stats.variant_asks++;
+	u32 answer;
 	StaticFn other;
-	switch (AnsweredBefore(image, addr, body, out, &other))
+	switch (AnsweredBefore(image, addr, body, &answer, &other))
 	{
-		case Before::Runs: return addr;
+		case Before::Runs: *out = answer; return addr;
+		case Before::Interpreted: *out = 0; return answer;
 		case Before::Passed: *out = 0; return PassOn(other, addr);
 		default: return BlockStartAsked(image, addr, body, out);
 	}
@@ -3201,8 +3255,14 @@ u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out)
 		}
 		else if (!(block->flags & blocks::kMpegSkip))
 		{
-			s_stats.blocks_interpreted_at_labels++;
-			s_interpreted_at[addr]++;
+			// A level may put new code at an old label millions of times
+			// over. Remember a miss only when no image holds these words,
+			// never when the code was unsuitable for some other reason.
+			// The map never erases a count; rehashing keeps its address.
+			u64& count = s_interpreted_at[addr];
+			if (block->body == kBodyNone && block->start == addr && !s_reference)
+				block->told = {&image, s_images_epoch, body, 0, &count};
+			return InterpretAtLabel(*block, count);
 		}
 		RunRecBlock(*block);
 		return MustUnwind() ? kUnwind : cpuRegs.pc;
@@ -3278,24 +3338,64 @@ static_assert(ps2n::ee::kStepFlush == blocks::kFlush && ps2n::ee::kStepCop2Sync 
 
 namespace
 {
-	__fi Step& StepAt(u32 start, u32 pc)
+	// A program feeding a running VU0 can reach the same transfers billions of
+	// times. Keep the two register addresses with the step, so the common
+	// moves need no opcode dispatch or decoding of operands. Only the addresses
+	// are kept: the micro program can change the value up to the move itself.
+	// The separate array keeps Cop2Site as compiled code knows it.
+	struct Cop2Move
 	{
-		ps2n::ee::Cop2Site& site = ps2n::ee::cop2Sites[(pc >> 2) & (ps2n::ee::kCop2Sites - 1)];
-		if (site.pc == pc && site.start == start && site.epoch == blocks::epoch) [[likely]]
-			return *static_cast<Step*>(site.step);
+		const void* from;
+		void* to;
+		ps2n::ee::Cop2Kind kind;
+		bool interlocked; // an earlier instruction interlocked this block
+	};
+	Cop2Move s_cop2_moves[ps2n::ee::kCop2Sites];
 
+	Cop2Move MoveOf(const Step& step)
+	{
+		using namespace ps2n::ee;
+		const Insn& in = step.insn;
+		// Only plain transfers that add cycles and sync. An interlock on the
+		// transfer itself, a finish, the control registers and all memory
+		// accesses still go through CarryOutCop2.
+		constexpr u32 sync = blocks::kFlush | blocks::kCop2Sync;
+		if ((step.info & (sync | blocks::kCop2Finish)) != sync || in.interlock())
+			return {};
+		const bool interlocked = (step.info & blocks::kCop2Interlocked) != 0;
+		const u32 rt = in.rt(), fs = in.rd();
+		if (in.op == Op::QMFC2 && rt)
+			return {&VU0.VF[fs], &cpuRegs.GPR.r[rt], kCop2Qmfc2, interlocked};
+		if (in.op == Op::QMTC2 && fs)
+			return {&cpuRegs.GPR.r[rt], &VU0.VF[fs], kCop2Qmtc2, interlocked};
+		if (in.op == Op::CTC2 && fs && fs < REG_STATUS_FLAG)
+			return {&cpuRegs.GPR.r[rt].US[0], &VU0.VI[fs].US[0], kCop2Ctc2, interlocked};
+		return {};
+	}
+
+	[[gnu::noinline]] Step& FindCop2Step(u32 start, u32 pc, size_t index)
+	{
 		const StepRef ref = FindStep(start, pc);
 		if (ref.index < 0) [[unlikely]]
 			NoSuchStep(start, pc);
 		Step& step = ref.block->steps[ref.index];
-		site = {pc, start, blocks::epoch, &step, step.info};
+		s_cop2_moves[index] = MoveOf(step);
+		ps2n::ee::cop2Sites[index] = {pc, start, blocks::epoch, &step, step.info};
 		return step;
+	}
+
+	__fi Step& StepAt(u32 start, u32 pc, size_t index)
+	{
+		const ps2n::ee::Cop2Site& site = ps2n::ee::cop2Sites[index];
+		if (site.pc == pc && site.start == start && site.epoch == blocks::epoch) [[likely]]
+			return *static_cast<Step*>(site.step);
+		return FindCop2Step(start, pc, index);
 	}
 } // namespace
 
 uint32_t ps2n::ee::cop2InfoSlow(uint32_t pc, uint32_t start)
 {
-	return StepAt(start, pc).info;
+	return StepAt(start, pc, (pc >> 2) & (kCop2Sites - 1)).info;
 }
 
 
@@ -3386,7 +3486,25 @@ namespace
 
 uint32_t ps2n::ee::cop2Instruction(uint32_t pc, uint32_t start, uint32_t eighths)
 {
-	Step& step = StepAt(start, pc);
+	const size_t index = (pc >> 2) & (kCop2Sites - 1);
+	Step& step = StepAt(start, pc, index);
+	const Cop2Move move = s_cop2_moves[index];
+	if (move.from)
+	{
+		s_stats.cop2_runtime[move.kind]++;
+		cpuRegs.cycle += blockCycles(eighths);
+		eighths = blockRemainder(eighths);
+		if (VU0.VI[REG_VPU_STAT].UL & 1)
+		{
+			s_stats.cop2_runtime_vu0_running[move.kind]++;
+			SyncVu0(move.interlocked);
+		}
+		if (move.kind == kCop2Ctc2)
+			std::memcpy(move.to, move.from, sizeof(u16));
+		else
+			std::memcpy(move.to, move.from, sizeof(GPR_reg));
+		return eighths;
+	}
 	switch (step.insn.op)
 	{
 		case Op::QMFC2: return CarryOutCop2<kCop2Qmfc2>(step, eighths);

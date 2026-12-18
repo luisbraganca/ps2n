@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's rules that need nothing of PCSX2: when the pointer hides over a
-// game's picture (host/pointer_hiding.h, docs/adr/0068), and when the notice of
-// code met for the first time shows (host/new_code_notice.h, docs/adr/0084).
+// game's picture (host/pointer_hiding.h, docs/adr/0068), when the notice of
+// code met for the first time shows (host/new_code_notice.h, docs/adr/0084),
+// and the timing of guest frames (host/frame_pacing.h).
 #include "testing.h"
 
+#include "frame_pacing.h"
 #include "new_code_notice.h"
 #include "pointer_hiding.h"
 
 #include <chrono>
 #include <cstdint>
 
+using ps2n::host::FramePacing;
 using ps2n::host::window::PointerHiding;
 using namespace std::chrono_literals;
 
@@ -287,6 +290,79 @@ TEST_CASE(notice_nothing_without_the_consoles_pace) {
     p.Run(30, 20.0, true);
     CHECK(p.shown == 0);
     CHECK(p.behind == 0);
+}
+
+TEST_CASE(pacing_needs_two_frames_and_a_positive_interval) {
+    FramePacing pace;
+    CHECK(pace.Finish().samples == 0);
+    pace.Frame(1, t0);
+    CHECK(pace.Finish().samples == 0);
+    pace.Frame(2, t0);
+    const auto p = pace.Finish();
+    CHECK(p.samples == 0);
+    CHECK(p.skipped == 1);
+    CHECK(p.low_1_n == 0);
+    CHECK(p.low_0_1_n == 0);
+}
+
+TEST_CASE(pacing_excludes_interruptions_and_keeps_real_hitches) {
+    FramePacing pace;
+    pace.Frame(1, t0);
+    pace.Frame(2, t0 + 10ms);
+    pace.Interrupt();
+    pace.Interrupt(); // A menu and a swap during the same pause.
+    pace.Frame(3, t0 + 60s);
+    pace.Frame(4, t0 + 60s + 500ms);
+    pace.Frame(5, t0 + 60s + 520ms);
+    const auto p = pace.Finish();
+    CHECK(p.samples == 3);
+    CHECK(p.skipped == 1);
+    CHECK(p.p50_ms == 20.0);
+    CHECK(p.p99_9_ms == 500.0);
+    CHECK(p.low_1_n == 1);
+    CHECK(p.low_0_1_n == 1);
+    CHECK(p.low_1_fps == 2.0);
+    CHECK(p.low_0_1_fps == 2.0);
+    CHECK(p.longest_at == 4);
+    CHECK(p.longest_ms == 500.0);
+}
+
+TEST_CASE(pacing_nearest_rank_and_reciprocal_of_mean_duration) {
+    FramePacing pace(1001);
+    auto now = t0;
+    pace.Frame(1, now);
+    // Exactly 1,000 intervals in descending order, including a partial
+    // stretch after frame 900. The two tails contain 10 and 1 intervals.
+    for (std::uint32_t i = 0; i < 1000; i++) {
+        now += std::chrono::milliseconds(1000 - i);
+        pace.Frame(i + 2, now);
+    }
+    const auto p = pace.Finish();
+    CHECK(p.samples == 1000);
+    CHECK(p.skipped == 0);
+    CHECK(p.p50_ms == 500.0);
+    CHECK(p.p95_ms == 950.0);
+    CHECK(p.p99_ms == 990.0);
+    CHECK(p.p99_9_ms == 999.0);
+    CHECK(p.low_1_n == 10);
+    CHECK(p.low_1_fps == 10000.0 / 9955.0);
+    CHECK(p.low_0_1_n == 1);
+    CHECK(p.low_0_1_fps == 1.0);
+    CHECK(p.longest_at == 2);
+}
+
+TEST_CASE(pacing_rounds_each_tail_up_and_counts_the_last_interval) {
+    FramePacing pace;
+    for (std::uint32_t i = 0; i <= 1000; i++)
+        pace.Frame(i + 1, t0 + i * 10ms);
+    pace.Frame(1002, t0 + 10s + 30ms);
+    const auto p = pace.Finish();
+    CHECK(p.samples == 1001);
+    CHECK(p.low_1_n == 11);
+    CHECK(p.low_0_1_n == 2);
+    CHECK(p.low_1_fps == 11000.0 / 130.0);
+    CHECK(p.low_0_1_fps == 50.0);
+    CHECK(p.longest_at == 1002);
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }

@@ -237,7 +237,12 @@ first carries the block out:
 - **For each step, a function of the runtime's** that goes on to the next
   step's itself: for a plain instruction, one made for that instruction from
   the same semantics as compiled code's; for every other step, one that does
-  what the loop over the steps does with it.
+  what the loop over the steps does with it. For transfers between the EE
+  and VU0, `TransferStep` chooses the move when the block's form is made.
+  It counts through the transfer, adds cycles where required, synchronizes
+  VU0 and then uses the move's ordinary handler. Memory transfers still
+  check the address on every execution. Branch delay slots and instructions
+  that force an event test go through the general path.
 - **Each step's place in the block's time is counted when the form is made**
   (`blocks::FormStep::cum`). The time is then added up where the loop would
   hand it on (a step that is not plain, the block's end), and the
@@ -413,6 +418,12 @@ What the generated code does with them:
   register put back, since the function touches none of the EE's. The host
   reports how many COP2 instructions compiled code handed to the runtime, by
   instruction, and at how many of them VU0 was running.
+  For a synchronized `QMFC2`, `QMTC2` or write to VI1 through VI15 without
+  its own interlock, the runtime can keep the register addresses with the
+  step. The PC, block start and block epoch must all match. It adds the
+  cycles and runs VU0 as usual, including the effect of an earlier interlock,
+  before reading the source register. A write to a control register, a
+  memory access or a transfer that has to finish VU0 takes the general path.
 - **`DI`** is compiled in one piece with the instruction after it, which
   runs first (rule 8), when that is a plain instruction at which no block
   can begin; in a delay slot it takes effect at once.
@@ -729,6 +740,14 @@ about it (`IdentifyBody`):
 
 So changed code is noticed at the next block start, as under PCSX2's
 recompiler, and not before: a block that is running runs to its end.
+
+When a compiled label finds no image for the block, `Block::told` can
+remember that answer too. A repeat at the same address, image and compiled
+function body in the same image epoch goes straight to `RunRecBlock`.
+The interpreter still checks manually protected pages and counts every
+execution. Replacing the modules changes the epoch. Replacing the block
+discards its answer altogether. The `revisit` test calls a changed function
+repeatedly, rewrites its delay slot again and restores the original words.
 
 ### Variants
 

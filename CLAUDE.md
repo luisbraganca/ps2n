@@ -66,6 +66,19 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   change touches: count it again before timing a change to the runtime. The
   pieces of code that begin as other code at their address did are left as
   they are, at the maintainer's word (2026-12-18).
+- **On `main`, not released: ADR 0093** (2026-12-18), made by another session
+  at the maintainer's word, and reviewed, checked and timed by this one at
+  their answers: a first visit to a level runs faster. Where no image holds a
+  block a compiled label asks about, the answer that the interpreter carries
+  it out is kept with the block too; the transfers between the EE and VU0
+  take a short path, in the interpreter (`TransferStep`) and in compiled code
+  (`Cop2Move`); `-pace` reports frame times (`host/frame_pacing.h`). Ratchet &
+  Clank 2's first visit 0.81 times 0.12's time over three rounds each way, the
+  compiled play before it 0.99; against stock PCSX2 with its VU thread on,
+  Jak and Daxter 0.91, Gran Turismo 3 0.97, Agent Under Fire 0.76, Killzone
+  0.93. The module version stays 9. Not pushed until the maintainer says, not
+  in their folders. The tree a release is made from has main's profile again,
+  without the counts of the functions the change touched.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
@@ -181,14 +194,12 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,569 in the development trees on both systems; 1,646 (Windows)
-  and 1,645 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-18, the trees 0.12 was made from; 1,440, 1,514 and 1,513
-  with ADR 0087's and ADR 0088's, 2026-12-11 and 12).
-  0.11's release trees had 1,501 and 1,500, thirteen comparisons disabled
-  there until ADR 0088's change. Since ADR 0082 those trees have the
-  `modules-swapped` kind, 72 tests (0.9's had 1,429 and 1,428, twelve
-  disabled); since ADR 0084 `unit/host` holds the notice's rule.
+- **Tests:** 1,611 in the development trees on both systems; 1,689 (Windows)
+  and 1,688 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-18, with ADR 0093's `revisit`; 1,569, 1,646 and 1,645 in
+  the trees 0.12 was made from). Since ADR 0082 the trees a release is made
+  from have the `modules-swapped` kind, a test for each program; since ADR
+  0084 `unit/host` holds the notice's rule.
 - **Speed, as 0.12 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play: Jak and Daxter 0.91 times its time, Gran

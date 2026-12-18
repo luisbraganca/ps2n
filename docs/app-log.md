@@ -14707,3 +14707,215 @@ Done from 14:25 to 14:37 UTC (`build\measure\release-12-theirs.ps1`, its log
   GitHub, read back after; the tag still on `93dc9d6`, the two files at their
   sizes. The notes as first published:
   `build\release\notes-0.12-as-published.md`.
+
+## A first visit to a level, faster (ADR 0093)
+
+Another session, at the maintainer's word, worked on what a game runs the
+first time it meets it, on Ratchet & Clank 2's recording, and left its change
+in the working tree with the account that follows, kept as it wrote it. This
+session then reviewed the change, ran every test on both systems, ran Jak II
+and Jak 3 against their sessions and timed it in rounds, at the maintainer's
+answers (ADR 0093), before it was committed.
+
+### Gameplay timing on a first visit in Ratchet & Clank 2 (2026-12-18)
+
+The Windows trial caches the decision to interpret a block at a compiled
+label and specializes transfers between the EE and VU0. Both changes are
+in the runtime. Existing game modules work unchanged.
+
+The comparison uses the same 64,500 frames of Going Commando (USA, v2.00,
+`20261217-111918`) once with the 0.12 runtime logic and once with the
+changes. Both hosts used the same frame timer, LTO and their own profiles
+from the Windows training set. Both ran uncapped with Vulkan at 1x and
+VU1 on its own thread. They started with modules compiled from the full
+session and switched at frame 54,000 to modules with only the opening
+and the first menu compile, before the next level. This gives a compiled
+stretch and a first visit in a single run. The recording lacks exact menu
+times.
+
+| Guest frames 59,700 to 64,500, first visit | 0.12 | Trial |
+|---|---:|---:|
+| Elapsed time, seconds | 74.744 | 59.753 |
+| CPU thread time, seconds | 73.146 | 58.494 |
+| Guest frames per second, slowest 300 frames | 52.75 | 65.94 |
+| 300-frame stretches below 99% of console speed | 6 of 16 | 0 of 16 |
+| Median interval, ms | 15.38 | 12.29 |
+| 95th percentile, ms | 19.74 | 15.94 |
+| 99th percentile, ms | 21.09 | 17.27 |
+| 99.9th percentile, ms | 23.65 | 19.41 |
+| 1% low, guest frames per second (48 intervals) | 45.38 | 53.56 |
+| 0.1% low, guest frames per second (5 intervals) | 41.13 | 41.79 |
+| Longest interval, ms (ending frame) | 24.93 (62,611) | 34.48 (63,629) |
+
+These are intervals on the CPU thread (`-pace-from 59700`). The display
+can show fewer distinct pictures. The compiled stretch from frame 29,400
+to 36,000 took 27.420 and 26.472 seconds respectively. One pair of runs
+measures the combined changes and leaves the smaller differences uncertain.
+
+Both matched all 1,290 recorded checkpoints through the cutoff, the last
+picture and sound, and all 317,342,819,885 EE cycles, 26,795,767,815 of
+them interpreted. The BIOS, EE, IOP and VU captures were byte-identical.
+Logs under `build\measure\play93\logs\pair1-*`.
+
+A second check started with the opening modules and switched at frame
+29,100, an estimate from the original pace log. CPU sampling covered
+only frames 59,700 to 64,500. An unrelated build overlapped the opening
+of the 0.12 run, so only that later stretch is comparable. It took
+77.142 seconds on 0.12 and 60.396 seconds on the trial. The trial again
+kept all 16 stretches above console speed. Its longest interval was
+20.28 ms at frame 63,423. Both runs matched all 1,290 checkpoints.
+`BlockStartAsked` accounted for 13.74% of CPU samples on 0.12 and
+dropped out of the list of busiest runtime functions. `OtherStep` went
+from 22.20% to 17.55%, with transfers now counted separately. See
+`p1-base-profile.txt` and `p2-tested-profile.txt` in the same folder.
+
+The final Windows build passed all four unit suites and 221 tests covering
+`levels`, `overlay`, `revisit`, `selfmod` and `vuwait`. With
+`-FramePacing` enabled, Jak and Daxter (167 checkpoints), Gran Turismo 3
+(173), Killzone (186) and Agent Under Fire (180) matched their entire
+recordings. VU1 ran on the CPU thread for Agent Under Fire and on its own
+thread for the other three. These compatibility runs overlapped the tests,
+so their timings are excluded.
+
+### The maintainer's answers (2026-12-18)
+
+The maintainer sent that session's report to this one, a picture of it. Put
+to them, three questions, each with a recommendation: whether the change goes
+on toward a commit once its checks are done (every test on both systems, a
+Linux build, Jak II and Jak 3 run to frame 60,000 against their sessions);
+whether this session reviews its code itself; whether it is timed in rounds
+before any figure is published (three rounds each way of the first visit, and
+the four timed games against stock PCSX2). Their answer:
+
+> 1. Yes 2. Yes that was my idea. 3. Yes
+
+### Reviewed (2026-12-18)
+
+This session read the change line by line against what each part stands in
+for, at the maintainer's second answer, and found nothing to correct. What it
+checked is in ADR 0093, "Reviewed": the kept answer gives what
+`BlockStartAsked` would have given, for as long as it is kept;
+`TransferStep` does what `OtherStep` and `RunRecStep` did, in the same order;
+the compiled code's short path does what `CarryOutCop2` does for the moves it
+takes. Every change of the images in use is followed by `FlushCache()`, which
+changes the epoch the kept answer is keyed on, a compile at the menu
+included; a block formed again starts empty (`blocks::Form`).
+
+### Every test on both systems (2026-12-18)
+
+With the change in the working tree, each system's two trees built again, the
+development trees configured again for the new program, and every test run
+with the maintainer's `SCPH-70004` (`build\measure\t93\checks-win.ps1` and
+`checks-linux.ps1`, their logs in `build\measure\t93\logs`):
+
+| Tree | Tests | Passed |
+|---|---:|---:|
+| `build\windows-clang` | 1,611 | 1,611 |
+| `build\windows-clang-module` | 1,689 | 1,689 |
+| `build/linux-clang`, inside WSL 2 | 1,611 | 1,611 |
+| `build/linux-clang-module`, inside WSL 2 | 1,688 | 1,688 |
+
+None skipped, none disabled. `tests/programs/revisit.s` brings 42 tests to a
+development tree and 43 to a tree a release is made from, `modules-swapped`
+among them. The Windows tree a release is made from had the other session's
+profile of play (`build\measure\play93\play.profdata`), as it had left it
+configured.
+
+### Jak II and Jak 3 (2026-12-18)
+
+The two games that load the most code where other code was before, on copies
+of the maintainer's folders as 0.12 left them (their programs, modules and
+sessions, not their toolchain, captures or counts): each of two sessions run
+to frame 60,000 with the runtime of the Windows tree a release is made from,
+built with the change, VU1 on PCSX2's VU thread, on Vulkan
+(`build\measure\t93\jaks93.ps1`, its logs in `build\measure\t93\logs`). Not
+timed.
+
+| Session | The session at every fingerprint compared | Blocks the interpreter carried out at a label | `QMTC2` compiled code handed to the runtime, VU0 running |
+|---|---|---:|---:|
+| Jak II, `20261214-224855` | 1,200, of the 1,699 written down | 4,152 | 5,271,791 |
+| Jak II, `20261216-133504` | 1,200, of 2,004 | 19,592 | 16,949,187 |
+| Jak 3, `20261211-153906` | 1,200, of 2,723 | 382,156 | 8,344,412 |
+| Jak 3, `20261214-214206` | 1,200, of 3,348 | 681,900 | 41,437,185 |
+
+Each run was the session at every fingerprint compared. In each, the
+interpreter carried blocks out at compiled labels, and compiled code handed
+transfers to VU0 to the runtime while VU0 ran: the two places the change
+shortens.
+
+### Timed in rounds (2026-12-18)
+
+Alone on the computer, after the checks above (`build\measure\t93\time93.ps1`,
+its log `time93.log`).
+
+**Ratchet & Clank 2's first visit,** as the other session timed it once
+(above): frames 1 to 64,500 of the recording `20261217-111918`, beginning with
+the modules of the whole session and taking those of the opening and the
+first compile at the menu at frame 54,000, before the next level; Vulkan at
+1x, VU1 on PCSX2's VU thread, without a window, so as fast as the computer
+goes. Three rounds in turns, 0.12's logic first in the first and the third
+(the runs' logs and pace files: `build\measure\t93\logs\visit*`). 0.12's
+logic is the other session's `build\measure\play93\baseline`: 0.12's
+`runtime/ee_provider.cpp` and the rest of the working tree, built with main's
+profile of play, as 0.12 has it, in which four functions of `host/main.cpp`
+that run once a frame lost their counts (the frame times changed them). The
+change is its `play93\tested`, built with the profile counted on it. Every
+run was the recording at each of the 1,290 fingerprints compared, with
+317,342,819,885 EE cycles, 26,795,767,815 of them interpreted (8.44%).
+
+| Frames 59,700 to 64,500, seconds | Round 1 | Round 2 | Round 3 | Mean |
+|---|---:|---:|---:|---:|
+| 0.12's logic | 71.582 | 71.947 | 71.254 | 71.594 |
+| The change | 57.323 | 58.262 | 57.871 | 57.819 |
+
+0.81 times the time: 19.2% less, 1.24 times the frames a second. No stretch
+of 300 frames was under 99% of the console's pace with the change; with
+0.12's logic 4, 3 and 3 of the 16 were. Over the same 4,800 intervals between
+frames on the CPU thread (`-pace-from 59700`), from the lowest of the three
+rounds to the highest:
+
+| | 0.12's logic | The change |
+|---|---|---|
+| Median interval, ms | 14.70 to 14.81 | 11.84 to 12.00 |
+| 95th percentile, ms | 18.93 to 19.09 | 15.18 to 15.45 |
+| 99th percentile, ms | 20.30 to 20.42 | 16.20 to 16.52 |
+| 99.9th percentile, ms | 22.39 to 23.32 | 17.97 to 18.39 |
+| 1% low, frames a second (48 intervals) | 46.20 to 47.13 | 58.36 to 58.70 |
+| 0.1% low, frames a second (5 intervals) | 40.97 to 43.16 | 52.19 to 53.97 |
+| Longest interval, ms | 24.21 to 26.27 | 18.77 to 22.35 |
+
+The other session's one pair had the change's longest interval at 34.48 ms,
+and its 0.1% low close to 0.12's: none of the three rounds repeated that.
+
+The rest of each run, from the same pace files:
+
+| Frames | 0.12's logic, seconds | The change, seconds | Means |
+|---|---|---|---:|
+| 300 to 54,000, compiled | 173.12 to 174.21 | 171.46 to 171.99 | 0.99 times |
+| of them 29,400 to 36,000 | 26.19 to 26.24 | 25.63 to 25.71 | 0.98 times |
+| 54,000 to 59,700, the first visit's beginning | 49.88 to 50.41 | 41.13 to 41.52 | 0.82 times |
+
+**The four timed games against stock PCSX2,** as a release times them
+(`scripts\windows\time-games.ps1`, ten rounds in turns, the mark `T93` in
+`build\measure\results.txt`): the four copies of `build\measure\kit75\games`
+whose captures and counts 0.12's release made anew, with the runtime of the
+Windows tree a release is made from, built with the change and the other
+session's profile, against stock PCSX2 v2.9.198 built as its releases are,
+with its VU thread on.
+
+| Game | Stock PCSX2, s | Compiled, s | Ratio | 0.12's timing | The session at every fingerprint |
+|---|---:|---:|---:|---:|---|
+| Jak and Daxter | 33.72 | 30.60 | 0.91 | 0.91 | in 20 of 20 runs |
+| Gran Turismo 3 | 18.25 | 17.73 | 0.97 | 0.99 | in 20 of 20 runs |
+| Agent Under Fire | 26.53 | 20.17 | 0.76 | 0.77 | in none: every run, stock and compiled, parts from it at frame 1,900, as its runs with the VU thread on do |
+| Killzone | 33.02 | 30.79 | 0.93 | 0.94 | in 20 of 20 runs |
+
+Stock PCSX2's times were 4 to 8% shorter than in 0.12's timing (35.27, 19.72,
+28.44 and 35.70 s), the compiled games' 5 to 10% (32.15, 19.60, 22.00 and
+33.68 s): only the ratios of the two timings are compared.
+
+Then the Windows tree a release is made from was built again with main's
+profile (`build\pgo\runtime-windows.profdata`, 0.12's). It drops the counts of
+the six functions of `runtime/ee_provider.cpp` and the four of
+`host/main.cpp` that the change touched, until the next release counts the
+profile again.

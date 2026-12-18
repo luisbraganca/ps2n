@@ -249,7 +249,8 @@ function Invoke-Replay {
     param(
         [string]$Image, [string]$Bios, [string]$Runtime, [string]$Session = '', [int]$Frames = 0,
         [string]$Config = 'ps2n-static', [string]$Renderer = 'null', [string]$Name = 'replay', [int]$Seconds = 900,
-        [switch]$VuThread, [switch]$Marks, [string]$Modules = '', [string[]]$Extra = @(), [string]$Log = '', [string]$Root = $Ps2nRoot
+        [switch]$VuThread, [switch]$Marks, [string]$Modules = '', [string[]]$Extra = @(), [string]$Log = '', [string]$Root = $Ps2nRoot,
+        [switch]$FramePacing
     )
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Root 'scripts\windows\game.ps1'), '-Image', $Image, '-Bios', $Bios,
         '-Config', $Config, '-Renderer', $Renderer, '-Upscale', '1', '-Name', $Name, '-Seconds', "$Seconds")
@@ -259,6 +260,11 @@ function Invoke-Replay {
     if ($Frames -gt 0) { $arguments += @('-Frames', "$Frames") }
     if ($Marks) { $arguments += @('-Marks', '1') }
     if ($VuThread) { $arguments += '-Pcsx2VuThread' }
+    if ($FramePacing) {
+        if (-not $Log) { throw 'Frame pacing needs a log path.' }
+        New-Item -ItemType Directory -Force (Split-Path $Log) | Out-Null
+        $arguments += @('-Pace', [IO.Path]::ChangeExtension($Log, 'pace.txt'))
+    }
     $arguments += $Extra
     $started = Get-Date
     $output = @(& powershell @arguments 2>&1 | ForEach-Object { "$_" })
@@ -284,7 +290,9 @@ function Invoke-Replay {
     }
     $ended = [bool]($output | Where-Object { $_ -match 'stopped at frame limit' })
     $errors = @($output | Where-Object { $_ -match 'refus|cannot|could not|error|assert' } | Select-Object -First 6)
+    $pacing = $output | Where-Object { $_ -match '^ps2n-host: frame pacing:' } | Select-Object -Last 1
     return [pscustomobject]@{ Seconds = $time; LastFrame = $last; Ee = $ee; Verdict = $verdict; IsSession = $isSession; Compared = $compared
+        Pacing = $(if ($pacing) { $pacing -replace '^ps2n-host: ', '' } else { 'frame pacing unavailable' })
         Written = $written; Ended = $ended; Errors = $errors; Wall = $wall; Output = $output }
 }
 

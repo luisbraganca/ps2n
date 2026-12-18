@@ -20,6 +20,8 @@
 #   --frame-every <n>  also fingerprint and save the frame on display every n
 #                      frames (default: only the last)
 #   --pad <file>       a script of controller input for port 1 (tests/games)
+#   --pace <file>      log 300-frame stretches and report frame times and lows
+#   --pace-from <n>    with --pace, start individual intervals at this frame
 #   --seconds <n>      wall-clock limit of each run (default 1800)
 #   --name <name>      names the run's folder (default game)
 #   --capture <file>   add what the run reports for the recompiler to this file,
@@ -50,9 +52,13 @@ seconds=1800
 name=game
 capture=""
 pad=""
+pace=""
+pace_from=""
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--pad) pad="$(realpath "$2")" ;;
+		--pace) pace="$(realpath -m "$2")" ;;
+		--pace-from) pace_from="$2" ;;
 		--config) config="$2" ;;
 		--frames) frames="$2" ;;
 		--renderer) renderer="$2" ;;
@@ -95,6 +101,9 @@ if [ "$renderer" != "null" ]; then
 fi
 if [ -n "$pad" ]; then
 	arguments+=("-DPAD=$pad")
+fi
+if [ -n "$pace" ]; then
+	arguments+=("-DPACE=$pace" "-DPACE_FROM=$pace_from")
 fi
 if [ "$config" = "lockstep" ]; then
 	arguments+=(-DLOCKSTEP=1)
