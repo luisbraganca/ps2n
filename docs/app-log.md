@@ -14444,3 +14444,266 @@ again, and the four timed copies on Windows and `jak-vut` inside WSL have their
 captures and counts made anew with 0.12's programs before the runtime's profile
 is made (ADR 0092). Ratchet & Clank 2's recording is timed whole on the
 release's runtime as well.
+
+### Made and tried (2026-12-18)
+
+The version was committed and pushed with ADR 0092's record as `93dc9d6`
+(dated 01:18 UTC). Every part ran from that commit, the tree differing from it
+in no file, on the hidden desktop from 10:43 UTC, no game running:
+
+- **Windows:** `release.ps1 -Parts first,training`, the timed copies' captures
+  and counts, then `-Parts profile,build,test,kit,unpacked,earlier`, 10:43 to
+  11:47 UTC (`build\measure\release-12-a.ps1`; its log
+  `build\release\release-0.12a.log`).
+- **Linux:** inside WSL the clone first set back to its last commit, 0.11's,
+  52 files of ADR 0091's trials there restored and 20 not in git taken away,
+  each one found in `93dc9d6` first (`build\measure\wsl-clone-clean-12.sh`);
+  then `release.sh` with the same parts, `jak-vut`'s captures and counts
+  between them, 10:44 to 11:58 (`release-12-linux.ps1`,
+  `release-12-linux-count.sh`; the logs `build\wsl\release-0.12-a.log`,
+  `release-0.12-count.log` and `release-0.12.log`).
+
+**The training folders,** seven on each system, were brought up to date by the
+wizard of a first PS2Native folder made from the tree, and each one's own
+`ps2n-remake --before-play` compiled what 0.12 changes in its code: 12 to 94 s
+each on Windows, 3 to 107 s inside WSL. On Windows, of the files 0.12 could
+change, 66 of Jak and Daxter's 147 came to other code than 0.11's and were
+compiled, 27 of Gran Turismo 3's 102, 1 of Killzone's 84 and none of Agent
+Under Fire's 167; and 67 to 73 of the 77 of each of the three of `kit15`,
+which held ADR 0089's modules (ADR 0091's fifth answer).
+
+**The timed copies' captures and counts** (ADR 0092): each copy's timed
+session was run once by its own new runtime, VU1 on PCSX2's VU thread; what
+the run met was given to the folder as `captures\paused-<time>\capture.toml`,
+and the folder's own `ps2n-remake` compiled it, counted on the session it had
+counted on before and compiled with the counts:
+
+| | The timed session run | What it met | Its own compile | Its counts | Its game module |
+|---|---|---:|---|---:|---:|
+| Jak and Daxter | the session at 167 of 167 fingerprints; 2,281,429 EE cycles interpreted | 3,059,054 bytes | 319 s; 372 of 500 files | 13.6 to 15.8 MB | 34.3 to 41.0 MB |
+| Gran Turismo 3 | 173 of 173; 111 | 3,156,038 bytes | 196 s; 28 of 139 | 7.7 to 9.0 MB | 15.2 to 20.2 MB |
+| Agent Under Fire | parting at frame 1,900, as its runs with the VU thread on do; 123 | 214 bytes | 296 s; nothing new | 31.1 MB, the same size | 96.9 MB, the same size |
+| Killzone | 186 of 186; 111 | 1,357 bytes | 424 s; 4 of 123 | 29.2 MB, 88 bytes more | 93.8 MB, the same |
+| `jak-vut`, inside WSL | 167 of 167 | 3,059,054 bytes | 546 s | 13.5 to 15.7 MB | |
+
+Agent Under Fire's code had come out of the training part's compile the same
+as 0.11's, so that its folder had nothing to count again; the script asked for
+the count all the same (`work\count-again.txt`), and the counts and the module
+came out the size they were. Each count ran its session as the session at
+every fingerprint.
+
+**The runtime's profile of play,** counted anew from the same seven training
+runs:
+- **Windows:** 390 s; 5,649 functions (0.11's: 5,594).
+- **Linux:** 1,067 s, Windows' parts running beside it; 5,301 functions
+  (0.11's: 5,259).
+- **The release trees** were built with them: 74 s on Windows, 84 s on Linux.
+  Each build dropped the counts of one function, PCSX2's
+  `GSTextureCache::Move` (48 counts), as the trial tree of ADR 0091's had,
+  and none of PS2Native's. The profiles before are kept beside them
+  (`build\pgo\runtime-windows-before-0.12.profdata`,
+  `build/pgo/runtime-linux-before-0.12.profdata`).
+
+**The tests,** none skipped and none disabled:
+- Windows' release tree, 1,646 passed;
+- Linux's release tree, 1,645 passed; its development tree, 1,569 of 1,569;
+- the tools' unit tests, 4 of 4 on each;
+- the thirteen comparisons of `dma/vif/stcycl` that 0.11's release trees
+  disabled run since ADR 0088's change.
+
+**The downloads.**
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `PS2Native-0.12-windows-x64.zip` | 115,626,452 | `c3c0f7712626ba12ae6a4a269bc3de763d8bb71f207b7b9acc791b6dca1ae674` |
+| `PS2Native-0.12-linux-x64.tar.xz` | 145,330,048 | `9c608db8d69cd31cd924e0d08c02f2cb091a262a02c6adc7588f4a07c2d64d41` |
+
+- **The folders:** 496 files on Windows, 601 on Linux, two more than 0.11's:
+  the patches of ADR 0087 and ADR 0088 in `licences\PCSX2-changes`.
+
+**Each download, unpacked elsewhere:**
+- **Its runtime** read Primal's `.chd` with nothing but the system on `PATH`.
+- **Its wizard** made Jak and Daxter from the disc image, every default
+  accepted, the game's opening played and compiled: 340 s on Windows, 318 s
+  inside WSL. Asked again, it found the folder up to date.
+- **The maintainer's session** (`build\measure\sessions\jak\20261119-110909`)
+  ran whole from the folder made as the session at every one of its 167
+  fingerprints: 90 s on Windows and 65 s inside WSL (VU1 on the CPU thread,
+  nothing drawn), with 141,600 of the EE's 41,554,654,904 cycles interpreted
+  on each.
+- **A copy of the folder 0.11's download made** was brought up to date by
+  0.12's wizard; its own `ps2n-remake --before-play` compiled the 332 of its
+  370 files that 0.12 changes, every one coming to other code (48 s on
+  Windows, 28 s inside WSL). The start of the session ran from it as the
+  session: 18 of 18 fingerprints on Windows, 12 of 12 inside WSL.
+
+### Timed (2026-12-18)
+
+Alone on the computer (`build\measure\release-12-time.ps1`, 11:58 to 13:28
+UTC), ten rounds in turns, against stock PCSX2 v2.9.198 built as its releases
+are, with its VU thread on, the compiled games with VU1 on PCSX2's VU thread
+(`time-games.ps1 -Rounds 10 -Mark R12`; `build\release\release-0.12-time.log`).
+The measurement folders are the copies whose captures and counts were made
+anew above, each run by the release's runtime and by stock PCSX2's:
+
+| Game | Stock PCSX2 (s) | Compiled (s) | Ratio | 0.11's | The session at every fingerprint |
+|---|---:|---:|---:|---:|---|
+| Jak and Daxter | 35.27 | 32.15 | 0.91 | 0.91 | in 20 of 20 runs |
+| Gran Turismo 3 | 19.72 | 19.60 | 0.99 | 0.99 | in 20 of 20 |
+| Agent Under Fire | 28.44 | 22.00 | 0.77 | 0.76 | in 0 of 20, as with 0.11: its runs with the VU thread on part from the session |
+| Killzone | 35.70 | 33.68 | 0.94 | 0.93 | in 20 of 20 |
+
+- **Next to nothing ran interpreted** in the forty compiled runs: no block of
+  IOP or micro code, and of the EE's cycles at most 1,063 of 41,554,654,904,
+  Jak and Daxter's, where 0.11's timing had 2,281,429: what the timed session
+  meets is compiled in the copy now, as in a folder after a session.
+- **Both sides took 5 to 9% longer than in 0.11's timing** (stock PCSX2's
+  Jak and Daxter 35.27 s where 33.42 s): only runs made in turns are compared.
+- **Inside WSL** (`release.sh --parts stock,time --rounds 10`,
+  `build\wsl\release-0.12-time.log`): Jak and Daxter 35.87 s where stock PCSX2
+  took 36.94 s, 0.97 (0.11's: 0.97), every run the session at every one of
+  its 167 fingerprints.
+- **Each ratio is within a hundredth of 0.11's.**
+
+**Ratchet & Clank 2's recording,** run whole on ADR 0091's copy of the folder
+(`c3`: the levels' code compiled whole and counted again), by the release's
+runtime and by stock PCSX2's in turns, both with the VU thread on
+(`build\measure\rt91\whole12.ps1`, `whole12b.ps1`, `whole12c.ps1`; logs in
+`rt91\logs`, `r121-*`, `r12b1-*` and `r12c1-*`), in the order of the table:
+
+| | in all | 1–25,800 | 25,800–29,100 | 59,700–86,100 | 191,100–192,000 |
+|---|---:|---:|---:|---:|---:|
+| 0.12's runtime, a search beside it: not counted | 794.9 s | 69.20 | 12.36 | 108.70 | 5.15 |
+| Stock PCSX2 v2.9.198 | 753.1 s | 72.58 | 12.15 | 97.52 | 5.00 |
+| 0.12's runtime | 765.3 s | 71.38 | 12.72 | 103.22 | 4.84 |
+| Stock PCSX2 v2.9.198 | 718.6 s | 67.50 | 12.03 | 93.03 | 4.72 |
+| 0.12's runtime | 792.6 s | 69.71 | 12.65 | 105.93 | 5.10 |
+
+- **Over the two rounds counted,** 0.12 takes 1.06 times stock PCSX2's time
+  (778.9 s against 735.9 s, the means), where 0.11 took 2.86 times; from one
+  run to the next in turn, 1.02, 1.06 and 1.10. ADR 0091 had 1.05 from one
+  pair, on the profile counted on its code.
+- **300 frames at a time** over both rounds: a median 1.06 times stock's
+  time, 90% of the stretches 0.94 to 1.13 times, none more than 1.24. No
+  stretch on either side was below the console's pace: the slowest went at
+  118 frames a second, stock's at 96, both at frame 26,700.
+- **Every run** was the session at all 4,796 fingerprints and ended with the
+  recording's picture and sound. Each of 0.12's interpreted 193 EE cycles, as
+  in ADR 0091's runs.
+- **Runs of one program differed by up to 5%** from one to the next (stock
+  PCSX2 753.1 s, then 718.6 s): one pair is not enough to tell 1.02 from 1.06,
+  and a second round was added.
+- **The first run of 0.12's runtime** had a search of the repository by the
+  session beside it, from about 13:04:40 to 13:06:44 UTC, two of its 13
+  minutes, and was run again; it is not counted. The search walked `build\`,
+  which a search from the repository's root does in Git Bash; the Grep tool
+  leaves out what git ignores.
+
+### The notes, the draft, and published (2026-12-18)
+
+- **The notes,** `build\release\notes-0.12.md`, were written from 0.11's and
+  these records: games that load their code as they play run it compiled,
+  with Ratchet & Clank 2's figures; Jak 3 faster; the two corrections in
+  PCSX2's core; a game brought up to date compiling its code again, once;
+  thirteen games tried; six changes to PCSX2's code in the licences.
+- **The draft,** a pre-release on `93dc9d6`, was made by `release.ps1 -Parts
+  draft` (14:07 UTC), the tree differing from the commit in no file
+  (`build\release\release-0.12-draft.log`). Its notes on GitHub were the
+  file's, but for a last empty line.
+- **Put to the maintainer** with the draft: publishing it, and 0.11's release
+  files (ADR 0092 has the questions). Their answer: "1. Yes 2. Yes".
+- **Published** at 14:25:10 UTC by the session (`gh release edit v0.12
+  --draft=false`), a pre-release, the tag `v0.12` on `93dc9d6`. Both files
+  were fetched without signing in: 115,626,452 and 145,330,048 bytes; GitHub
+  gives them as 110 MB and 139 MB.
+
+### Their folders given 0.12, and what was deleted (2026-12-18)
+
+Done from 14:25 to 14:37 UTC (`build\measure\release-12-theirs.ps1`, its log
+`build\release\0.12\theirs-all.log`), no game running, the tree differing from
+`93dc9d6` in no file:
+
+- **Their PS2Native folders** made again from `93dc9d6` (`release.ps1 -Parts
+  theirs`, 4 s; `release.sh --parts theirs`, 4 s), their game folders as they
+  were. Each was then compared with its download file for file, its games and
+  PCSX2's patches aside: `build\kit` holds the zip's 496 files and
+  `build/PS2Native` inside WSL the tarball's 601
+  (`build\measure\compare-12-linux.sh`), the same bytes (and modes, on
+  Linux), and no other file.
+- **Their eleven game folders** given its programs by that folder's wizard and
+  checked (`update-games.ps1 -Parts saves,update,remake,check,again`, 653 s;
+  `build\measure\update-games-0.12.log`). They had 0.11's programs. Each
+  folder's own `ps2n-remake --before-play` compiled what 0.12 changes in its
+  code:
+
+| Folder | Its compile | Files that came to other code, of those 0.12 could change | Counts once more after its next session |
+|---|---:|---:|---|
+| 007 – Agent Under Fire | 59 s | 0 of 416 | it has no counts |
+| Agent Under Fire | 20 s | 0 of 167 | it has no counts |
+| Gran Turismo 3 – A-Spec | 25 s | 27 of 101 | yes |
+| Jak 3 | 199 s | 701 of 861 | yes |
+| Jak II – Renegade | 57 s | 276 of 473 | yes |
+| Killzone | 17 s | 1 of 84 | it has no counts |
+| Primal | 14 s | 1 of 74 | yes |
+| Ratchet & Clank 2 – Going Commando | 43 s | 57 of 133 | yes |
+| Resident Evil – Code: Veronica X | 10 s | 0 of 73 | it has no counts |
+| Silent Hill 2 – Director's Cut | 103 s | 75 of 75 | it has no counts |
+| SSX Tricky | 11 s | 1 of 74 | yes |
+
+- **The checks:** the start of a session of each of the ten that have one,
+  run again with the new programs, was the session at 18 of 18 fingerprints;
+  Resident Evil – Code: Veronica X has no session. Asked again, the wizard
+  changed nothing; no memory card changed, and every session is there. The
+  1.01% of the EE's cycles that 007 – Agent Under Fire's check interpreted is
+  what 0.11's update showed too: 54,009,560 cycles both times.
+- **Eleven folders, not twelve:** Secret Agent Clank's folder, given 0.11 with
+  the others on 2026-12-09, is no longer in `build\kit\games`, which last
+  changed on 2026-12-17 at 10:34 UTC. The question with the draft had said
+  twelve.
+- **0.11's release files deleted** the same afternoon, after a look at what
+  they held: no memory card and no session on either system. Inside WSL eight
+  links to the maintainer's BIOS dumps, removed as links first, the dumps
+  looked at after and as they were (`build\measure\release-12-delete-11-linux.sh`);
+  on Windows no link or other reparse point. Deleted: the PS2Native folder,
+  the downloads, the `check`, `first-kit` and `from-earlier` folders, and on
+  Windows the wizard's pictures (`shots`): 2,041,956,014 bytes on Windows and
+  3,365,883,710 inside WSL. Kept: the logs, and inside WSL the pace record
+  (`check-pace.txt`), as for 0.10.
+- **ADR 0091's copies deleted** (`build\measure\rt91`): the copies of the
+  games' and the training folders, the trial trees, the runtimes put aside,
+  the modules, the sides and the PS2Native folder made for it (`bench`,
+  `folder`, `fresh`, `hosts`, `jaks`, `kit91`, `modules`, `sides`, `train`,
+  `tree-p91`, `trial-gen`, `remake-trial`): 27.9 GB freed. Its one junction
+  (`sides\stock`, to ADR 0090's `build\measure\rc2-90\stock`) was removed as a
+  link first; the 139 files it pointed to are there after as before. Kept: the
+  128 scripts and logs at its top, `logs`, and the small records (`captured`,
+  `captured-ov6`, `jak2-record`, `pgo`, `prof`), about 76 MB.
+
+### The website and the README (2026-12-18)
+
+- **The page** (`docs/index.html`) and **the README** moved to 0.12: the
+  download section's title, date, lead (Ratchet & Clank 2's 2.86 and 1.06),
+  files, SHA-256 and notes; how a game made earlier is brought up to date; the
+  speed chart's bars of 0.11 made 0.12's (0.91, 0.99, 0.77, 0.94; 0.97 under
+  WSL 2) with their seconds and its note; PS2Native's changes to PCSX2's code,
+  six; the closing words. `docs/site/README.md` says where each comes from.
+
+### A sentence of the notes corrected (2026-12-18)
+
+- **Found** while these records were written: the notes said that in the
+  first session after an update, a game that loads its code as it plays meets
+  that code as new once more and runs it interpreted, a little slower, until
+  the compile when the game closes. The runtime runs what an earlier version
+  compiled of such code (as single blocks, or as versions of the executable's
+  functions) compiled, and writes it down again as no new code
+  (`runtime/ee_provider.cpp`, `NoteOverlay`, which counts it as new only where
+  nothing was compiled from it); the compile after the session merges it as it
+  merges any record, and holds it as overlays. ADR 0091's runs of 0.11's
+  modules on its runtime showed so: Jak II's two sessions took 146.9 and
+  277.7 s where 144.7 and 273.5 s, Jak 3's 314.3 and 331.2 s where 323.0 and
+  328.0 s.
+- **Corrected** at the maintainer's word (ADR 0092 has the question and the
+  answer) at 14:44:38 UTC: that sentence alone replaced in v0.12's notes on
+  GitHub, read back after; the tag still on `93dc9d6`, the two files at their
+  sizes. The notes as first published:
+  `build\release\notes-0.12-as-published.md`.

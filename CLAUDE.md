@@ -44,37 +44,28 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
 - **Speed during play takes priority over compilation time** (ADR 0090).
-  Ratchet & Clank 2's recording took 2.86 times as long on 0.11 with
-  the final modules as on stock PCSX2. See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
-  for the profile of `blockStart` and the blocks crossing functions.
-- **0.12 in the making** (ADR 0092), at the maintainer's "2. Yes" of
-  2026-12-18: ADR 0091 and ADR 0087's and ADR 0088's changes to PCSX2's code
-  for users, made as 0.11 was as far as a draft whose notes they read first,
-  published at their word. The four timed copies (`kit75\games\<game>-asis`)
-  and `jak-vut` inside WSL have their captures and counts made anew with
-  0.12's programs before the profile is made; Ratchet & Clank 2's recording is
-  timed whole too.
-- **Committed, for 0.12:** ADR 0091, both of ADR 0090's
-  targets. Code a program loads is captured as what was in memory together
+  Ratchet & Clank 2's recording took 2.86 times as long on 0.11 as on stock
+  PCSX2, and 1.06 times on 0.12 (ADR 0091, ADR 0092). See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
+  for ADR 0090's profile of `blockStart` and the blocks crossing functions.
+- **Released:** 0.12, a pre-release, on 2026-12-18: the tag `v0.12` on
+  `93dc9d6` (ADR 0092), with PCSX2 v2.9.198 and PS2Native's six changes to its
+  code, ADR 0087's and ADR 0088's the first in a release. Published from its
+  draft at the maintainer's word. It brought ADR 0091, both of ADR 0090's
+  targets: code a program loads is captured as what was in memory together
   (`[[overlay]]`, `runtime/overlays.cpp`, `core/include/ps2n/follow.h`) and
   compiled as code of its own; `blockStart()`'s answers are kept with the
-  block; VU0 goes on where it stopped and its waits pass at once; what was
-  compiled from single blocks is captured again. On copies: Ratchet & Clank 2's
-  recording 1.05 times stock PCSX2's time (1.07 with the runtime's profile of
-  play counted on 0.11's code, which drops the counts of every function a
-  change touches: count it again before timing a change to the runtime); Jak 3
-  1.2 to 9.1% faster, Jak II and the four timed games as on 0.11, once a folder
-  brought up to date has counted again after its next session; a new game's
-  first session under 1% longer. The module version stays 9. At the
-  maintainer's word (2026-12-18): 0.12 is released with it, their game folders
-  are brought up to date after that release, the pieces of code that begin as
-  other code at their address did are left as they are, and the copies it was
-  measured on (`build\measure\rt91`, 25 GB) are kept until 0.12 is released,
-  then deleted, their logs and scripts kept. Three training folders of the
-  profile (`build\measure\kit15\games\jakfirst`, `gt3first`, `primal`) hold
-  ADR 0089's modules, which no runtime of `main` loads: `runtime-profile.ps1`
-  alone fails on them, a release's `training` part brings them up to date
-  first, and they are left for it.
+  block; VU0 goes on where it stopped and its waits pass at once; what a
+  folder compiled from single blocks runs compiled and is captured again, and
+  the compile after that session makes it an overlay. Ratchet & Clank 2's
+  recording 1.06 times stock PCSX2's time (0.11: 2.86); on copies, Jak 3 1.2
+  to 9.1% faster once counted again, a new game's first session under 1%
+  longer. The module version stays 9, but `recomp.h` changed: a folder brought
+  up to 0.12 compiles what it changes of its code, and one that has counts of
+  play and whose code came out different counts once more after its next
+  session. A runtime's profile of play drops the counts of every function a
+  change touches: count it again before timing a change to the runtime. The
+  pieces of code that begin as other code at their address did are left as
+  they are, at the maintainer's word (2026-12-18).
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
@@ -82,10 +73,10 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   (Jak and Daxter 2.0%, Gran Turismo 3 0.7%), two thirds of it in the code
   that runs anywhere itself. Its code is on the branch `adr-0089` on the
   development computer, never pushed; `main` keeps the module version at 9.
-- **Released:** 0.11, a pre-release, on 2026-12-09: the tag `v0.11` on
-  `10f22cd` (ADR 0085), with PCSX2 v2.9.198, compiling at the menu (ADR 0082,
-  since 0.10) and ADR 0084's fix and notice. Published from its draft at the
-  maintainer's word.
+  The three training folders that held its modules
+  (`build\measure\kit15\games\jakfirst`, `gt3first`, `primal`) hold 0.12's.
+- **0.11** (2026-12-09, the tag `v0.11` on `10f22cd`, ADR 0085) brought ADR
+  0084's fix and notice, and 0.10 compiling at the menu (ADR 0082):
   - **Compiling at the menu:** where a session has met code not compiled yet,
     the menu over the game offers to compile it while the game waits, and the
     game goes on running it compiled. What the session met is written down as
@@ -137,10 +128,12 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   and stays off. Changes to PCSX2's code are tried from a folder of their own
   (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`; docs/development.md,
   "Build") and held to the tree without them by `build\measure\same-78.ps1`.
-- **Release files:** only 0.11's are kept (`build\release\0.11`, and inside
+- **Release files:** only 0.12's are kept (`build\release\0.12`, and inside
   WSL); the next release's `-Earlier` is the game in its `check` folder.
-  0.10's were deleted on 2026-12-09 at the maintainer's word, their logs kept
-  (ADR 0085), as 0.9's were on 2026-12-08 (ADR 0083).
+  0.11's were deleted on 2026-12-18 at the maintainer's word, their logs kept
+  (ADR 0092), as 0.10's were on 2026-12-09 (ADR 0085). ADR 0091's copies
+  (`build\measure\rt91`) were deleted the same day, its scripts, logs and
+  small records kept.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -151,17 +144,18 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their ten game folders have 0.11's programs since 2026-12-09, at the
+  their eleven game folders have 0.12's programs since 2026-12-18, at the
   maintainer's word; the PS2Native folders are made from its commit,
-  `10f22cd`, and hold the downloads' files. The maintainer compiled at the
-  menu in Jak 3 and Silent Hill 2 on 2026-12-09, and in Jak 3 nine times more
-  on 2026-12-11. Nothing of a game was compiled again but what Jak 3's session
-  `20261209-114807` had lost, its line taken out of `captures\merged.txt` at
-  their word; Jak 3 counted once more after its next session (2026-12-10).
+  `93dc9d6`, and hold the downloads' files. Each game folder compiled what
+  0.12 changes of its code. Gran Turismo 3, Jak 3, Jak II, Primal, Ratchet &
+  Clank 2 and SSX Tricky count once more after their next session of 3
+  minutes; Jak 3, Jak II and Ratchet & Clank 2 capture again in it the code
+  they load that 0.11 compiled from single blocks, running it compiled, and
+  compile it as overlays at its end.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with six
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
-  v2.9.201; ADR 0078's two; and since 2026-12-11, in no release yet, ADR
+  v2.9.201; ADR 0078's two; and since 0.12 (carried from 2026-12-11) ADR
   0087's, the correction of the maintainer's issue 15185, which had no reply in
   30 days, so that a VU0 micro program starts with the current status flags,
   and ADR 0088's, PCSX2's own correction of their issue 15223 from v2.9.204,
@@ -180,26 +174,29 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   disc image too, and Jak and Daxter's folders on both systems. Jak's disc
   stays, and its two sessions still in use are kept in
   `build\measure\sessions\jak`. Their game folders are in `build\kit\games`:
-  twelve folders of eleven games (Agent Under Fire has two). The two newest
-  folders were made with 0.11 on 2026-12-14 and 2026-12-17. Inside WSL,
+  eleven folders of ten games (Agent Under Fire has two). The two newest were
+  made with 0.11 on 2026-12-14 and 2026-12-17. Secret Agent Clank's folder,
+  given 0.11 with the others on 2026-12-09, was no longer there on 2026-12-18. Inside WSL,
   `build/PS2Native/games` has none.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
 - **Tests:** 1,569 in the development trees on both systems; 1,646 (Windows)
   and 1,645 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-18, with ADR 0091's changes; 1,440, 1,514 and 1,513 with
-  ADR 0087's and ADR 0088's, 2026-12-11 and 12).
+  disabled (2026-12-18, the trees 0.12 was made from; 1,440, 1,514 and 1,513
+  with ADR 0087's and ADR 0088's, 2026-12-11 and 12).
   0.11's release trees had 1,501 and 1,500, thirteen comparisons disabled
   there until ADR 0088's change. Since ADR 0082 those trees have the
   `modules-swapped` kind, 72 tests (0.9's had 1,429 and 1,428, twelve
   disabled); since ADR 0084 `unit/host` holds the notice's rule.
-- **Speed, as 0.11 has it,** on the maintainer's sessions, against stock PCSX2
+- **Speed, as 0.12 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play: Jak and Daxter 0.91 times its time, Gran
-  Turismo 3 0.99, Agent Under Fire 0.76, Killzone 0.93, every game less than
-  stock PCSX2's time; under WSL 2, Jak and Daxter 0.97 (0.10: 0.92, 0.99,
-  0.76, 0.94; 0.97). A new game's first session, as 0.9 has it: Jak and Daxter 35.5 s
+  Turismo 3 0.99, Agent Under Fire 0.77, Killzone 0.94, every game less than
+  stock PCSX2's time; under WSL 2, Jak and Daxter 0.97 (0.11: 0.91, 0.99,
+  0.76, 0.93; 0.97). Ratchet & Clank 2's recording 1.06, over two rounds in
+  turns (0.11: 2.86); runs of it differ by up to 5% from one to the next, so
+  one pair is not enough. A new game's first session, as 0.9 has it: Jak and Daxter 35.5 s
   where 0.8's took 111.0 s and stock PCSX2 41.8 s, Gran Turismo 3 18.7 s where
   54.7 s and 18.3 s; without the opening 22% and 7% less than 0.8's, and every
   first session at the console's pace on the development computer. A first
@@ -213,7 +210,7 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   with 0.4 is not known, and at the maintainer's word it is not looked into
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), used for 0.5 to 0.11; this file cut.
+  (`b542370`), used for 0.5 to 0.12; this file cut.
 - **Dates:** from 2027-01-05, read whether PCSX2's issue 15292, opened on
   2026-12-06, has a reply, and tell the maintainer (ADR 0010). Issue 15185 had
   none in its 30 days, and its correction is carried (ADR 0087); PCSX2

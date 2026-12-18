@@ -1674,3 +1674,15 @@ The numbers are the records' own; each is in the list below.
     first; published only at their word. The timed copies' captures and
     counts are made anew with 0.12's programs first, and Ratchet & Clank 2's
     recording is timed whole.
+  - **Made, timed and published:** every test passing in both release trees,
+    none skipped or disabled (1,646 and 1,645); each download's wizard made
+    Jak and Daxter and the session ran whole from it as the session; against
+    stock PCSX2 v2.9.198 with its VU thread on, Jak and Daxter 0.91, Gran
+    Turismo 3 0.99, Agent Under Fire 0.77, Killzone 0.94, under WSL 2 Jak and
+    Daxter 0.97, and Ratchet & Clank 2's recording 1.06 (0.11: 2.86).
+    Published on 2026-12-18 at the maintainer's "1. Yes", the tag `v0.12` on
+    `93dc9d6`; their folders given it, and 0.11's release files and ADR
+    0091's copies deleted ("2. Yes", and ADR 0091's sixth answer); the
+    website and the README moved to it.
+    A sentence of its notes on the first session after an update, wrong,
+    corrected on GitHub at their word.

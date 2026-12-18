@@ -1300,3 +1300,22 @@ longer had, and under 1% longer with the profile counted again. Every test
 passes on both systems, Linux under WSL 2 on the development computer, none
 skipped. Committed at the maintainer's word, for 0.12. docs/app-log.md,
 "Code a program loads, compiled as what was in memory together".
+
+**2026-12-18 (ADR 0092).** At the maintainer's word on ADR 0091's results,
+0.12 was made as 0.11 was, its version committed first. A header every file of
+a game's code includes had changed, so the training folders compiled their code
+again, and the four timed copies and Linux's one had their captures and counts
+made anew with 0.12's programs first, as a folder brought up to date has them
+after its next session. Every test passed in the trees the downloads were made
+from, none skipped (1,646 and 1,645), and each download's wizard made Jak and
+Daxter and the session ran whole from it as itself. The compiled games were
+timed within a hundredth of 0.11's (Jak and Daxter 0.91 of stock PCSX2's time,
+Agent Under Fire 0.77, Killzone 0.94; 0.97 under WSL 2), and Ratchet & Clank
+2's recording, 2.86 times stock PCSX2's time on 0.11, took 1.06 times over two
+rounds in turns. It was published from its draft at the maintainer's word,
+with ADR 0087's and ADR 0088's corrections to PCSX2's code, the first in a
+release. Their eleven game folders took it, each compiling what 0.12 changes in
+its code; 0.11's release files and ADR 0091's copies were deleted, their logs
+kept, and the website and the README moved to it. A sentence of its notes on
+the first session after an update was wrong, and was corrected on GitHub at
+their word. docs/app-log.md, "0.12 (ADR 0092)".
