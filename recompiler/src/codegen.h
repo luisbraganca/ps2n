@@ -71,6 +71,9 @@ struct GenerateOptions {
     // at the same addresses (ImageInfo::layers; ADR 0057), generated
     // beside it.
     std::vector<std::string> layerIds;
+    // The image is of overlays: code that was in memory together
+    // (ImageInfo::settings, kTogether; docs/adr/0091).
+    bool together = false;
 };
 
 // One generated file. `suffix` tells which, and names it once put after the

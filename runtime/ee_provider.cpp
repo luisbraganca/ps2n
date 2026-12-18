@@ -24,6 +24,7 @@
 //  - its throwing away of every block when it runs out of room for code.
 
 #include "ee_provider.h"
+#include "overlays.h"
 #include "rec_blocks.h"
 
 #include "ps2n/codehash.h"
@@ -53,6 +54,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -181,13 +183,6 @@ namespace
 	std::unordered_set<u32> s_bios_starts;
 	std::vector<ps2n::ee::BiosFileCheck> s_bios_at_entry;
 
-	// The words of the blocks the interpreter ran outside the executable, the
-	// BIOS's files and the executables the program loaded itself, where no
-	// compiled code ran them, as they were then, by the block's start: every
-	// version of each, where memory held other code there at other times
-	// (docs/adr/0057).
-	std::map<u32, std::vector<std::vector<u32>>> s_unheld;
-
 	// The ROM's directory (ps2n/romdir.h) places the files the EE runs from RAM
 	// where PCSX2 has them.
 	static_assert(ps2n::bios::kRamPieces[0].address == (0x80000000u | EEKERNEL_START) &&
@@ -311,37 +306,6 @@ namespace
 	constexpr u8 kBodyNone = blocks::kBodyNone;
 	constexpr u8 kBodyUnknown = blocks::kBodyUnknown;
 
-	// What blockStart() last told compiled code it could run, about a block it
-	// cannot keep in its image's table and so asks about at every execution:
-	// one of a page that is not write-protected, whose words are compared at
-	// every execution, and one of a variant of a function. The answer holds for
-	// as long as no block has been formed or thrown away (blocks::epoch, which
-	// starts at one, so that an empty place never matches) and the images in use
-	// and whether compiled code runs are what they were (FlushCache() empties
-	// these). What it saves is looking the block up and deciding about it again,
-	// which, at every execution of a small block, took several times the
-	// block's own time.
-	struct Known
-	{
-		const ImageInfo* image;
-		u64 epoch;
-		Block* block;
-		u32 pc; // the leader's
-		u32 body;
-		u32 answer;
-		// Where another image holds the version of code run outside the
-		// executable that memory holds (docs/adr/0057): its function, which
-		// runs in this one's place.
-		StaticFn other = nullptr;
-	};
-	constexpr u32 kKnownSize = 1u << 10;
-	Known s_known[kKnownSize];
-
-	__fi Known& KnownPlace(u32 pc, u32 body)
-	{
-		return s_known[((pc >> 2) + body * 0x9E37u) & (kKnownSize - 1)];
-	}
-
 	// A block of a page that is not write-protected, in a function's own code:
 	// the image's table names it by the number of its record
 	// (ps2n::ee::checkedRecords, ps2n::ee::kCheckedLimit), and compiled code
@@ -412,8 +376,6 @@ namespace
 		s_images_epoch++;
 		for (CacheEntry& e : s_cache)
 			e = {0xFFFFFFFFu, -1, nullptr};
-		for (Known& k : s_known)
-			k = {};
 		FlushCallSites();
 	}
 
@@ -433,12 +395,50 @@ namespace
 		return false;
 	}
 
+	// The images in use of code the program ran outside its executable, or
+	// loaded over it (ps2n::ee::kImageOutside), and which of them have a
+	// function on a page of 4 KB, by the page's number. `standing`: how lately
+	// one was found to hold code of which another, with other code there, was
+	// looked at first (Identify): of two that both hold a block, the one whose
+	// code is in memory, and not the one whose place it has taken.
+	struct Outside
+	{
+		const ImageInfo* image;
+		u64 standing = 0;
+	};
+	std::vector<std::unique_ptr<Outside>> s_outside;
+	std::unordered_map<u32, std::vector<Outside*>> s_outside_on_page;
+	u64 s_standing = 0;
+
+	void AddOutside(const ImageInfo& image)
+	{
+		s_outside.push_back(std::make_unique<Outside>(Outside{&image}));
+		Outside* const outside = s_outside.back().get();
+		for (u32 i = 0; i < image.function_count; i++)
+		{
+			for (u32 page = image.functions[i].start >> 12; page <= (image.functions[i].end - 1) >> 12; page++)
+			{
+				std::vector<Outside*>& list = s_outside_on_page[page];
+				if (list.empty() || list.back() != outside)
+					list.push_back(outside);
+			}
+		}
+	}
+
+	void ForgetOutside()
+	{
+		s_outside_on_page.clear();
+		s_outside.clear();
+	}
+
 	// Puts `image` in use. Nothing is known of any of its blocks yet.
 	void Use(const ImageInfo& image)
 	{
 		for (u32 i = 0; i < image.function_count; i++)
 			std::memset(image.functions[i].blocks, 0, image.functions[i].leader_count * sizeof(u32));
 		s_in_use.push_back({&image});
+		if (image.kind == ps2n::ee::kImageOutside)
+			AddOutside(image);
 		s_missing[&image].resize(((image.text_end - image.text_start) / 4 + 63) / 64, 0);
 		s_dispatching = s_static_enabled;
 		FlushCache();
@@ -494,6 +494,7 @@ namespace
 		const u32 crc = VMManager::GetCurrentCRC();
 
 		std::erase_if(s_in_use, [](const InUse& u) { return u.image->kind != ps2n::ee::kImageBios; });
+		ForgetOutside();
 		const ExecutableImages found = ImagesOf(crc);
 		s_image = found.image;
 		s_loaded = found.loaded;
@@ -634,6 +635,18 @@ namespace
 		if (e.pc != pc)
 		{
 			e = {pc, -1, nullptr};
+			// The image that holds the block there, where that is known.
+			if (const Block* const block = blocks::Find(pc); block && block->start == pc && block->owner && block->body != kBodyUnknown &&
+				block->body != kBodyNone && InUseImage(static_cast<const ImageInfo*>(block->owner)))
+			{
+				const ImageInfo& owner = *static_cast<const ImageInfo*>(block->owner);
+				if (const s32 index = FindEntry(owner, pc); index >= 0)
+				{
+					e.index = index;
+					e.image = &owner;
+					return e;
+				}
+			}
 			for (const InUse& u : s_in_use)
 			{
 				const s32 index = FindEntry(*u.image, pc);
@@ -727,6 +740,8 @@ namespace
 			block->missing_noted = s_images_epoch;
 	}
 
+	bool CodeInMemory(const ImageInfo& image, u32 pc, bool its_own = false);
+
 	void RecordMissing(u32 pc)
 	{
 		if (!s_dispatching)
@@ -736,6 +751,10 @@ namespace
 			const u32 offset = pc - u.image->text_start;
 			if (offset < u.image->text_end - u.image->text_start)
 			{
+				// Other code in the executable's place is kept as what it is
+				// (overlays::Met): where it begins is no entry of the executable's.
+				if (u.image == s_image && !CodeInMemory(*u.image, pc, true))
+					return;
 				const u32 bit = offset / 4;
 				u64& bits = s_missing[u.image][bit / 64];
 				if (!(bits & (1ull << (bit % 64))) && u.image->kind != ps2n::ee::kImageBios)
@@ -799,8 +818,9 @@ namespace
 
 	// Whether memory holds `image`'s code at `pc`: the words of the segment
 	// of its function that `pc` is in, from the leader at or before it to the
-	// next, are those the function or one of its variants was compiled from.
-	bool CodeInMemory(const ImageInfo& image, u32 pc)
+	// next, are those the function or, unless `its_own`, one of its variants was
+	// compiled from.
+	bool CodeInMemory(const ImageInfo& image, u32 pc, bool its_own)
 	{
 		const FunctionInfo* f = FunctionOf(image, pc);
 		if (!f)
@@ -816,12 +836,61 @@ namespace
 			return false;
 		if (hash == image.segment_hashes[index])
 			return true;
-		for (u32 v = 0; v < f->variant_count; v++)
+		for (u32 v = 0; v < f->variant_count && !its_own; v++)
 		{
 			if (hash == image.variants[f->first_variant + v].segment_hashes[index - f->first_leader])
 				return true;
 		}
 		return false;
+	}
+
+	// The executable the program loaded itself, in use, that has a function at
+	// `pc`, or null.
+	const ImageInfo* LoadedAt(u32 pc)
+	{
+		for (const InUse& u : s_in_use)
+		{
+			if (u.image->kind == ps2n::ee::kImageLoaded && FunctionOf(*u.image, pc))
+				return u.image;
+		}
+		return nullptr;
+	}
+
+	// Whether code the program loaded ends at `pc`, where the recompiler's
+	// image of something else has its code (overlays::Held): the BIOS's files,
+	// an executable the program loaded itself, and a function of the
+	// executable's of which memory holds every word.
+	bool HeldElsewhere(u32 pc)
+	{
+		if (InBiosFile(pc) || HeldByLoaded(pc))
+			return true;
+		const FunctionInfo* const f = InImage(pc) ? FunctionOf(*s_image, pc) : nullptr;
+		if (!f)
+			return false;
+		for (u32 i = 0; i < f->leader_count; i++)
+		{
+			const u32 index = f->first_leader + i;
+			const u64 hash = HashOfMemory(s_image->leaders[index], i + 1 < f->leader_count ? s_image->leaders[index + 1] : f->end);
+			if (hash == 0 || hash != s_image->segment_hashes[index])
+				return false;
+		}
+		return true;
+	}
+
+	// `block` is code no compiled code was made from, or (`is_new` false) only as
+	// a version of a function of the executable's whose place it is in, or of
+	// single blocks: kept for the recompiler, with all it leads to
+	// (runtime/overlays.h).
+	void NoteOverlay(const Block& block, bool is_new)
+	{
+		if (!s_image)
+			return;
+		// The words the runtime compares with memory before compiled code runs
+		// the block (IdentifyBody): from its start to where the scan for its end
+		// stopped, past a block cut short there, or to its last instruction
+		// where that is further.
+		if (ps2n::ee::overlays::Met(block.start, std::max(block.nominal_end, block.start + block.size * 4), &HeldElsewhere, is_new) && is_new)
+			s_stats.new_code++;
 	}
 
 	// A block was just formed at `pc`. Where the executable loads others
@@ -1219,15 +1288,13 @@ namespace
 	// What the recompiler's code does about VU0 before a COP2 instruction it
 	// has marked (COP2_Interlock, mVUSyncVU0, mVUFinishVU0 in
 	// x86/microVU_Macro.inl). The cycles of the block so far have been added
-	// already where it adds them.
-	void Cop2Prologue(const Step& step)
+	// already where it adds them. `transfer`: it moves a register between VU0
+	// and the general registers, and its word can ask for an interlock;
+	// `gives`: to VU0 (QMTC2, CTC2).
+	__fi void Cop2Prologue(const Step& step, bool transfer, bool gives)
 	{
 		if (!(VU0.VI[REG_VPU_STAT].UL & 1))
 			return; // VU0 is not running a micro program
-
-		const u32 code = step.insn.raw;
-		const u32 rs = (code >> 21) & 31;
-		const bool transfer = (code >> 26) == 022 && rs < 020;
 
 		// How far the EE is ahead of VU0.
 		const auto ahead = []() {
@@ -1244,14 +1311,14 @@ namespace
 			return cycles;
 		};
 
-		if (transfer && (code & 1))
+		if (transfer && step.insn.interlock())
 		{
 			// An interlocked transfer, which only waits where it is marked for a
 			// sync. CTC2 and QMTC2 let the micro program run as far as an M bit;
 			// CFC2 and QMFC2 to its end.
 			if (!(step.info & blocks::kCop2Sync))
 				return;
-			if (rs == 006 || rs == 005)
+			if (gives)
 			{
 				if (ahead() >= 4)
 					BaseVUmicroCPU::ExecuteBlockJIT(CpuVU0, true);
@@ -1271,6 +1338,12 @@ namespace
 		{
 			_vu0FinishMicro();
 		}
+	}
+
+	void Cop2Prologue(const Step& step)
+	{
+		const bool transfer = step.insn.opcode() == 022 && step.insn.rs() < 020;
+		Cop2Prologue(step, transfer, transfer && (step.insn.rs() == 005 || step.insn.rs() == 006));
 	}
 
 	// A COP2 instruction, LQC2 or SQC2 itself, with nothing more done about
@@ -1951,25 +2024,9 @@ namespace
 			block.flags |= blocks::kInterpreted;
 			if (BiosPlaceOf(block.start) < ps2n::ee::kBiosPlaces)
 				s_bios_starts.insert(block.start);
-			if ((block.body == kBodyNone || block.body == kBodyUnknown) && !InImage(block.start) && !InBiosFile(block.start) &&
-				!HeldByLoaded(block.start))
-			{
-				// The words the runtime compares with memory before compiled code
-				// runs the block (IdentifyBody): from its start to where the scan
-				// for its end stopped, past a block cut short there, or to its last
-				// instruction where that is further.
-				const u32 end = std::max(block.nominal_end, block.start + block.size * 4);
-				std::vector<u32> words;
-				words.reserve((end - block.start) / 4);
-				for (u32 at = block.start; at < end; at += 4)
-					words.push_back(memRead32(at));
-				std::vector<std::vector<u32>>& versions = s_unheld[block.start];
-				if (std::find(versions.begin(), versions.end(), words) == versions.end())
-				{
-					versions.push_back(std::move(words));
-					s_stats.new_code++;
-				}
-			}
+			if ((block.body == kBodyNone || block.body == kBodyUnknown) && !InBiosFile(block.start) && !HeldByLoaded(block.start) &&
+				(block.body == kBodyNone || !s_image || !CodeInMemory(*s_image, block.start, true)))
+				NoteOverlay(block, true);
 		}
 
 		// What the BIOS's program loader is hooked for.
@@ -2069,6 +2126,90 @@ namespace
 				return static_cast<u8>(1 + v);
 		}
 		return kBodyNone;
+	}
+
+	// Which compiled code in use holds the words of `block`, asked about at
+	// leader `index` of `asker`: the image, and which of its function's
+	// compiled forms (kBodyNone: none, and the image is `asker`).
+	struct Holder
+	{
+		const ImageInfo* image;
+		u8 body;
+	};
+	Holder Identify(const ImageInfo& asker, const Block& block, u32 index)
+	{
+		// The BIOS's, and an executable's the program loaded itself, first.
+		if (asker.kind == ps2n::ee::kImageBios || asker.kind == ps2n::ee::kImageLoaded)
+		{
+			if (const u8 body = IdentifyBody(asker, block, index); body != kBodyNone)
+				return {&asker, body};
+		}
+
+		// Code the program ran outside its executable, or loaded over it: of
+		// several that hold this, the one found to be in memory last. So does
+		// the program's own version of code in a place of the BIOS's, which it
+		// patched there (the program loader's, in Gran Turismo 3).
+		if (const auto page = s_outside_on_page.find(block.start >> 12); page != s_outside_on_page.end())
+		{
+			std::vector<Outside*>& list = page->second;
+			const auto later = [](const Outside* a, const Outside* b) { return a->standing > b->standing; };
+			if (!std::is_sorted(list.begin(), list.end(), later))
+				std::stable_sort(list.begin(), list.end(), later);
+			bool other_code = false; // in one looked at before
+			for (Outside* const outside : list)
+			{
+				const s32 i = LeaderIndex(*outside->image, block.start);
+				if (i < 0)
+					continue;
+				const u8 body = IdentifyBody(*outside->image, block, static_cast<u32>(i));
+				if (body != kBodyNone)
+				{
+					if (other_code)
+						outside->standing = ++s_standing;
+					if (outside->image != &asker)
+						s_stats.blocks_other_versions++;
+					return {outside->image, body};
+				}
+				other_code = true;
+			}
+		}
+		if (asker.kind == ps2n::ee::kImageBios)
+			return {&asker, kBodyNone};
+
+		// The executable's own code; then an executable the program loaded itself
+		// over it. Before the second because both may have the same words in a
+		// place, where memory holds either: the start of their C runtime, in
+		// Jak II and the movie player it loads. Run there by the other's code, the
+		// program's next block would be asked about by a label of the other's,
+		// where memory does not hold its code.
+		if (s_image && InImage(block.start))
+		{
+			if (const s32 i = &asker == s_image ? static_cast<s32>(index) : LeaderIndex(*s_image, block.start); i >= 0)
+			{
+				if (const u8 body = IdentifyBody(*s_image, block, static_cast<u32>(i)); body != kBodyNone)
+					return {s_image, body};
+			}
+		}
+		if (const ImageInfo* const loaded = LoadedAt(block.start); loaded && loaded != &asker)
+		{
+			if (const s32 i = LeaderIndex(*loaded, block.start); i >= 0)
+			{
+				if (const u8 body = IdentifyBody(*loaded, block, static_cast<u32>(i)); body != kBodyNone)
+					return {loaded, body};
+			}
+		}
+		return {&asker, kBodyNone};
+	}
+
+	// How lately `image` was found to be in memory (Outside::standing).
+	u64 StandingOf(const ImageInfo* image)
+	{
+		for (const std::unique_ptr<Outside>& outside : s_outside)
+		{
+			if (outside->image == image)
+				return outside->standing;
+		}
+		return 0;
 	}
 
 	// Whether compiled code can carry out `block` as the recompiler's code
@@ -2181,6 +2322,7 @@ namespace
 	{
 		// A machine started after this one may have another ROM.
 		s_in_use.clear();
+		ForgetOutside();
 		s_image = nullptr;
 		s_loaded.clear();
 		s_dispatching = false;
@@ -2431,6 +2573,7 @@ void ps2n::ee::ReplaceImagesInUse()
 		crc = VMManager::GetCurrentCRC();
 
 	s_in_use.clear();
+	ForgetOutside();
 	s_image = nullptr;
 	s_loaded.clear();
 
@@ -2634,17 +2777,6 @@ const std::vector<ps2n::ee::BiosFileCheck>& ps2n::ee::GetBiosFilesAtEntry()
 	return s_bios_at_entry;
 }
 
-std::vector<ps2n::ee::CapturedCode> ps2n::ee::GetCodeOutside()
-{
-	std::vector<CapturedCode> code;
-	for (const auto& [start, versions] : s_unheld)
-	{
-		for (const std::vector<u32>& words : versions)
-			code.push_back({start, words});
-	}
-	return code;
-}
-
 std::vector<ps2n::ee::BiosFileCheck> ps2n::ee::CompareBiosFiles()
 {
 	return CompareBiosFilesNow();
@@ -2727,13 +2859,85 @@ bool ps2n::ee::ExecuteOwn(uint32_t code, uint32_t pc)
 
 uint32_t ps2n::ee::blockExit = 0;
 
+namespace
+{
+	// What blockStart() answered a label before, where nothing changed since:
+	// the same block, the images in use what they were, compiled code still able
+	// to run it (Block::told, Block::passed).
+	enum class Before : u8
+	{
+		Unknown, // nothing: it is looked into (BlockStartAsked)
+		Runs, // the label's own code runs the block; `answer` is what it needs
+		Passed, // `other` runs it
+	};
+
+	__fi Before AnsweredBefore(const ImageInfo& image, u32 addr, u32 body, u32* answer, StaticFn* other)
+	{
+		Block* const block = blocks::Find(addr);
+		if (!block || !s_dispatching || block->start != addr) [[unlikely]]
+			return Before::Unknown;
+		if (const blocks::Told& told = block->told; told.image == &image && told.body == body && told.images == s_images_epoch) [[likely]]
+		{
+			// What is left to do is what the recompiler's code for it does at
+			// every execution, for a block of a page that is not write-protected.
+			cpuRegs.pc = addr;
+			const u32 kept = told.answer;
+			if ((block->flags & blocks::kManual) && !blocks::EnterManual(*block)) [[unlikely]]
+				return Before::Unknown; // thrown away: its words changed, or its page is protected again
+			*answer = kept;
+			s_stats.blocks_compiled++;
+			s_stats.blocks_compiled_known++;
+			return Before::Runs;
+		}
+		if (blocks::Told& passed = block->passed; passed.image == &image && passed.body == body && passed.images == s_images_epoch &&
+			(++passed.count & 0xFFF)) [[likely]]
+		{
+			// (Looked into again now and then: by then this image may be the one to
+			// run it.)
+			cpuRegs.pc = addr;
+			(passed.answer ? s_stats.redirected : s_stats.redirected_versions)++;
+			*other = reinterpret_cast<StaticFn>(passed.other);
+			return Before::Passed;
+		}
+		return Before::Unknown;
+	}
+
+	// `other` carried out at `addr`, in the place of the label that asked. A
+	// compiled function keeps no registers for its caller (PS2N_CC), so what calls
+	// one saves them all: in a function of its own, so that this frame is all the
+	// runtime leaves on the stack each time. A loop whose blocks two images hold
+	// between them comes through here at every turn, from inside the turn before.
+	[[gnu::noinline]] u32 PassOn(StaticFn other, u32 addr)
+	{
+		return other(addr);
+	}
+	[[gnu::noinline]] u32 PassOnAsked(StaticFn other, u32 addr)
+	{
+		ps2n::ee::blockExit = other(addr);
+		return 0;
+	}
+
+	[[gnu::noinline]] u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out);
+	[[gnu::noinline]] u32 BlockAskAsked(const ImageInfo& image, u32 pc)
+	{
+		u32 block = 0;
+		const u32 next = BlockStartAsked(image, pc, kBodyFunction, &block);
+		if (block == 0)
+			ps2n::ee::blockExit = next;
+		return block;
+	}
+} // namespace
+
 uint32_t ps2n::ee::blockAsk(const ImageInfo& image, uint32_t pc)
 {
-	uint32_t block = 0;
-	const uint32_t next = blockStart(image, pc, 0, &block);
-	if (block == 0)
-		blockExit = next;
-	return block;
+	u32 answer;
+	StaticFn other;
+	switch (AnsweredBefore(image, pc, kBodyFunction, &answer, &other))
+	{
+		case Before::Runs: return answer;
+		case Before::Passed: return PassOnAsked(other, pc);
+		default: return BlockAskAsked(image, pc);
+	}
 }
 
 ps2n::ee::Checked ps2n::ee::checkedRecords[ps2n::ee::kCheckedLimit];
@@ -2797,34 +3001,24 @@ uint32_t ps2n::ee::checkedAnswer(uint32_t id)
 
 uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t body, uint32_t* out)
 {
-	*out = 0;
 	if (body != kBodyFunction)
 		s_stats.variant_asks++;
-
-	// Asked about before, with nothing changed since: the same block, the same
-	// body, compiled code still able to run it. What is left to do is what the
-	// recompiler's code for it does at every execution, for a block of a page
-	// that is not write-protected (Known).
-	Known& known = KnownPlace(addr, body);
-	if (known.epoch == blocks::epoch && known.image == &image && known.pc == addr && known.body == body && s_dispatching) [[likely]]
+	StaticFn other;
+	switch (AnsweredBefore(image, addr, body, out, &other))
 	{
-		cpuRegs.pc = addr;
-		if (known.other)
-		{
-			// Another image's version of the code runs here, as below.
-			s_stats.redirected_versions++;
-			return known.other(addr);
-		}
-		if (!(known.block->flags & blocks::kManual) || blocks::EnterManual(*known.block))
-		{
-			*out = known.answer;
-			s_stats.blocks_compiled++;
-			s_stats.blocks_compiled_known++;
-			return addr;
-		}
-		// Thrown away: its words changed, or its page is protected again. As
-		// below, what is formed there now is what runs.
+		case Before::Runs: return addr;
+		case Before::Passed: *out = 0; return PassOn(other, addr);
+		default: return BlockStartAsked(image, addr, body, out);
 	}
+}
+
+namespace
+{
+// blockStart() where nothing is known of the block, or no longer. (Kept out of
+// it with all it calls: what is asked again and again needs no such frame.)
+u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out)
+{
+	*out = 0;
 
 	// The leader's place among the image's, which compiled code does not
 	// name (ADR 0074), and its function's, whose table holds what compiled
@@ -2858,52 +3052,53 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t bo
 			!InUseImage(static_cast<const ImageInfo*>(block->owner))) [[unlikely]]
 			block->body = kBodyUnknown;
 
+		// Two images of code the program loaded may hold the same block, what is
+		// the same in two of a game's levels: the one whose code was found to be
+		// in memory later runs it, where its own label asks, so that what runs
+		// stays in one image.
+		if (block->body != kBodyUnknown && block->body != kBodyNone && block->owner != &image && block->start == addr &&
+			image.kind == ps2n::ee::kImageOutside &&
+			StandingOf(&image) > StandingOf(static_cast<const ImageInfo*>(block->owner)) &&
+			IdentifyBody(image, *block, index) == kBodyFunction)
+		{
+			block->body = kBodyFunction;
+			block->owner = &image;
+		}
+
 		if (block->body == kBodyUnknown)
 		{
-			const ImageInfo* owner = &image;
-			u8 found = (block->start == addr) ? IdentifyBody(image, *block, index) : kBodyNone;
-			// Code run outside the executable: where this image's is not what
-			// memory holds, another version of it at the same addresses may be
-			// (ImageInfo::layers; docs/adr/0057). So may the program's own
-			// version of code in a place of the BIOS's, which it patched there
-			// (the program loader's, in Gran Turismo 3).
-			if (found == kBodyNone && block->start == addr &&
-				(image.kind == ps2n::ee::kImageOutside || image.kind == ps2n::ee::kImageBios))
-			{
-				for (const InUse& u : s_in_use)
-				{
-					if (u.image == &image || u.image->kind != ps2n::ee::kImageOutside)
-						continue;
-					const s32 i = LeaderIndex(*u.image, addr);
-					if (i < 0)
-						continue;
-					const u8 other_body = IdentifyBody(*u.image, *block, static_cast<u32>(i));
-					if (other_body != kBodyNone)
-					{
-						found = other_body;
-						owner = u.image;
-						s_stats.blocks_other_versions++;
-						break;
-					}
-				}
-			}
-			block->body = found;
-			block->owner = owner;
+			const Holder holder = block->start == addr ? Identify(image, *block, index) : Holder{&image, kBodyNone};
+			block->body = holder.body;
+			block->owner = holder.image;
 			s_stats.blocks_checked++;
-			if (block->body == kBodyNone && block->start == addr)
+			if (block->start == addr && holder.body == kBodyNone)
 			{
 				// Memory holds code nothing was compiled from: kept for the
-				// recompiler. In an executable's function's place, the
-				// function's words; outside the executable, the blocks that
-				// run there, as the interpreter carries them out (RunRecBlock;
-				// docs/adr/0057).
+				// recompiler. In a function's place of an executable the program
+				// loaded itself, or of the BIOS's, the function's words; any
+				// other, as the interpreter carries it out (RunRecBlock).
 				s_stats.blocks_unknown++;
-				if (image.kind != ps2n::ee::kImageOutside)
+				const ImageInfo* const place = image.kind == ps2n::ee::kImageExecutable ? LoadedAt(addr) : &image;
+				if (place && place->kind != ps2n::ee::kImageOutside)
 				{
-					if (const FunctionInfo* f = FunctionOf(image, addr))
-						CaptureCode(image, *f);
+					if (const FunctionInfo* f = FunctionOf(*place, addr))
+						CaptureCode(*place, *f);
 				}
 				RecordMissing(addr);
+			}
+			else if (holder.body != kBodyFunction && holder.image == s_image)
+			{
+				// Compiled only as a version of the executable's function in whose
+				// place it is: kept as what it is.
+				NoteOverlay(*block, false);
+			}
+			else if (holder.body != kBodyNone && holder.image->kind == ps2n::ee::kImageOutside && !(holder.image->settings & ps2n::ee::kTogether) &&
+					 !InBiosFile(addr) && !HeldByLoaded(addr))
+			{
+				// Compiled from a capture of single blocks, as they were kept before
+				// docs/adr/0091, where two images may hold a loop between them:
+				// kept with the code it was in memory with.
+				NoteOverlay(*block, false);
 			}
 		}
 
@@ -2918,23 +3113,27 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t bo
 				// That runs; its own label will ask here again.
 				const FunctionInfo& f = *FunctionOf(holder, addr);
 				const StaticFn other = (block->body == kBodyFunction) ? f.fn : holder.variants[f.first_variant + block->body - 1].fn;
+				// Kept, so that this label does not look the block up again for
+				// as long as the block is there.
+				block->passed = {&image, s_images_epoch, body, &holder == &image, reinterpret_cast<void*>(other)};
 				if (&holder != &image)
 				{
-					// Kept, so that this label does not look the block up again
-					// while nothing changes; and the dispatcher enters the other
-					// image here from now on.
+					// And the dispatcher, and compiled code where it goes there
+					// through a register, enter the other image here from now on.
 					s_stats.redirected_versions++;
-					known = {&image, blocks::epoch, block, addr, body, 0, other};
 					const s32 entry = FindEntry(holder, addr);
 					CacheEntry& e = s_cache[(addr >> 2) & (kCacheSize - 1)];
 					if (entry >= 0 && e.pc == addr)
 						e = {addr, entry, &holder};
+					ps2n::ee::CallSite& site = ps2n::ee::callSites[(addr >> 2) & (ps2n::ee::kCallSites - 1)];
+					if (entry >= 0 && site.pc == addr)
+						site.fn = f.fn;
 				}
 				else
 				{
 					s_stats.redirected++;
 				}
-				return other(addr);
+				return PassOn(other, addr);
 			}
 
 			// The program loader's blocks PCSX2 hooks for fast boot: its
@@ -2984,9 +3183,9 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t bo
 			}
 			else if (!hooked)
 			{
-				// Its label asks every time: the answer is kept, for as long as
-				// it holds.
-				known = {&image, blocks::epoch, block, addr, body, *out};
+				// Its label asks every time: the answer is kept with the block,
+				// for as long as it is there.
+				block->told = {&image, s_images_epoch, body, *out, nullptr};
 			}
 			MarkRan(image, addr);
 			s_stats.blocks_compiled++;
@@ -3009,6 +3208,7 @@ uint32_t ps2n::ee::blockStart(const ImageInfo& image, uint32_t addr, uint32_t bo
 		return MustUnwind() ? kUnwind : cpuRegs.pc;
 	}
 }
+} // namespace
 
 uint32_t ps2n::ee::eventTest(uint32_t next)
 {
@@ -3098,29 +3298,6 @@ uint32_t ps2n::ee::cop2InfoSlow(uint32_t pc, uint32_t start)
 	return StepAt(start, pc).info;
 }
 
-namespace
-{
-	ps2n::ee::Cop2Kind Cop2KindOf(const Insn& in)
-	{
-		using namespace ps2n::ee;
-		const u32 opcode = in.raw >> 26, rs = in.rs();
-		if (opcode == 066)
-			return kCop2Lqc2;
-		if (opcode == 076)
-			return kCop2Sqc2;
-		switch (rs)
-		{
-			case 001: return kCop2Qmfc2;
-			case 002: return kCop2Cfc2;
-			case 005: return kCop2Qmtc2;
-			case 006: return kCop2Ctc2;
-			default: break;
-		}
-		if (rs >= 020 && in.op != ps2n::r5900::Op::VCALLMS && in.op != ps2n::r5900::Op::VCALLMSR)
-			return kCop2Vu0;
-		return kCop2Other;
-	}
-} // namespace
 
 int32_t ps2n::ee::cycleRate = 0;
 uint32_t ps2n::ee::cycleTable[kCycleTable];
@@ -3157,30 +3334,72 @@ uint32_t ps2n::ee::scaledBlockCycles(uint32_t eighths)
 	return cycles < 1 ? 1 : cycles;
 }
 
+namespace
+{
+	// cop2Instruction() for one kind of instruction, as RunRecStep() does it;
+	// the instruction's own count is in `eighths`. A program that exchanges
+	// data with a running micro program has thousands of transfers a frame
+	// come here: which one it is is asked once.
+	template <ps2n::ee::Cop2Kind kind>
+	__fi u32 CarryOutCop2(Step& step, u32 eighths)
+	{
+		using namespace ps2n::ee;
+		const Insn& in = step.insn;
+		s_stats.cop2_runtime[kind]++;
+		if (VU0.VI[REG_VPU_STAT].UL & 1)
+			s_stats.cop2_runtime_vu0_running[kind]++;
+
+		if (step.info & blocks::kFlush)
+		{
+			cpuRegs.cycle += blockCycles(eighths);
+			eighths = blockRemainder(eighths);
+		}
+		if (step.info & (blocks::kCop2Sync | blocks::kCop2Finish))
+		{
+			constexpr bool gives = kind == kCop2Qmtc2 || kind == kCop2Ctc2;
+			if constexpr (kind == kCop2Other)
+				Cop2Prologue(step);
+			else
+				Cop2Prologue(step, gives || kind == kCop2Qmfc2 || kind == kCop2Cfc2, gives);
+		}
+
+		if constexpr (kind == kCop2Qmfc2)
+			ops::QMFC2(in.rt(), in.rd());
+		else if constexpr (kind == kCop2Cfc2)
+			ops::CFC2(in.rt(), in.rd());
+		else if constexpr (kind == kCop2Qmtc2)
+			ops::QMTC2(in.rt(), in.rd());
+		else if constexpr (kind == kCop2Ctc2)
+			ops::CTC2(in.rt(), in.rd());
+		else
+		{
+			if ((step.info & blocks::kFastmem) && EmuConfig.Cpu.Recompiler.EnableFastmem &&
+				notPlainMemory(cpuRegs.GPR.r[in.rs()].UL[0] + static_cast<u32>(in.simm())))
+			{
+				FastmemFault(step);
+			}
+			Cop2Operation(step);
+		}
+		return eighths;
+	}
+} // namespace
+
 uint32_t ps2n::ee::cop2Instruction(uint32_t pc, uint32_t start, uint32_t eighths)
 {
 	Step& step = StepAt(start, pc);
-
-	const Cop2Kind kind = Cop2KindOf(step.insn);
-	s_stats.cop2_runtime[kind]++;
-	if (VU0.VI[REG_VPU_STAT].UL & 1)
-		s_stats.cop2_runtime_vu0_running[kind]++;
-
-	// As RunRecStep() does it; the instruction's own count is in `eighths`.
-	if (step.info & blocks::kFlush)
+	switch (step.insn.op)
 	{
-		cpuRegs.cycle += blockCycles(eighths);
-		eighths = blockRemainder(eighths);
+		case Op::QMFC2: return CarryOutCop2<kCop2Qmfc2>(step, eighths);
+		case Op::CFC2: return CarryOutCop2<kCop2Cfc2>(step, eighths);
+		case Op::QMTC2: return CarryOutCop2<kCop2Qmtc2>(step, eighths);
+		case Op::CTC2: return CarryOutCop2<kCop2Ctc2>(step, eighths);
+		case Op::LQC2: return CarryOutCop2<kCop2Lqc2>(step, eighths);
+		case Op::SQC2: return CarryOutCop2<kCop2Sqc2>(step, eighths);
+		default: break;
 	}
-	if (step.info & (blocks::kCop2Sync | blocks::kCop2Finish))
-		Cop2Prologue(step);
-	if ((step.info & blocks::kFastmem) && EmuConfig.Cpu.Recompiler.EnableFastmem &&
-		notPlainMemory(cpuRegs.GPR.r[step.insn.rs()].UL[0] + static_cast<u32>(step.insn.simm())))
-	{
-		FastmemFault(step);
-	}
-	Cop2Operation(step);
-	return eighths;
+	if (step.insn.rs() >= 020 && step.insn.op != Op::VCALLMS && step.insn.op != Op::VCALLMSR)
+		return CarryOutCop2<kCop2Vu0>(step, eighths);
+	return CarryOutCop2<kCop2Other>(step, eighths);
 }
 
 void ps2n::ee::vcallms(uint32_t pc, uint32_t code)

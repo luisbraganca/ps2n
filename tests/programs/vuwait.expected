@@ -1,0 +1,12 @@
+-- TEST BEGIN
+one block, while the register is not zero: 40 pieces, 780 820 1640 40 40
+two blocks, until the register is zero: 40 pieces, 780 820 1640 40 40
+one block, while two registers differ: 40 pieces, 780 820 1640 40 40
+one block, while the register is not below zero: 40 pieces, 780 820 1640 40 40
+two blocks, until the register is not above zero: 40 pieces, 780 820 1640 40 40
+one block, while two registers are the same: 40 pieces, 780 820 1640 40 40
+one block, while the register is below zero: 40 pieces, 780 820 1640 40 40
+one block, while the register is above zero: 40 pieces, 780 820 1640 40 40
+one block, then one that tests another register: 40 pieces, 780 820 1640 40 40
+in seven more passes, results that were not these: 0
+-- TEST END

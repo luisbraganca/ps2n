@@ -107,7 +107,13 @@ tests/programs/           our own test programs, in assembly for core's assemble
                           timeout (a delay loop that PCSX2 does not run), countcarry (the count register's addition,
                           32 bits wide since PCSX2 corrected its recompiler), loader (loads the two programs in loader/
                           itself, over the same addresses, as a game of several executables does), overlay (copies two
-                          routines in turns to one address outside its executable, as Jak and Daxter loads code: ADR 0057)
+                          routines in turns to one address outside its executable, as Jak and Daxter loads code: ADR 0057),
+                          levels (loads two levels' code in turns over functions of its own, as Ratchet & Clank 2 does:
+                          ADR 0091), vuwait (hands data register by register to VU0's micro programs, which wait for
+                          each piece in every kind of loop a run can let pass at once: ADR 0091), samestart (has in one
+                          place the words of the program in samestart/, at the same addresses, as Jak II's code has its
+                          movie player's, and never loads it: ADR 0091; a program a test may load is assembled at
+                          0x00200000, or where a line "# base:" in it says)
 tests/sdk/                C test programs built with ps2sdk (prebuilt in bin/), their sources, what stock PCSX2 prints
 tests/games/              controller scripts for runs of a game (button presses we wrote; nothing from a game)
 scripts/windows, linux    build and test entry points
@@ -621,12 +627,14 @@ session's new code, which changes only the files of its own code
   holds the table of what the runtime says of its own functions' blocks
   (`FunctionInfo::blocks`), names a block to the runtime by its address, and
   declares the functions its code names, with no header shared by all. And the
-  code a game ran outside its executable, whose functions come and go as
-  sessions capture more of it, is in a file for each 64 KB of addresses in
-  which one begins (`work\generated\game_outside\game_outside_at00140000.cpp`,
-  a folder an earlier PS2Native given the game's folder back takes nothing
-  from; an image of fewer than 10,000 instructions in one file beside the
-  folder). So what a session meets changes the files
+  code a game ran outside its executable or loaded over it, whose functions
+  come and go as sessions capture more of it, is in a file for each 64 KB of
+  addresses in which one begins
+  (`work\generated\game_outside\game_outside_at00140000.cpp`, a level's
+  `game_outside\game_outside_overlay_1_at002A0000.cpp`; a folder an earlier
+  PS2Native given the game's folder back takes nothing from; an image of fewer
+  than 10,000 instructions in one file beside the folder). So what a session
+  meets changes the files
   of its own code and the tables, and no other: nothing may give a file's code
   a number counted over the whole image, or put a function in a file by what
   the others are.
@@ -889,7 +897,8 @@ setting acts on them: the VU programs with `-eeskip3`, `-no-vu1instant`,
 `-no-flaghack`, each `-round-` and `-clamp-` one and `-fix-vuaddsub`,
 `-fix-ibit`, `-fix-vuoverflow` and `-fix-xgkick` (not `-fix-vusync` nor
 `-fix-fullvu0sync`: there the stock run depends on where the system put
-PCSX2's memory, ADR 0056), the VU0 macro programs with `-no-flaghack`, the FPU's
+PCSX2's memory, ADR 0056; nor for our own `vuwait`, for the same reason), the VU0
+macro programs with `-no-flaghack`, the FPU's
 that compute (but `arithmetic`) with each `-round-` one and `-fix-fpumul`,
 the FPU's (but `branchdelay`) with `-fpu-full`,
 the DMA programs with each `-fix-` one of the DMA, GIF, VIF and timing, the
@@ -905,7 +914,15 @@ or of the IOP provider from one of the EE's) and `ps2n-static-vu-thread`
 program's VU1 draws has it too, `frames/software/ps2n-static-vu-thread/vu`,
 beside `stock-jit-vu-thread`, PCSX2's VU recompiler on that thread). Every
 other configuration has VU1 on the CPU thread: a run with the thread on is
-not compared with another sync point by sync point. Also
+not compared with another sync point by sync point. For the programs of ours
+that change their code or load some (those with a `<name>.capture.toml` beside
+them) `first-build` (compiled from the executable alone, the run interprets that
+code and reports it exactly as that file has it), `rebuilt` (compiled with that
+file, the run interprets nothing of the program) and, for those with a
+`<name>.earlier-capture.toml`, `earlier-capture` (compiled with a capture as it
+was written before ADR 0091, the run interprets nothing of the program either,
+and reports the code it loaded as `first-build` does).
+Also
 `selftest/tables-and-semantics`: our instruction semantics
 against PCSX2's interpreter and recompiler (the FPU's and VU0's in each
 rounding and clamping mode PS2Native follows, and with the game fixes that
@@ -977,7 +994,10 @@ different ones ran, compiled and interpreted; a line of its own says how
 many instructions of encodings PCSX2's VU recompiler knows nothing of
 the blocks held (carried out as it carries them out: not at all), and
 another names what the VU provider does not carry out, where the run
-stopped at it. "PS2Native's IOP provider" and "the IOP's blocks" say the
+stopped at it. "PS2Native's VU0 provider" and "VU1 provider" say how many
+runs each had, of how many blocks and pairs, how many stopped because their
+cycles were used, and how many of those used the last of them in a loop the
+program only waited in, which passed at once (ADR 0091). "PS2Native's IOP provider" and "the IOP's blocks" say the
 same for the IOP: its stretches of time, the blocks begun, formed and
 thrown away, how many different blocks ran compiled and interpreted, how
 many blocks PCSX2's IOP recompiler holds (none, when it carried out

@@ -182,6 +182,32 @@ struct TBitEnd
 	EndInfo end;
 };
 
+// A loop of one block or two that changes nothing but the count of cycles: it
+// tests a VI register, or two against each other, and goes round until they
+// are something else, which only the EE can bring about, between two runs. A
+// program that streams what the EE gives it register by register waits so for
+// every piece, and the EE's code brings it up to date at every transfer.
+// Looked for where a run stops before one of its blocks (LookForWait), and
+// from then on the rest of a run that comes to it passes at once (WaitBlock,
+// Runner::Wait).
+struct WaitLoop
+{
+	// What is tested: the low halves of VI[a], where `mask` has them, and
+	// VI[b], exclusive or. The mask is 0 where one register is tested against
+	// zero.
+	struct Tested
+	{
+		uint8_t a = 0, b = 0;
+		uint16_t mask = 0;
+	};
+
+	const ShadowBlock* other = nullptr; // the loop's other block, or the one block itself; null: the block is of no such loop
+	uint32_t cycles = 0, blocks = 0, pairs = 0; // of one time round
+	Tested tested;
+	uint8_t stays = 0; // the values the program stays in the loop with: 1 zero, 2 below zero, 4 above
+	bool looked = false; // looked for already
+};
+
 // microBlock, with what the second pass decided. It begins with what the
 // block's code is given of it (Link in ps2n/vu_recomp.h, filled in by
 // FinishBlock): the rest is for compiling it and the blocks after it, and for
@@ -203,9 +229,11 @@ struct ShadowBlock : Link
 	// The instances the flag registers take when the program stops at this
 	// block ([0]) or ends in it ([1]): status, MAC, clip (getLastFlagInst).
 	uint8_t lastInst[2][3] = {};
+	WaitLoop wait; // the loop it is of, where a program only waits in it
 
 	PipeState pState; // the state it was compiled for
 	PipeState pStateEnd; // the state at its end, for an indirect jump
+	Program* prog = nullptr; // the program it is of
 	Block a; // the first pass
 	Exit exit = Exit::EBit;
 	uint32_t exitPC = 0; // TPC when the program ends here
@@ -337,7 +365,25 @@ struct Vu
 	int cleared = 1;
 	int isSame = -1;
 	int total = 0;
-	PipeState lpState;
+	// mVU.prog.lpState, the state the next run goes on from: where it is kept,
+	// in the block the last run stopped at, or here for one made for a block
+	// being compiled.
+	const PipeState* lpState = &kNoState;
+	PipeState ownState;
+	static constexpr PipeState kNoState{};
+	// The block before which the last run stopped for its cycles (null where it
+	// ended otherwise), the start address of its program, and the time round
+	// (quickGen) that was in. Of a run that goes on from there, with nothing
+	// written into micro memory since, SearchProg's quick path finds this block
+	// again: the program is the one at that start address, the block is of it,
+	// and of those of its manager it is the first whose state fits its own,
+	// since it was only made where none did (BlockManager::add). That holds for
+	// as long as blocks are compared one way: not once the flag hack's setting
+	// has changed among them, which only the self-test does (ReadSettings).
+	const ShadowBlock* paused = nullptr;
+	uint32_t pausedPair = 0;
+	uint64_t pausedGen = 0;
+	bool comparedBothWays = false;
 	// What SearchProg found for the start of a run (Runner::Run): the program
 	// at the start address and its block at `startPC` for a state that needs no
 	// exact match, `quick` the part of the state its block manager's search
@@ -414,7 +460,9 @@ void ResetVu(Vu& V) // mVUreset
 	V.cleared = 1;
 	V.isSame = -1;
 	V.total = 0;
-	V.lpState = PipeState{};
+	V.lpState = &Vu::kNoState;
+	V.paused = nullptr;
+	V.comparedBothWays = false;
 	V.R->nextBlockCycles = 0;
 	V.infos.info.assign(pairs, OpInfo{});
 	V.c.R = V.R;
@@ -434,7 +482,7 @@ void ClearVu(Vu& V) // mVUclear
 	if (!V.cleared)
 	{
 		V.cleared = 1;
-		V.lpState = PipeState{};
+		V.lpState = &Vu::kNoState;
 		V.quickGen++; // every quick reference cleared
 	}
 }
@@ -874,9 +922,13 @@ ShadowBlock* CompileBlock(Vu& V, uint32_t startPC, const PipeState& pState, bool
 	V.stats.compiles++;
 	SetupRange(V, static_cast<int32_t>(startPC), true);
 	if (!fromLp)
-		V.lpState = pState; // mVUinitFirstPass
+	{
+		V.ownState = pState; // mVUinitFirstPass
+		V.lpState = &V.ownState;
+	}
 	BlockManager& bm = BlocksAt(V, startPC / 8);
 	ShadowBlock* b = bm.add(pState, V.settings.flagHack);
+	b->prog = V.cur;
 	Ranges ranges(V);
 	b->a = mvu::analyzeBlock(V.index, MicroWords(V), V.memSize, startPC, pState, V.settings, V.infos, &ranges);
 	const Block& a = b->a;
@@ -3447,13 +3499,199 @@ const Link* PS2N_VU_CC StopBlock(Ctx& c, const Link* b)
 	return Stop(c, b, kStopUnsupported);
 }
 
+// Whether the program stays in the loop, by what the registers it tests hold.
+PS2N_VU_OP bool Stays(const WaitLoop& w, const VURegs& R)
+{
+	const uint32_t value = (R.VI[w.tested.a].US[0] & w.tested.mask) ^ R.VI[w.tested.b].US[0];
+	return (w.stays & (value == 0 ? 1u : (value & 0x8000) ? 2u : 4u)) != 0;
+}
+
+// What InterpretBlock counts, for the blocks of a wait that passed at once:
+// the block it began at `here` times, the loop's other one `there` times.
+[[gnu::noinline]] void CountInterpreted(Ctx& c, const ShadowBlock& x, uint32_t here, uint32_t there)
+{
+	if (!x.plan->fn)
+	{
+		x.plan->runs += here;
+		c.interpreted += here;
+	}
+	if (x.wait.other != &x && !x.wait.other->plan->fn)
+	{
+		x.wait.other->plan->runs += there;
+		c.interpreted += there;
+	}
+}
+
+// The times round that `cycles` (one at least) are enough for, from before
+// block `x` of the loop it waits in, pass at once, with every block counted
+// that would have been carried out. Returns the block before which the cycles
+// are used, and in `cycles` what is left of them then: none, or less.
+//
+// A block is begun while there is a cycle left (Enter). So the loop goes round
+// `rounds` times whole, `x` is begun once more with `rest` + 1 cycles left, and
+// the other block too where `x` leaves one.
+PS2N_VU_OP const ShadowBlock& GoRound(Ctx& c, const ShadowBlock& x, int32_t& cycles)
+{
+	const WaitLoop& w = x.wait;
+	const uint32_t left = static_cast<uint32_t>(cycles) - 1;
+	const uint32_t rounds = left / w.cycles, rest = left % w.cycles;
+	const bool both = rest >= x.cycles;
+	c.blocks += rounds * w.blocks + 1 + (both ? 1 : 0);
+	c.pairs += rounds * w.pairs + (both ? w.pairs : x.pairs);
+	if (!x.plan->fn || !w.other->plan->fn) [[unlikely]]
+		CountInterpreted(c, x, rounds + 1, rounds + (both ? 1 : 0));
+	cycles = static_cast<int32_t>(rest + 1) - static_cast<int32_t>(both ? w.cycles : x.cycles);
+	return both ? x : *w.other;
+}
+
+// A block of a loop the program only waits in: the run's cycles are used there
+// at once, as its blocks one after the other would use them, or the program
+// goes on by the block's own code where what it waited for has come.
+const Link* PS2N_VU_CC WaitBlock(Ctx& c, const Link* b)
+{
+	const ShadowBlock& x = *static_cast<const ShadowBlock*>(b);
+	if (!c.syncHack && Stays(x.wait, *c.R)) [[likely]]
+	{
+		// Enter has taken the block's cycles and counted it already.
+		c.cycles += static_cast<int32_t>(x.cycles);
+		c.blocks--;
+		c.pairs -= x.pairs;
+		s_vu[c.index].stats.waits++;
+		return Stop(c, &GoRound(c, x, c.cycles), kStopCycles);
+	}
+	const BlockFn own = x.plan->fn ? x.plan->fn : &InterpretBlock;
+#if defined(__clang__)
+	[[clang::musttail]]
+#endif
+	return own(c, b);
+}
+
 // How a block is carried out: by the compiled function a build has for its
-// plan, or by the interpreter.
+// plan, or by the interpreter; and where a program only waits, at once.
 BlockFn BlockFnOf(const ShadowBlock& b)
 {
 	if (b.stop)
 		return &StopBlock;
+	if (b.wait.other)
+		return &WaitBlock;
 	return b.plan->fn ? b.plan->fn : &InterpretBlock;
+}
+
+// What a block does that changes nothing the machine has.
+enum class Only : uint8_t
+{
+	Else, // it does something else
+	GoesOn, // nothing, and goes on to one block
+	Tests, // tests VI registers and goes on to one of two blocks
+};
+
+// Whether a block's steps do nothing but that; and what it tests.
+Only WhatBlockDoes(const ShadowBlock& b, WaitLoop::Tested& tested)
+{
+	if (b.stop || b.setup)
+		return Only::Else;
+	constexpr int kUnknown = -2, kZero = -1;
+	int held[16]; // what the host registers hold: a VI register's low half, zero, or nothing known
+	std::fill(std::begin(held), std::end(held), kUnknown);
+	int first = kUnknown, second = kZero;
+	bool set = false;
+	for (const Step& s : b.plan->steps)
+	{
+		switch (s.op)
+		{
+			case StepOp::ViLoad:
+				held[s.o[0] & 15] = static_cast<int>(s.o[1]);
+				break;
+			case StepOp::ViZero:
+				held[s.o[0] & 15] = kZero;
+				break;
+			case StepOp::T0FromH:
+				if (first != kUnknown)
+					return Only::Else;
+				first = s.o[0] == kNone ? kZero : held[s.o[0] & 15];
+				if (first == kUnknown)
+					return Only::Else;
+				break;
+			case StepOp::T0XorH:
+				if (first == kUnknown || second != kZero || set || held[s.o[0] & 15] == kUnknown)
+					return Only::Else;
+				second = held[s.o[0] & 15];
+				break;
+			case StepOp::CondSet:
+				if (s.o[0] != 0 || first == kUnknown)
+					return Only::Else;
+				set = true;
+				break;
+			case StepOp::Leave:
+				if (s.o[0] == 1 && first == kUnknown)
+					return Only::GoesOn;
+				if (s.o[0] != 2 || !set || (first == kZero && second == kZero))
+					return Only::Else;
+				tested.mask = first != kZero && second != kZero ? 0xffff : 0;
+				tested.a = static_cast<uint8_t>(first == kZero ? second : first);
+				tested.b = static_cast<uint8_t>(second == kZero ? first : second);
+				return Only::Tests;
+			default:
+				return Only::Else;
+		}
+	}
+	return Only::Else;
+}
+
+// Whether a program that stopped before block `x` is in a loop it only waits
+// in: kept in the block, whose links and plan are never changed.
+void LookForWait(ShadowBlock& x)
+{
+	x.wait.looked = true;
+	WaitLoop::Tested mine;
+	const Only here = WhatBlockDoes(x, mine);
+	if (here == Only::Else)
+		return;
+	for (const bool taken : {false, true})
+	{
+		const ShadowBlock* const other = taken ? x.taken : x.notTaken;
+		if (!other || (here == Only::GoesOn && !taken))
+			continue;
+		WaitLoop loop;
+		loop.tested = mine;
+		const ShadowBlock* tests = &x; // the block of the two that tests, and
+		bool way = taken; // which way it goes on in the loop
+		if (other != &x)
+		{
+			WaitLoop::Tested its;
+			const Only there = WhatBlockDoes(*other, its);
+			if (there == Only::Else || there == here)
+				continue;
+			const bool back = other->taken == &x;
+			if (!back && (there == Only::GoesOn || other->notTaken != &x))
+				continue;
+			if (there == Only::Tests)
+			{
+				loop.tested = its;
+				tests = other;
+				way = back;
+			}
+		}
+		else if (here != Only::Tests)
+		{
+			continue;
+		}
+		constexpr uint32_t kZeroBelowAbove[3] = {0, 0xffff, 1};
+		for (uint32_t kind = 0; kind < 3; kind++)
+		{
+			if (step::Taken(tests->condOp, kZeroBelowAbove[kind]) == way)
+				loop.stays |= static_cast<uint8_t>(1u << kind);
+		}
+		const bool two = other != &x;
+		loop.other = other;
+		loop.cycles = x.cycles + (two ? other->cycles : 0);
+		loop.blocks = two ? 2 : 1;
+		loop.pairs = x.pairs + (two ? other->pairs : 0);
+		loop.looked = true;
+		x.wait = loop;
+		x.fn = BlockFnOf(x);
+		return;
+	}
 }
 
 // ---- running programs: where they start and stop (microVU_Branch.inl) ------------------------
@@ -3472,7 +3710,72 @@ public:
 
 	void Run(uint32_t startPC, uint32_t cycles);
 
+	// A run of a program that stopped before its last in a loop it only waits
+	// in (WaitLoop), with what it waits for not there yet: the times round its
+	// cycles are enough for pass at once, and everything is left as Run leaves
+	// it where the loop's blocks are carried out one after the other until the
+	// cycles are used. False: nothing was done, Run is to be called. (Nothing
+	// keeps Ctx's copies of the flags, P and Q and the branch's value between
+	// two runs or two blocks; they are left as they were.)
+	bool Wait(uint32_t startPC, uint32_t cycles)
+	{
+		const ShadowBlock* const paused = V.paused;
+		if (!paused || !paused->wait.other)
+			return false;
+		const ShadowBlock& x = *paused;
+		if (V.pausedGen != V.quickGen || V.pausedPair != R.start_pc / 8 || x.base != (startPC & (vu1 ? 0x3ff8u : 0xff8u)))
+			return false;
+		int32_t left = static_cast<int32_t>(cycles);
+		if (!Stays(x.wait, R) || left <= 0 || threaded || EmuConfig.Gamefixes.VUSyncHack)
+			return false;
+
+		const ShadowBlock& at = GoRound(c, x, left);
+		V.stats.runs++;
+		V.stats.waits++;
+		V.isSame = -1;
+		V.cur = x.prog;
+		V.totalCycles = cycles;
+		V.lpState = &at.pState;
+		V.paused = &at; // of the same program and time round as before
+		if (EmuConfig.Gamefixes.FullVU0SyncHack)
+			R.nextBlockCycles = at.cycles;
+		// EndProgram: the program pauses.
+		R.VI[REG_STATUS_FLAG].UL = d::Normalize(R.micro_statusflags[at.lastInst[0][0]]);
+		R.VI[REG_MAC_FLAG].UL = R.micro_macflags[at.lastInst[0][1]] & 0xffff;
+		R.VI[REG_CLIP_FLAG].UL = R.micro_clipflags[at.lastInst[0][2]];
+		R.VI[REG_TPC].UL = at.base;
+		V.stats.pauses++;
+		CleanUp(cycles);
+		return true;
+	}
+
 private:
+	// What the run counted, and mVUcleanUp: the cycles it used.
+	void CleanUp(uint32_t used)
+	{
+		V.stats.blocks = c.blocks;
+		V.stats.pairs = c.pairs;
+		V.stats.interpreted = c.interpreted;
+		// (For whoever watches from another thread while this one works: Work.)
+		V.shownBlocks.store(c.blocks, std::memory_order_relaxed);
+		V.shownInterpreted.store(c.interpreted, std::memory_order_relaxed);
+
+		R.cycle += used;
+		// (The EE's cycles are the main thread's: `if (!vuIndex || !THREAD_VU1)`.)
+		const uint32_t passed = threaded ? 0 :
+										   static_cast<uint32_t>(std::min(static_cast<int32_t>(used), 3000)) *
+											   static_cast<uint32_t>(EmuConfig.Speedhacks.EECycleSkip);
+		if (passed > 0)
+		{
+			const s64 vu0Offset = static_cast<s64>(VU0.cycle - cpuRegs.cycle);
+			cpuRegs.cycle += passed;
+			if (!vu1)
+				VU0.cycle = cpuRegs.cycle + vu0Offset;
+			else
+				VU0.cycle += passed;
+		}
+	}
+
 	// mVUendProgram; isEbit: 0 the program pauses, 1 or 2 it ends. `e`: what
 	// the end was compiled with, when not the block's own end (mVUDTendProgram).
 	void EndProgram(const ShadowBlock& b, int isEbit, uint32_t tpc, const EndInfo* e = nullptr)
@@ -3500,7 +3803,7 @@ private:
 				step::XgkickSync(m, 99, 1);
 			}
 			if (!V.cleared)
-				V.lpState = PipeState{}; // mVU0clearlpStateJIT, mVU1clearlpStateJIT
+				V.lpState = &Vu::kNoState; // mVU0clearlpStateJIT, mVU1clearlpStateJIT
 		}
 		// P and Q
 		R.VI[REG_Q].UL = c.pq[qInst ? 1 : 0];
@@ -3550,7 +3853,7 @@ private:
 				EndProgram(b, 1, b.exitPC);
 				break;
 			case Exit::MBit: // the block has linked (mVUsetupBranch) already
-				V.lpState = b.pStateEnd;
+				V.lpState = &b.pStateEnd;
 				if (EmuConfig.Gamefixes.VUSyncHack || EmuConfig.Gamefixes.FullVU0SyncHack)
 					R.nextBlockCycles = 0;
 				EndProgram(b, 0, b.exitPC);
@@ -3605,29 +3908,43 @@ void Runner::Run(uint32_t startPC, uint32_t cycles)
 	c.cycles = static_cast<int32_t>(cycles);
 	V.totalCycles = cycles;
 	const uint32_t vuLimit = vu1 ? 0x3ff8 : 0xff8;
-	// The program and the block it begins at: found again where nothing was
-	// written into micro memory since the last search for the same start,
-	// address and state (Vu::StartMemo), with what SearchProg's quick path
-	// does besides; searched for otherwise. (ADR 0046)
+	// The program and the block it begins at: the block the last run stopped
+	// before for its cycles (Vu::paused), as VU0's do at every few cycles where
+	// the EE's code asks how far it is; found again where nothing was written
+	// into micro memory since the last search for the same start, address and
+	// state (Vu::StartMemo); with what SearchProg's quick path does besides;
+	// searched for otherwise. (ADR 0046)
 	const uint32_t startAt = startPC & vuLimit;
 	const uint32_t startPair = R.start_pc / 8;
-	const bool flagHack = V.settings.flagHack;
-	const uint64_t quick = V.lpState.quick64() & (flagHack ? ~uint64_t{0x3002} : ~uint64_t{0});
-	Vu::StartMemo& memo = V.startMemo;
+	const ShadowBlock* const paused = std::exchange(V.paused, nullptr);
 	const Link* b;
-	if (!V.lpState.needExactMatch && memo.gen == V.quickGen && memo.startPC == startAt && memo.startPair == startPair && memo.quick == quick &&
-		memo.flagHack == flagHack) [[likely]]
+	if (paused && V.pausedGen == V.quickGen && V.pausedPair == startPair && paused->base == startAt) [[likely]]
 	{
 		V.isSame = -1;
-		V.cur = memo.prog;
-		b = memo.block;
+		V.cur = paused->prog;
+		b = paused;
 	}
 	else
 	{
-		ShadowBlock* found = SearchProg(V, startAt, V.lpState, true);
-		b = found;
-		if (found && !V.lpState.needExactMatch)
-			memo = {V.quickGen, quick, startPair, startAt, flagHack, V.cur, found};
+		const PipeState& state = *V.lpState;
+		const bool flagHack = V.settings.flagHack;
+		const uint64_t quick = state.quick64() & (flagHack ? ~uint64_t{0x3002} : ~uint64_t{0});
+		Vu::StartMemo& memo = V.startMemo;
+		if (!state.needExactMatch && memo.gen == V.quickGen && memo.startPC == startAt && memo.startPair == startPair && memo.quick == quick &&
+			memo.flagHack == flagHack) [[likely]]
+		{
+			V.isSame = -1;
+			V.cur = memo.prog;
+			b = memo.block;
+		}
+		else
+		{
+			const bool exact = state.needExactMatch != 0;
+			ShadowBlock* found = SearchProg(V, startAt, state, true);
+			b = found;
+			if (found && !exact)
+				memo = {V.quickGen, quick, startPair, startAt, flagHack, V.cur, found};
+		}
 	}
 
 	// What the program reads of what the main thread owns (Ctx): the VIF's
@@ -3678,7 +3995,18 @@ void Runner::Run(uint32_t startPC, uint32_t cycles)
 	const ShadowBlock& at = *static_cast<const ShadowBlock*>(c.at);
 	if (c.stop == kStopCycles)
 	{
-		V.lpState = at.pState; // copyPLState
+		V.lpState = &at.pState; // copyPLState
+		// Where the program at this start address is known to be the block's, the
+		// next run begins with it (Vu::paused).
+		const uint32_t pair = R.start_pc / 8;
+		if (const Vu::Quick& found = V.quick[pair]; found.gen == V.quickGen && found.prog == at.prog && !V.comparedBothWays) [[likely]]
+		{
+			V.paused = &at;
+			V.pausedPair = pair;
+			V.pausedGen = V.quickGen;
+			if (!at.wait.looked) [[unlikely]]
+				LookForWait(const_cast<ShadowBlock&>(at)); // a block of the provider's own record
+		}
 		if (c.syncHack || EmuConfig.Gamefixes.FullVU0SyncHack)
 			R.nextBlockCycles = at.cycles;
 		EndProgram(at, 0, at.base);
@@ -3721,28 +4049,7 @@ void Runner::Run(uint32_t startPC, uint32_t cycles)
 
 	if (fpcr)
 		_mm_setcsr(EmuConfig.Cpu.FPUFPCR.bitmask);
-	V.stats.blocks = c.blocks;
-	V.stats.pairs = c.pairs;
-	V.stats.interpreted = c.interpreted;
-	// (For whoever watches from another thread while this one works: Work.)
-	V.shownBlocks.store(c.blocks, std::memory_order_relaxed);
-	V.shownInterpreted.store(c.interpreted, std::memory_order_relaxed);
-
-	// mVUcleanUp
-	const int32_t used = static_cast<int32_t>(V.totalCycles) - std::max(0, c.cycles);
-	R.cycle += static_cast<uint32_t>(used);
-	// (The EE's cycles are the main thread's: `if (!vuIndex || !THREAD_VU1)`.)
-	const uint32_t passed =
-		threaded ? 0 : static_cast<uint32_t>(std::min(used, 3000)) * static_cast<uint32_t>(EmuConfig.Speedhacks.EECycleSkip);
-	if (passed > 0)
-	{
-		const s64 vu0Offset = static_cast<s64>(VU0.cycle - cpuRegs.cycle);
-		cpuRegs.cycle += passed;
-		if (!vu1)
-			VU0.cycle = cpuRegs.cycle + vu0Offset;
-		else
-			VU0.cycle += passed;
-	}
+	CleanUp(static_cast<uint32_t>(static_cast<int32_t>(V.totalCycles) - std::max(0, c.cycles)));
 }
 
 // ---- the provider -------------------------------------------------------------------------
@@ -3750,6 +4057,7 @@ void Runner::Run(uint32_t startPC, uint32_t cycles)
 void ReadSettings(Vu& V)
 {
 	mvu::Settings& s = V.settings;
+	V.comparedBothWays |= V.total > 0 && s.flagHack != EmuConfig.Speedhacks.vuFlagHack;
 	s.flagHack = EmuConfig.Speedhacks.vuFlagHack;
 	s.ibitHack = EmuConfig.Gamefixes.IbitHack;
 	s.xgkickHack = EmuConfig.Gamefixes.XgKickHack;
@@ -3821,7 +4129,9 @@ public:
 		if (!V.unsupported.empty())
 			return; // stopped at what it does not carry out
 		R.VI[REG_TPC].UL <<= 3;
-		Runner(V).Run(R.VI[REG_TPC].UL, cycles);
+		Runner runner(V);
+		if (!runner.Wait(R.VI[REG_TPC].UL, cycles))
+			runner.Run(R.VI[REG_TPC].UL, cycles);
 		R.VI[REG_TPC].UL >>= 3;
 		if (!threaded && (R.flags & VUFLAG_INTCINTERRUPT))
 		{

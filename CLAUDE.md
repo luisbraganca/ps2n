@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-17. This section is replaced when it changes, never added to.
+As of 2026-12-18. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -47,6 +47,27 @@ As of 2026-12-17. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 with
   the final modules as on stock PCSX2. See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for the profile of `blockStart` and the blocks crossing functions.
+- **Committed, for 0.12:** ADR 0091, both of ADR 0090's
+  targets. Code a program loads is captured as what was in memory together
+  (`[[overlay]]`, `runtime/overlays.cpp`, `core/include/ps2n/follow.h`) and
+  compiled as code of its own; `blockStart()`'s answers are kept with the
+  block; VU0 goes on where it stopped and its waits pass at once; what was
+  compiled from single blocks is captured again. On copies: Ratchet & Clank 2's
+  recording 1.05 times stock PCSX2's time (1.07 with the runtime's profile of
+  play counted on 0.11's code, which drops the counts of every function a
+  change touches: count it again before timing a change to the runtime); Jak 3
+  1.2 to 9.1% faster, Jak II and the four timed games as on 0.11, once a folder
+  brought up to date has counted again after its next session; a new game's
+  first session under 1% longer. The module version stays 9. At the
+  maintainer's word (2026-12-18): 0.12 is released with it, their game folders
+  are brought up to date after that release, the pieces of code that begin as
+  other code at their address did are left as they are, and the copies it was
+  measured on (`build\measure\rt91`, 25 GB) are kept until 0.12 is released,
+  then deleted, their logs and scripts kept. Three training folders of the
+  profile (`build\measure\kit15\games\jakfirst`, `gt3first`, `primal`) hold
+  ADR 0089's modules, which no runtime of `main` loads: `runtime-profile.ps1`
+  alone fails on them, a release's `training` part brings them up to date
+  first, and they are left for it.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
@@ -158,9 +179,10 @@ As of 2026-12-17. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,440 in the development trees on both systems; 1,514 (Windows)
-  and 1,513 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-11 and 12, with ADR 0087's and ADR 0088's changes).
+- **Tests:** 1,569 in the development trees on both systems; 1,646 (Windows)
+  and 1,645 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-18, with ADR 0091's changes; 1,440, 1,514 and 1,513 with
+  ADR 0087's and ADR 0088's, 2026-12-11 and 12).
   0.11's release trees had 1,501 and 1,500, thirteen comparisons disabled
   there until ADR 0088's change. Since ADR 0082 those trees have the
   `modules-swapped` kind, 72 tests (0.9's had 1,429 and 1,428, twelve

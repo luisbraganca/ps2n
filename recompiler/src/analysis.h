@@ -74,12 +74,34 @@ struct Capture {
     // executables the program loaded itself, where no compiled code ran them:
     // each as the interpreter carried it out, every version of it where
     // memory held other code at the same address at another time (ADR 0057).
-    // `program` is zero.
+    // `program` is zero. What runs wrote before they kept overlays.
     std::vector<Code> blocks;
 
+    // Code the program loaded, over its executable's or beside it, that no
+    // compiled code was made from: followed whole from where it ran, through
+    // what it goes on to, branches, jumps and calls, as memory held it then
+    // (runtime/overlays.h). Each is code that was in memory together.
+    struct Overlay {
+        std::vector<uint32_t> entries;   // where blocks of it ran
+        std::vector<Code> runs;          // its words, each run's one after another
+    };
+    std::vector<Overlay> overlays;
+
     void add(const Capture& other);
-    // Sorts the lists and drops what is there twice.
+    // Sorts the lists and drops what is there twice. Overlays keep their
+    // order; each is put together with the first before it that it has words
+    // in common with and nothing against. What was captured before overlays
+    // were kept and one of them has now goes with it: a block it holds, where
+    // it begins to its entries; of `code`, all but codeInNoOverlay().
     void normalize();
+
+    // The pieces of `code` to compile as they were captured: all but those an
+    // overlay has. It has one where it holds words at its addresses, none of
+    // them another, and where each block that was interpreted in its range
+    // (`entries`) begins: there, or the block is one of other code's, another
+    // overlay's, in the same place (`entries` does not tell whose it was). So
+    // what an overlay was not followed to yet stays compiled as it was.
+    std::vector<Code> codeInNoOverlay() const;
 };
 
 struct Options {
@@ -97,6 +119,10 @@ struct Options {
     // runtime compares with memory would cover it.
     bool followCode = false;
     std::vector<uint32_t> entries;
+    // With followCode: an entry of `capture` that looks like the start of a
+    // function begins one, as a call's target does (what a program reaches
+    // only through pointers, else a part of the function before it).
+    bool functionsAtEntries = false;
 };
 
 struct Program {
@@ -151,11 +177,17 @@ bool inCodeRanges(const ElfFile& elf, uint32_t addr);
 //    into memory it ran code from before), each block put into the first of
 //    them it agrees with.
 //
+//  - after those, the overlays, code the program loaded over the executable's
+//    or beside it: each into the first of theirs that holds nothing at its
+//    addresses, so that code that was in memory together is in one image. A
+//    block an overlay holds is only a place where its code is entered.
+//
 // `starts` is where the blocks of each begin, what the analysis follows its
 // code from; `notes` gets what could not be kept.
 struct OutsideImage {
     ElfFile image;
     std::vector<uint32_t> starts;
+    bool overlays = false;   // of overlays
 };
 std::vector<OutsideImage> codeOutside(const ElfFile& elf, const Capture& capture, std::vector<Note>& notes);
 
@@ -174,6 +206,11 @@ std::vector<OutsideImage> codeOutside(const ElfFile& elf, const Capture& capture
 //
 //   [[block]]                     a block run outside the executable
 //   start = 0x00180000
+//   words = [ 0x24020041, 0x03e00008, 0x00000000 ]
+//
+//   [[overlay]]                   code that was in memory together
+//   entries = [ 0x00180000 ]
+//   start = 0x00180000            a run of its words; any number of them
 //   words = [ 0x24020041, 0x03e00008, 0x00000000 ]
 //
 // '#' starts a comment. Throws ps2n::Error on anything else.

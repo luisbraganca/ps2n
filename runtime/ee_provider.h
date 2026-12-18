@@ -324,14 +324,6 @@ namespace ps2n::ee
 	/// form of a capture file's.
 	std::vector<uint32_t> GetBiosBlockStarts();
 
-	/// The program's code outside its executable: the blocks the interpreter
-	/// carried out outside the executable's code and outside the BIOS's files,
-	/// where no image in use has a function (code the program copied
-	/// elsewhere, into kernel memory for one, or loaded). Their words as they
-	/// were when it first did, by start, for the recompiler (ps2n-recomp
-	/// compile --outside).
-	std::vector<CapturedCode> GetCodeOutside();
-
 	/// One of the BIOS's files as the ROM holds it, against what memory holds
 	/// where the EE runs it (ps2n/romdir.h): the kernel, the idle thread, the
 	/// program loader.

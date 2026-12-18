@@ -32,6 +32,8 @@ add_library(ps2n-runtime STATIC
 	"${CMAKE_CURRENT_LIST_DIR}/include/ps2n/vu_recomp.h"
 	"${CMAKE_CURRENT_LIST_DIR}/ops_cop2.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ops_vu0.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/overlays.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/overlays.h"
 	"${CMAKE_CURRENT_LIST_DIR}/pcsx2_check.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/pcsx2_check.h"
 	"${CMAKE_CURRENT_LIST_DIR}/rec_blocks.cpp"

@@ -8,11 +8,12 @@
 # What must happen:
 #
 #   - compiled ahead of time from the executable alone, the blocks it runs
-#     there are interpreted, and every version of each is reported, as the
-#     interpreter carried it out ([[block]] in the capture);
-#   - compiled again with that report, each version is compiled, the first in
-#     the image of the code run outside the executable and the other in an
-#     image of its own, and the one in memory runs: nothing is interpreted.
+#     there are interpreted, and each of the two routines is reported, as what
+#     was in memory together ([[overlay]] in the capture; docs/adr/0091);
+#   - compiled again with that report, each routine is compiled, in an image of
+#     its own, and the one in memory runs: nothing is interpreted. So it is
+#     with the single blocks a run reported until then ([[block]],
+#     overlay.earlier-capture.toml).
 #
 # The two routines differ in shape, a loop and straight code of another
 # length, so that their blocks begin and end at other places. Each is run

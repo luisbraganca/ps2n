@@ -1,0 +1,8 @@
+-- TEST BEGIN
+answer = 2
+answer = 8
+answer = 6
+answer = 2
+answer = 8
+answer = 6
+-- TEST END

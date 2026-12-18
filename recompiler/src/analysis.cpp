@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "analysis.h"
 
+#include "ps2n/follow.h"
 #include "ps2n/rec_rules.h"
 #include "ps2n/util.h"
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <cctype>
 #include <optional>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 
 namespace ps2n::recomp {
 
@@ -63,6 +67,7 @@ void Capture::add(const Capture& other) {
     }
     code.insert(code.end(), other.code.begin(), other.code.end());
     blocks.insert(blocks.end(), other.blocks.begin(), other.blocks.end());
+    overlays.insert(overlays.end(), other.overlays.begin(), other.overlays.end());
 }
 
 const Function* Program::functionAt(uint32_t start) const {
@@ -389,7 +394,9 @@ private:
 
     // ---- an image whose code is followed, not swept ----------------------------------
     std::set<uint32_t> reached_;   // the instructions reached by following the code
+    std::set<uint32_t> slots_;     // those in a delay slot, whether reached by themselves as well or not
     std::set<uint32_t> exits_;     // targets outside the ranges
+    std::set<uint32_t> branchedTo_;   // the targets of the branches followed
 
     // From the entry point, `entries` and the captured entries, through every
     // branch, jump and call: the instructions reached are the code. Functions
@@ -422,6 +429,16 @@ private:
             follow(a, start, work);
         }
 
+        // What is only reached through a pointer is a function of its own all
+        // the same, where it looks like the start of one and no code before it
+        // or elsewhere in a function goes on there (a function that leaves
+        // early may make its stack frame in its middle).
+        if (options_.functionsAtEntries) {
+            for (uint32_t a : captured)
+                if (looksLikeFunctionStart(a) && !branchedTo_.count(a) && !flowsInto(a)) starts.try_emplace(a, Source::Captured);
+        }
+
+        reached_.insert(slots_.begin(), slots_.end());
         std::vector<Function> fns;
         for (uint32_t a : reached_) {
             const bool continues = !fns.empty() && fns.back().end == a && rangeOf(a)->start != a;
@@ -440,82 +457,46 @@ private:
         prog_.exits.assign(exits_.begin(), exits_.end());
     }
 
+    // Whether the instruction before `a` goes on to it: reached by itself, or
+    // in the delay slot of a call or of a branch that may not be taken.
+    bool flowsInto(uint32_t a) const {
+        if (a < 8) return false;
+        if (reached_.count(a - 4)) return Insn(word(a - 4), a - 4).op != Op::ERET;
+        if (!slots_.count(a - 4)) return false;
+        const Insn before(word(a - 8), a - 8);
+        return before.isCall() || (before.is(F_BRANCH) && !before.endsBlock());
+    }
+
     // `target` is where the code followed may go next.
     void goTo(uint32_t target, std::vector<uint32_t>& work) {
         if (inCode(target)) work.push_back(target);
         else if (!(target & 3)) exits_.insert(target);
     }
 
-    // Follows the code from `a` until it leaves for good: a return, a jump, an
-    // exception return, an encoding the decoder does not know, the end of the
-    // ranges, or what was reached before. Where it may also go elsewhere, that
-    // is put on `work`; a call's target is a start.
+    // Follows the code from `a` until it leaves for good (ps2n/follow.h). Where
+    // it may also go elsewhere, that is put on `work`; a call's target is a
+    // start.
     template <typename Start>
     void follow(uint32_t a, const Start& start, std::vector<uint32_t>& work) {
-        while (inCode(a) && !reached_.count(a)) {
-            const Insn in(word(a), a);
-            if (!in.valid()) return;
-            reached_.insert(a);
-            if (!in.hasDelaySlot()) {
-                if (in.op == Op::ERET) return;
-                a += 4;
-                continue;
+        struct Code {
+            Analyzer& self;
+            const Start& start;
+            std::vector<uint32_t>& work;
+            bool read(uint32_t at, uint32_t* word) const {
+                if (!self.inCode(at)) return false;
+                *word = self.word(at);
+                return true;
             }
-            const uint32_t slot = a + 4;
-            if (inCode(slot) && Insn(word(slot), slot).valid()) reached_.insert(slot);
-            if (in.is(F_BRANCH)) {
-                goTo(in.branchTarget(), work);
-                if (in.endsBlock()) return;
-                a += 8;
-                continue;
+            bool reached(uint32_t at) const { return self.reached_.count(at) != 0; }
+            void reach(uint32_t at, uint32_t) const { self.reached_.insert(at); }
+            void slot(uint32_t at, uint32_t) const { self.slots_.insert(at); }
+            void goesTo(uint32_t target, bool branch) const {
+                if (branch) self.branchedTo_.insert(target);
+                self.goTo(target, work);
             }
-            if (in.is(F_JUMP)) {
-                if (in.isCall()) {
-                    start(in.jumpTarget(), Source::Jal);
-                    a += 8;
-                    continue;
-                }
-                goTo(in.jumpTarget(), work);
-                return;
-            }
-            // JR and JALR go where a register says. Where the instructions just
-            // before make it a constant, that is followed.
-            if (const std::optional<uint32_t> target = constantBefore(a, in.rs())) {
-                if (in.isCall()) start(*target, Source::CodePointer);
-                else goTo(*target, work);
-            }
-            if (in.isCall()) {
-                a += 8;
-                continue;
-            }
-            return;
-        }
-    }
-
-    // The value register `reg` holds at `at`, where the straight-line code
-    // just before makes it a constant: lui, and then perhaps addiu or ori.
-    std::optional<uint32_t> constantBefore(uint32_t at, uint32_t reg) const {
-        // The last instruction before `at` (at most eight back) that writes
-        // `r`, if no branch or jump comes between.
-        const auto writer = [&](uint32_t from, uint32_t r) -> std::optional<Insn> {
-            for (uint32_t b = from; b >= 4 && from - b < 4 * 8;) {
-                b -= 4;
-                if (!inCode(b)) break;
-                const Insn in(word(b), b);
-                if (!in.valid() || in.isControlFlow()) break;
-                if (in.writesGpr(r)) return in;
-            }
-            return std::nullopt;
-        };
-        if (reg == 0) return std::nullopt;
-        const std::optional<Insn> last = writer(at, reg);
-        if (!last) return std::nullopt;
-        if (last->op == Op::LUI) return last->uimm() << 16;
-        if (last->op != Op::ADDIU && last->op != Op::ORI) return std::nullopt;
-        const std::optional<Insn> high = writer(last->addr, last->rs());
-        if (!high || high->op != Op::LUI || last->rs() == 0) return std::nullopt;
-        const uint32_t hi = high->uimm() << 16;
-        return last->op == Op::ADDIU ? hi + static_cast<uint32_t>(last->simm()) : (hi | last->uimm());
+            void calls(uint32_t target, bool constant) const { start(target, constant ? Source::CodePointer : Source::Jal); }
+        } code{*this, start, work};
+        r5900::follow(a, code);
     }
 
     // ---- blocks -----------------------------------------------------------------
@@ -626,6 +607,362 @@ bool inCodeRanges(const ElfFile& elf, uint32_t addr) {
     return false;
 }
 
+namespace {
+
+// The words overlays hold, by address, a page of 4 KB at a time: a game's
+// level is hundreds of thousands of them.
+class PagedWords {
+public:
+    // Whether a word is held at `at`, and which.
+    const uint32_t* find(uint32_t at) const {
+        const auto page = pages_.find(at >> 12);
+        if (page == pages_.end() || !page->second.held[(at & 0xFFF) / 4]) return nullptr;
+        return &page->second.words[(at & 0xFFF) / 4];
+    }
+    // Holds `word` at `at`, where nothing is held yet.
+    void add(uint32_t at, uint32_t word) {
+        Page& page = pages_[at >> 12];
+        const size_t i = (at & 0xFFF) / 4;
+        if (page.held[i]) return;
+        page.held[i] = true;
+        page.words[i] = word;
+        ++count_;
+    }
+    void add(const Capture::Code& run) {
+        for (size_t i = 0; i < run.words.size(); ++i) add(run.start + 4 * static_cast<uint32_t>(i), run.words[i]);
+    }
+    void add(const PagedWords& other) {
+        for (const auto& [number, page] : other.pages_)
+            for (uint32_t i = 0; i < 1024; ++i)
+                if (page.held[i]) add((number << 12) + 4 * i, page.words[i]);
+    }
+    // What both hold: nothing; the same words at every address both hold one
+    // at; the same but for so few that it is the same code, changed in places
+    // (r5900::kChangedInPlaces); or other code.
+    enum class Common { Nothing, Same, Changed, Other };
+    Common common(const PagedWords& other) const {
+        if (other.pages_.size() > pages_.size()) return other.common(*this);
+        size_t shared = 0;
+        for (const auto& [number, page] : other.pages_) {
+            const auto mine = pages_.find(number);
+            if (mine != pages_.end()) shared += (mine->second.held & page.held).count();
+        }
+        if (shared == 0) return Common::Nothing;
+        const size_t most = shared / r5900::kChangedInPlaces;
+        size_t differing = 0;
+        for (const auto& [number, page] : other.pages_) {
+            const auto mine = pages_.find(number);
+            if (mine == pages_.end()) continue;
+            const auto both = mine->second.held & page.held;
+            for (size_t i = 0; i < 1024; ++i)
+                if (both[i] && mine->second.words[i] != page.words[i] && ++differing > most) return Common::Other;
+        }
+        return differing ? Common::Changed : Common::Same;
+    }
+    size_t count() const { return count_; }
+    // Whether every word of `run` is held.
+    bool holds(const Capture::Code& run) const {
+        for (size_t i = 0; i < run.words.size(); ++i) {
+            const uint32_t* const word = find(run.start + 4 * static_cast<uint32_t>(i));
+            if (!word || *word != run.words[i]) return false;
+        }
+        return true;
+    }
+    // The words as runs, in the order of their addresses.
+    std::vector<Capture::Code> runs() const {
+        std::vector<Capture::Code> out;
+        for (const auto& [number, page] : pages_) {
+            for (uint32_t i = 0; i < 1024; ++i) {
+                if (!page.held[i]) continue;
+                const uint32_t at = (number << 12) + 4 * i;
+                if (out.empty() || out.back().start + 4 * static_cast<uint32_t>(out.back().words.size()) != at) {
+                    out.emplace_back();
+                    out.back().start = at;
+                }
+                out.back().words.push_back(page.words[i]);
+            }
+        }
+        return out;
+    }
+    template <typename Each>
+    void eachPage(const Each& each) const {
+        for (const auto& [number, page] : pages_) each(number);
+    }
+
+private:
+    struct Page {
+        std::array<uint32_t, 1024> words{};
+        std::bitset<1024> held;
+    };
+    std::map<uint32_t, Page> pages_;
+    size_t count_ = 0;
+};
+
+PagedWords wordsOf(const Capture::Overlay& overlay) {
+    PagedWords words;
+    for (const Capture::Code& run : overlay.runs) words.add(run);
+    return words;
+}
+
+// The block at `a`, as far as `words` go: to a branch or a jump, with its
+// delay slot.
+Capture::Code blockAt(const PagedWords& words, uint32_t a) {
+    Capture::Code block;
+    block.start = a;
+    for (bool last = false;; a += 4) {
+        const uint32_t* const word = words.find(a);
+        if (!word) break;
+        block.words.push_back(*word);
+        const Insn in(*word, a);
+        if (last || !in.valid() || in.op == Op::ERET) break;
+        last = in.hasDelaySlot();
+    }
+    return block;
+}
+
+// An overlay as it is put together with others.
+struct Whole {
+    PagedWords words;
+    std::vector<uint32_t> entries;
+    bool there = false;
+};
+
+// `piece` is `base`'s code, changed in places: a game that writes into its
+// code, or data beside it that was taken for code, has another word there at
+// another time. What `base` does not have yet goes to it, and of `piece` only
+// what is another there is left: the code of the blocks that ran whose words
+// are not `base`'s, followed as far as a call that goes to a block that is.
+// Nothing of it, where there is none.
+void leaveWhatChanged(Whole& piece, Whole& base) {
+    base.words.add(piece.words);
+    std::vector<uint32_t> left;
+    for (const uint32_t a : piece.entries) (base.words.holds(blockAt(piece.words, a)) ? base.entries : left).push_back(a);
+
+    struct Follower {
+        const PagedWords& from;
+        const PagedWords& base;
+        PagedWords found{};
+        std::set<uint32_t> slots{}; // of what was found, what was only in a delay slot
+        std::vector<uint32_t> work{};
+        bool read(uint32_t a, uint32_t* word) const {
+            const uint32_t* const at = from.find(a);
+            if (at) *word = *at;
+            return at != nullptr;
+        }
+        bool reached(uint32_t a) const { return found.find(a) && !slots.count(a); }
+        void reach(uint32_t a, uint32_t word) {
+            found.add(a, word);
+            slots.erase(a);
+        }
+        void slot(uint32_t a, uint32_t word) {
+            if (!found.find(a)) slots.insert(a);
+            found.add(a, word);
+        }
+        void goesTo(uint32_t target, bool) { work.push_back(target); }
+        void calls(uint32_t target, bool) {
+            if (!base.holds(blockAt(from, target))) work.push_back(target);
+        }
+    } code{piece.words, base.words};
+    code.work = left;
+    while (!code.work.empty()) {
+        const uint32_t a = code.work.back();
+        code.work.pop_back();
+        r5900::follow(a, code);
+    }
+    for (const uint32_t a : left) code.found.add(blockAt(piece.words, a));
+    piece.entries = std::move(left);
+    piece.words = std::move(code.found);
+}
+
+// Overlays put together: each with those it has words in common with and
+// nothing against. Code that was in memory together at one time and is there
+// again at another, with more of it met, is one overlay so. And of one that
+// only has some words changed, the smaller of the two, what is another there
+// (leaveWhatChanged). Each keeps the first place of those that went into it.
+std::vector<Capture::Overlay> togetherOnce(const std::vector<Capture::Overlay>& overlays) {
+    std::vector<Whole> wholes(overlays.size());
+    std::map<uint32_t, std::vector<size_t>> onPage; // those with words on it
+    const auto listed = [&](size_t place) {
+        wholes[place].words.eachPage([&](uint32_t number) {
+            std::vector<size_t>& list = onPage[number];
+            if (std::find(list.begin(), list.end(), place) == list.end()) list.push_back(place);
+        });
+    };
+    struct Next {
+        size_t place;
+        Whole piece;
+    };
+    for (size_t k = 0; k < overlays.size(); ++k) {
+        std::vector<Next> queue;
+        queue.push_back({k, {wordsOf(overlays[k]), overlays[k].entries}});
+        while (!queue.empty()) {
+            auto [place, piece] = std::move(queue.back());
+            queue.pop_back();
+            std::set<size_t> beside; // those it is what another has in other places of
+            for (;;) {
+                std::set<size_t> near;
+                piece.words.eachPage([&](uint32_t number) {
+                    const auto page = onPage.find(number);
+                    if (page == onPage.end()) return;
+                    for (size_t i : page->second)
+                        if (wholes[i].there && !beside.count(i)) near.insert(i);
+                });
+                std::optional<size_t> same, changed;
+                for (size_t i : near) {
+                    const PagedWords::Common common = wholes[i].words.common(piece.words);
+                    if (common == PagedWords::Common::Same) {
+                        same = i;
+                        break;
+                    }
+                    if (common == PagedWords::Common::Changed && !changed) changed = i;
+                }
+                if (same) {
+                    Whole& before = wholes[*same];
+                    before.words.add(piece.words);
+                    before.entries.insert(before.entries.end(), piece.entries.begin(), piece.entries.end());
+                    piece = std::move(before);
+                    wholes[*same].there = false;
+                    place = std::min(place, *same);
+                    continue;
+                }
+                if (!changed) break;
+                Whole& other = wholes[*changed];
+                if (other.words.count() >= piece.words.count()) {
+                    leaveWhatChanged(piece, other);
+                    listed(*changed);
+                    beside.insert(*changed);
+                    if (piece.entries.empty()) break;
+                } else {
+                    Whole smaller = std::move(other);
+                    other = Whole{};
+                    leaveWhatChanged(smaller, piece);
+                    if (!smaller.entries.empty()) queue.push_back({*changed, std::move(smaller)});
+                }
+            }
+            if (piece.entries.empty()) continue;
+            wholes[place] = std::move(piece);
+            wholes[place].there = true;
+            listed(place);
+        }
+    }
+    std::vector<Capture::Overlay> out;
+    for (Whole& whole : wholes) {
+        if (!whole.there) continue;
+        std::sort(whole.entries.begin(), whole.entries.end());
+        whole.entries.erase(std::unique(whole.entries.begin(), whole.entries.end()), whole.entries.end());
+        out.push_back({std::move(whole.entries), whole.words.runs()});
+    }
+    return out;
+}
+
+// Until nothing more comes of it: what is put together so may now have words
+// in common with another. A capture written so and read again stays as it is.
+void putTogether(std::vector<Capture::Overlay>& overlays) {
+    const auto same = [](const std::vector<Capture::Overlay>& a, const std::vector<Capture::Overlay>& b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Capture::Overlay& x, const Capture::Overlay& y) {
+            return x.entries == y.entries && std::equal(x.runs.begin(), x.runs.end(), y.runs.begin(), y.runs.end(),
+                                                        [](const Capture::Code& r, const Capture::Code& s) {
+                                                            return r.start == s.start && r.words == s.words;
+                                                        });
+        });
+    };
+    // (Each round takes words away or changes nothing; the count is for a
+    // mistake in that not to keep a game's compile from ending.)
+    for (int round = 0; round < 32; ++round) {
+        std::vector<Capture::Overlay> once = togetherOnce(overlays);
+        const bool settled = same(once, overlays);
+        overlays = std::move(once);
+        if (settled) return;
+    }
+}
+
+uint32_t endOf(const Capture::Code& c) { return c.start + 4 * static_cast<uint32_t>(c.words.size()); }
+
+// An overlay's first run that ends past `at`: its runs are in the order of
+// their addresses (parseCapture(), togetherOnce()).
+std::vector<Capture::Code>::const_iterator runFrom(const Capture::Overlay& overlay, uint32_t at) {
+    return std::partition_point(overlay.runs.begin(), overlay.runs.end(), [at](const Capture::Code& r) { return endOf(r) <= at; });
+}
+
+bool holdsAt(const Capture::Overlay& overlay, uint32_t at) {
+    const auto run = runFrom(overlay, at);
+    return run != overlay.runs.end() && run->start <= at;
+}
+
+// Whether `overlay` holds every word of `code`.
+bool holds(const Capture::Overlay& overlay, const Capture::Code& code) {
+    const auto run = runFrom(overlay, code.start);
+    return run != overlay.runs.end() && run->start <= code.start && endOf(code) <= endOf(*run) &&
+           std::equal(code.words.begin(), code.words.end(), run->words.begin() + (code.start - run->start) / 4);
+}
+
+// Whether `overlay` holds words at the addresses of `code`, and none of them
+// is another than there.
+bool agrees(const Capture::Overlay& overlay, const Capture::Code& code) {
+    bool some = false;
+    for (auto run = runFrom(overlay, code.start); run != overlay.runs.end() && run->start < endOf(code); ++run) {
+        const uint32_t from = std::max(run->start, code.start), to = std::min(endOf(*run), endOf(code));
+        const auto here = run->words.begin() + (from - run->start) / 4;
+        if (!std::equal(here, here + (to - from) / 4, code.words.begin() + (from - code.start) / 4)) return false;
+        some = true;
+    }
+    return some;
+}
+
+// Overlays by the pages of 4 KB they hold words on: a game has tens of
+// thousands of them where its code comes function by function.
+class OverlaysByPage {
+public:
+    explicit OverlaysByPage(const std::vector<Capture::Overlay>& overlays) {
+        for (size_t k = 0; k < overlays.size(); ++k)
+            for (const Capture::Code& run : overlays[k].runs)
+                for (uint32_t page = run.start >> 12; page <= (endOf(run) - 4) >> 12; ++page) {
+                    std::vector<size_t>& list = onPage_[page];
+                    if (list.empty() || list.back() != k) list.push_back(k);
+                }
+    }
+    // Those with words on the pages of `code`, in their order.
+    std::vector<size_t> near(const Capture::Code& code) const {
+        std::vector<size_t> found;
+        for (uint32_t page = code.start >> 12; page <= (endOf(code) - 4) >> 12; ++page)
+            if (const auto list = onPage_.find(page); list != onPage_.end()) found.insert(found.end(), list->second.begin(), list->second.end());
+        std::sort(found.begin(), found.end());
+        found.erase(std::unique(found.begin(), found.end()), found.end());
+        return found;
+    }
+
+private:
+    std::unordered_map<uint32_t, std::vector<size_t>> onPage_;
+};
+
+} // namespace
+
+std::vector<Capture::Code> Capture::codeInNoOverlay() const {
+    if (overlays.empty()) return code;
+    // Where blocks began that were interpreted, and no overlay's is known to.
+    std::set<uint32_t> theirs;
+    for (const Overlay& overlay : overlays) theirs.insert(overlay.entries.begin(), overlay.entries.end());
+    std::vector<uint32_t> ran;
+    for (const uint32_t a : entries)
+        if (!theirs.count(a)) ran.push_back(a);
+    std::sort(ran.begin(), ran.end());
+
+    const OverlaysByPage byPage(overlays);
+    std::vector<Code> left;
+    for (const Code& c : code) {
+        std::vector<size_t> having;
+        if (c.program == 0)
+            for (const size_t k : byPage.near(c))
+                if (agrees(overlays[k], c)) having.push_back(k);
+        const bool has = !having.empty() &&
+                         std::all_of(std::lower_bound(ran.begin(), ran.end(), c.start), std::lower_bound(ran.begin(), ran.end(), endOf(c)), [&](uint32_t a) {
+                             return std::any_of(having.begin(), having.end(), [&](size_t k) { return holdsAt(overlays[k], a); });
+                         });
+        if (!has) left.push_back(c);
+    }
+    return left;
+}
+
 std::vector<OutsideImage> codeOutside(const ElfFile& elf, const Capture& capture, std::vector<Note>& notes) {
     using Words = std::map<uint32_t, uint32_t>;
     const auto addressOf = [](const Capture::Code& c, size_t i) { return c.start + 4 * static_cast<uint32_t>(i); };
@@ -679,7 +1016,31 @@ std::vector<OutsideImage> codeOutside(const ElfFile& elf, const Capture& capture
     std::vector<std::vector<uint32_t>> otherStarts;
     std::vector<uint32_t> firstEnds;
     std::vector<std::vector<uint32_t>> otherEnds;
+
+    // The overlays first, each into the first image of theirs that holds
+    // nothing at its addresses.
+    struct OverlayImage {
+        PagedWords words;
+        std::vector<uint32_t> starts;
+    };
+    std::vector<OverlayImage> overlays;
+    for (const Capture::Overlay& overlay : capture.overlays) {
+        const PagedWords words = wordsOf(overlay);
+        auto into = std::find_if(overlays.begin(), overlays.end(),
+                                 [&](const OverlayImage& o) { return o.words.common(words) == PagedWords::Common::Nothing; });
+        if (into == overlays.end()) into = overlays.insert(overlays.end(), OverlayImage{});
+        into->words.add(words);
+        into->starts.insert(into->starts.end(), overlay.entries.begin(), overlay.entries.end());
+    }
+
     for (const Capture::Code& c : capture.blocks) {
+        // What an overlay holds is compiled there; that it ran is where its
+        // code is entered.
+        const auto holder = std::find_if(overlays.begin(), overlays.end(), [&](const OverlayImage& o) { return o.words.holds(c); });
+        if (holder != overlays.end()) {
+            holder->starts.push_back(c.start);
+            continue;
+        }
         if (inCodeRanges(elf, c.start)) {
             notes.push_back({c.start, "a block captured at " + hex32(c.start) + " is inside the executable's code; ignored"});
             continue;
@@ -724,11 +1085,22 @@ std::vector<OutsideImage> codeOutside(const ElfFile& elf, const Capture& capture
         return list;
     };
     std::vector<OutsideImage> images;
-    images.reserve(1 + others.size());
+    images.reserve(1 + others.size() + overlays.size());
     const std::string name = elf.name() + ", the code it ran outside its executable";
     images.push_back({image(first, name), sorted(firstStarts)});
     for (size_t k = 0; k < others.size(); ++k)
         images.push_back({image(others[k], name + strprintf(", other versions (%zu)", k + 2)), sorted(otherStarts[k])});
+    for (size_t k = 0; k < overlays.size(); ++k) {
+        std::vector<ElfFile::Piece> pieces;
+        for (const Capture::Code& run : overlays[k].words.runs()) {
+            pieces.push_back({hex32(run.start), run.start, {}});
+            pieces.back().bytes.reserve(4 * run.words.size());
+            for (const uint32_t w : run.words)
+                for (int i = 0; i < 4; ++i) pieces.back().bytes.push_back(static_cast<uint8_t>(w >> (8 * i)));
+        }
+        images.push_back({ElfFile::fromPieces(elf.name() + strprintf(", the code it loaded (%zu)", k + 1), 0, pieces),
+                          sorted(overlays[k].starts), true});
+    }
     return images;
 }
 
@@ -736,11 +1108,12 @@ Capture parseCapture(const std::string& text, const std::string& fileName) {
     Capture capture;
     enum class List { None, Entries, Words } list = List::None;
     // What the lines belong to: the file itself, a [[code]] block, a [[block]]
-    // block (a block run outside the executable), or a [[program]] block (an
-    // executable the program loaded itself).
-    enum class Section { Top, Code, Block, Program } section = Section::Top;
+    // block (a block run outside the executable), a [[program]] block (an
+    // executable the program loaded itself), or an [[overlay]] block (code it
+    // loaded, whose runs of words each begin with their start).
+    enum class Section { Top, Code, Block, Program, Overlay } section = Section::Top;
     bool haveStart = false;
-    Capture::Code* current = nullptr; // the [[code]] or [[block]] being read
+    Capture::Code* current = nullptr; // the [[code]] or [[block]], or the overlay's run, being read
     std::vector<uint32_t>* entries = &capture.entries; // where an entries list goes; none in a [[program]] before its crc
 
     std::istringstream in(text);
@@ -759,6 +1132,11 @@ Capture parseCapture(const std::string& text, const std::string& fileName) {
             if (current->start & 3) throw fail(std::string("a ") + name + " block starts at an address that is not a multiple of 4");
         }
         if (section == Section::Program && !entries) throw fail("a [[program]] block needs a crc");
+        if (section == Section::Overlay) {
+            std::vector<Capture::Code>& runs = capture.overlays.back().runs;
+            if (runs.empty() || runs.back().words.empty()) throw fail("an [[overlay]] block needs words after each start");
+            std::sort(runs.begin(), runs.end(), [](const Capture::Code& a, const Capture::Code& b) { return a.start < b.start; });
+        }
     };
 
     while (std::getline(in, line)) {
@@ -784,10 +1162,27 @@ Capture parseCapture(const std::string& text, const std::string& fileName) {
                 entries = nullptr;
                 continue;
             }
+            if (rest == "[[overlay]]") {
+                endSection();
+                section = Section::Overlay;
+                capture.overlays.emplace_back();
+                entries = &capture.overlays.back().entries;
+                current = nullptr;
+                continue;
+            }
             const size_t eq = rest.find('=');
-            if (eq == std::string_view::npos) throw fail("expected 'name = value', [[code]] or [[program]]");
+            if (eq == std::string_view::npos) throw fail("expected 'name = value', [[code]], [[block]], [[overlay]] or [[program]]");
             const std::string_view key = trim(rest.substr(0, eq));
             rest = trim(rest.substr(eq + 1));
+            if (key == "start" && section == Section::Overlay) {
+                std::vector<Capture::Code>& runs = capture.overlays.back().runs;
+                if (!runs.empty() && runs.back().words.empty()) throw fail("an [[overlay]] block needs words after each start");
+                runs.emplace_back();
+                current = &runs.back();
+                current->start = number(rest);
+                if (current->start & 3) throw fail("an [[overlay]] block has words at an address that is not a multiple of 4");
+                continue;
+            }
             if (key == "start") {
                 if (section != Section::Code && section != Section::Block) throw fail("'start' outside a [[code]] or [[block]] block");
                 current->start = number(rest);
@@ -804,11 +1199,15 @@ Capture parseCapture(const std::string& text, const std::string& fileName) {
                 entries = &capture.programEntries[number(rest)];
                 continue;
             }
-            if (key == "entries" && (section == Section::Top || section == Section::Program)) {
+            if (key == "entries" && (section == Section::Top || section == Section::Program || section == Section::Overlay)) {
                 if (!entries) throw fail("a [[program]] block's crc comes before its entries");
                 list = List::Entries;
             }
             else if (key == "words" && (section == Section::Code || section == Section::Block)) list = List::Words;
+            else if (key == "words" && section == Section::Overlay) {
+                if (!current || !current->words.empty()) throw fail("an [[overlay]] block's words come after their start");
+                list = List::Words;
+            }
             else throw fail("unexpected '" + std::string(key) + "'");
             if (rest.empty() || rest[0] != '[') throw fail("expected '[' after '" + std::string(key) + " ='");
             rest.remove_prefix(1);
@@ -856,6 +1255,23 @@ void Capture::normalize() {
     code.erase(std::unique(code.begin(), code.end(), same), code.end());
     std::sort(blocks.begin(), blocks.end(), before);
     blocks.erase(std::unique(blocks.begin(), blocks.end(), same), blocks.end());
+    putTogether(overlays);
+
+    if (overlays.empty()) return;
+    const OverlaysByPage byPage(overlays);
+    std::vector<Code> left;
+    for (Code& block : blocks) {
+        const std::vector<size_t> near = byPage.near(block);
+        const auto holder = std::find_if(near.begin(), near.end(), [&](size_t k) { return holds(overlays[k], block); });
+        if (holder == near.end()) left.push_back(std::move(block));
+        else overlays[*holder].entries.push_back(block.start);
+    }
+    if (left.size() != blocks.size()) {
+        for (Overlay& overlay : overlays) sortUnique(overlay.entries);
+        putTogether(overlays); // as they would be put together with these entries from the start
+    }
+    blocks = std::move(left);
+    code = codeInNoOverlay();
 }
 
 std::string writeCapture(const Capture& capture, const std::string& comment) {
@@ -885,6 +1301,16 @@ std::string writeCapture(const Capture& capture, const std::string& comment) {
         out += strprintf("start = 0x%08x\nwords = [", c.start);
         for (size_t i = 0; i < c.words.size(); ++i) out += strprintf("%s0x%08x,", (i % 8) ? " " : "\n  ", c.words[i]);
         out += "\n]\n";
+    }
+    for (const Capture::Overlay& overlay : capture.overlays) {
+        out += strprintf("\n# Code the program loaded, what was in memory together, followed from where it ran: %zu runs of words.\n[[overlay]]\n",
+                         overlay.runs.size());
+        list(out, overlay.entries);
+        for (const Capture::Code& run : overlay.runs) {
+            out += strprintf("start = 0x%08x\nwords = [", run.start);
+            for (size_t i = 0; i < run.words.size(); ++i) out += strprintf("%s0x%08x,", (i % 8) ? " " : "\n  ", run.words[i]);
+            out += "\n]\n";
+        }
     }
     return out;
 }

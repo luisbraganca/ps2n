@@ -53,6 +53,7 @@ struct InterpreterStats
 	uint64_t compares = 0; // recorded programs compared with micro memory for that
 	uint64_t spared = 0; // searches not made: nothing had been written where the program found last was compiled from
 	uint64_t pauses = 0; // runs that stopped because their cycles were used
+	uint64_t waits = 0; // of them, those whose last cycles went in a loop the program only waits in, let pass at once
 	// Instructions of encodings PCSX2's VU recompiler knows nothing of, in the
 	// blocks analysed: carried out as it carries them out, which is not at all.
 	uint64_t unknown = 0;

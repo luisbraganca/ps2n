@@ -297,7 +297,8 @@ endfunction()
 # lockstep and same-as-stock comparisons. Programs named in
 # <SUITE>_DIFFERS_<configuration> are expected to print something else than
 # <expected output>; those in <SUITE>_DIFFERS_same-as-stock, to part from the
-# stock run.
+# stock run. For those in <SUITE>_UNSTEADY_same-as-stock-<setting> that
+# comparison is not made.
 function(ps2n_add_program_tests suite name elf expected image)
 	string(TOUPPER "${suite}" suite_upper)
 	foreach(config_entry IN LISTS PS2N_TEST_CONFIGS)
@@ -398,6 +399,9 @@ function(ps2n_add_program_tests suite name elf expected image)
 		foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
 			string(REPLACE "|" ";" hack_fields "${hack_entry}")
 			list(GET hack_fields 0 hack)
+			if(name IN_LIST ${suite_upper}_UNSTEADY_same-as-stock-${hack})
+				continue() # stock PCSX2's own run is not the same twice (same-as-stock-known-differences.cmake)
+			endif()
 			ps2n_setting_list("${hack_entry}" setting)
 			ps2n_image_for(${hack} "${image}" hack_image)
 			set(test "${suite}/same-as-stock-${hack}/${name}")
@@ -605,11 +609,12 @@ foreach(source IN LISTS program_sources)
 
 	# A program with a directory of its name beside it loads the programs in
 	# it itself, as a game made of several executables does (ADR 0026): each
-	# is assembled at 0x00200000 as <name>_<program>.elf, which the program
-	# takes into its own executable (.incbin, found where it is assembled),
-	# and is compiled as an executable the program loads itself, the image
-	# <image>_loads_<program> beside each image of the program (which -image
-	# takes with it), with the program's capture where that image has it.
+	# is assembled at 0x00200000 (or where a line "# base: <address>" in it
+	# says) as <name>_<program>.elf, which the program takes into its own
+	# executable (.incbin, found where it is assembled), and is compiled as an
+	# executable the program loads itself, the image <image>_loads_<program>
+	# beside each image of the program (which -image takes with it), with the
+	# program's capture where that image has it.
 	set(loaded_elfs "")
 	set(loaded_names "")
 	if(IS_DIRECTORY "${PS2N_PROGRAMS_ROOT}/${name}")
@@ -618,9 +623,15 @@ foreach(source IN LISTS program_sources)
 		foreach(loaded_source IN LISTS loaded_sources)
 			string(REGEX REPLACE "\\.s$" "" loaded_name "${loaded_source}")
 			set(loaded_elf "${PS2N_PROGRAMS_BUILT}/${name}_${loaded_name}.elf")
+			file(STRINGS "${PS2N_PROGRAMS_ROOT}/${name}/${loaded_source}" loaded_base REGEX "^# base: 0x[0-9A-Fa-f]+$" LIMIT_COUNT 1)
+			if(loaded_base)
+				string(REGEX REPLACE "^# base: " "" loaded_base "${loaded_base}")
+			else()
+				set(loaded_base 0x00200000)
+			endif()
 			add_custom_command(
 				OUTPUT "${loaded_elf}"
-				COMMAND "${PS2N_RECOMP}" assemble "${PS2N_PROGRAMS_ROOT}/${name}/${loaded_source}" --out "${loaded_elf}" --base 0x00200000
+				COMMAND "${PS2N_RECOMP}" assemble "${PS2N_PROGRAMS_ROOT}/${name}/${loaded_source}" --out "${loaded_elf}" --base ${loaded_base}
 				DEPENDS "${PS2N_PROGRAMS_ROOT}/${name}/${loaded_source}" "${PS2N_RECOMP}"
 				COMMENT "Assembling tests/programs/${name}/${loaded_source}"
 				VERBATIM
@@ -668,15 +679,13 @@ foreach(source IN LISTS program_sources)
 	if(EXISTS "${capture}")
 		# The first build: correct output, with the changed code interpreted and
 		# reported exactly as the capture file in the repository has it (for a
-		# program that loads others, in their code; for one that runs code
-		# outside its executable, as the blocks that ran there: ADR 0057).
-		file(READ "${capture}" capture_text)
+		# program that loads others, in their code; for any other, what was in
+		# memory together of the code it changed or loaded, followed from where
+		# it ran: ADR 0091).
 		if(loaded_names)
 			set(first_build_report "the executables it loads itself: .* [1-9][0-9]* block starts in its code interpreted")
-		elseif(capture_text MATCHES "\\[\\[block\\]\\]")
-			set(first_build_report "[1-9][0-9]* blocks of the program's ran outside its executable and the BIOS's files")
 		else()
-			set(first_build_report "in the place of [1-9][0-9]* functions memory held code that nothing was compiled from")
+			set(first_build_report "or as single blocks, [1-9][0-9]* blocks ran: [1-9][0-9]* overlays")
 		endif()
 		ps2n_add_guest_test("programs/first-build/${name}" 120 "programs;capture"
 			"-DELF=${elf}" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/${name}.expected"
@@ -690,7 +699,26 @@ foreach(source IN LISTS program_sources)
 			"-DELF=${elf}" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/${name}.expected"
 			-DEE=ps2n -DIOP=jit -DVU=jit -DSTATIC=on "-DIMAGE=${name}"
 			"-DREQUIRE_REPORT=instructions \\(0 inside the executable's code\\)"
-			"-DREQUIRE_REPORT_2=ps2n-host: 0 block starts inside the executable's code had to be interpreted. in the place of 0 functions memory held code that nothing was compiled from. 0 blocks of the program's ran outside its executable")
+			"-DREQUIRE_REPORT_2=ps2n-host: 0 block starts inside the executable's code had to be interpreted. in the place of 0 functions memory held code that nothing was compiled from. .* or as single blocks, 0 blocks ran: 0 overlays")
+	endif()
+
+	# The build with what a run reported before code a program loads was kept as
+	# what was in memory together (ADR 0091): versions of the executable's
+	# functions ([[code]]), and single blocks outside it ([[block]]). A game's
+	# folder may hold such captures. Nothing is interpreted then either; and
+	# what runs as either is reported as what it is, for the next compile, which
+	# then has no such version and no such block: exactly as a first build's run
+	# has it.
+	set(earlier "${PS2N_PROGRAMS_ROOT}/${name}.earlier-capture.toml")
+	if(EXISTS "${earlier}")
+		ps2n_add_image("${name}_earlier_capture" "${elf}" CAPTURE "${earlier}" COMMENT "tests/programs/${name} with an earlier capture")
+
+		ps2n_add_guest_test("programs/earlier-capture/${name}" 120 "programs;capture"
+			"-DELF=${elf}" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/${name}.expected"
+			-DEE=ps2n -DIOP=jit -DVU=jit -DSTATIC=on "-DIMAGE=${name}_earlier_capture"
+			"-DREQUIRE_REPORT=instructions \\(0 inside the executable's code\\)"
+			"-DREQUIRE_REPORT_2=or as single blocks, [1-9][0-9]* blocks ran: [1-9][0-9]* overlays"
+			"-DCAPTURE_EXPECTED=${capture}")
 	endif()
 
 	if(loaded_names)

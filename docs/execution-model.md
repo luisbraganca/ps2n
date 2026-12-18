@@ -300,13 +300,21 @@ What the generated code does with them:
   page is protected again, the block is thrown away as PCSX2's code throws
   it away (`DiscardManual()`, `ResetManualPage()`), and the label asks as
   above. A block of a function's variant has no place in the table, so its
-  label asks every time; the runtime keeps its last answer about it
-  (`Known`) for as long as no block has been formed or thrown away since
-  (`blocks::epoch`) and the images in use are the same. Until 2026-11-16
-  the runtime looked such blocks up and decided about them again at every
-  execution, which, at a small wait loop, made Agent Under Fire's fourth
-  mission take six to ten times stock PCSX2's time (game log, "G18", "The
-  maintainer's second session").
+  label asks every time. What the runtime told it is kept with the block
+  (`Block::told`), for as long as the block is there and the images in use
+  are the same; and so is, where other compiled code runs the block in the
+  label's place, which code that is (`Block::passed`), looked at again every
+  4,096th time. Until 2026-11-16 the runtime looked such blocks up and
+  decided about them again at every execution, which, at a small wait loop,
+  made Agent Under Fire's fourth mission take six to ten times stock PCSX2's
+  time (game log, "G18", "The maintainer's second session"). From then until
+  [ADR 0091](adr/0091-code-a-program-loads-is-compiled-as-what-was-in-memory-together.md)
+  one table of 1,024 places held the last answers, each good only until any
+  block was formed or thrown away. Other compiled code that runs a block in
+  the label's place is called from a function that does nothing else
+  (`PassOn()`), and what looks a block up for the first time is apart from
+  what answers from the record: until ADR 0091 both were one function with a
+  frame of 4,400 bytes, left on the stack below all that the other code ran.
 - **Reaching a label from the instruction before it**, the function compares
   the label's address with `ps2n_end`. If they differ, the block goes on
   through the label. If they are equal the block was cut short there
@@ -727,84 +735,186 @@ recompiler, and not before: a block that is running runs to its end.
 A program that rewrites a function, or a patch applied to memory, puts other
 code where a function was compiled. The first build of a program cannot know
 it. Its runtime notices, interprets, and writes what it found to the capture
-file (`ps2n-host -capture`): the words over the function's own range.
+file (`ps2n-host -capture`). Given that file, the recompiler compiles that
+code too.
 
-Given that file (`ps2n-recomp compile --capture`), the recompiler compiles
-that code too, as a *variant* of the function: same range, same block
-leaders, its own hashes. At run time a block is run by whichever of them
-matches memory. Other compiled code always calls the function itself; when
-its label finds that a variant's code is in memory, the runtime runs the
-variant in its place.
+What is written depends on whose function it was:
 
-`tests/programs/selfmod.s` is such a program. `programs/first-build/selfmod`
-checks that a build from the executable alone reports exactly what
-`selfmod.capture.toml` holds; `programs/rebuilt/selfmod` checks that the
-build with it interprets nothing of the program.
+- **One of the BIOS's, or of an executable the program loaded itself**
+  (below): the words over the function's own range (`[[code]]`). They are
+  compiled (`ps2n-recomp compile --capture`) as a *variant* of the function:
+  same range, same block leaders, its own hashes. At run time a block is run
+  by whichever of them matches memory. Other compiled code always calls the
+  function itself; when its label finds that a variant's code is in memory,
+  the runtime runs the variant in its place.
+- **One of the executable's own:** the code that is there now, as code the
+  program loaded (next section). A game that loads a level over a part of its
+  executable has other functions there, which begin and end elsewhere: cut at
+  the executable's, its code came to variants that begin in the middle of a
+  function, whose labels all ask the runtime, and to blocks that no one
+  variant holds (docs/app-log.md, "Why known code still ran in the
+  interpreter"). Captures written before ADR 0091 hold `[[code]]` for these
+  functions too, and are compiled as they were, but for what an overlay of
+  another capture holds.
+
+`tests/programs/selfmod.s` is a program that rewrites its own function.
+`programs/first-build/selfmod` checks that a build from the executable alone
+reports exactly what `selfmod.capture.toml` holds; `programs/rebuilt/selfmod`
+checks that the build with it interprets nothing of the program; and
+`programs/earlier-capture/selfmod` checks the same of a build with a capture
+as it was written before, and that its runtime reports the code as it is
+written now.
 
 ### Code an executable runs outside its own
 
-Code where no image has a function at all:
+Code where no image has a function at all, or where memory holds other code
+than the executable's:
 
-- an overlay loaded into memory the executable does not fill;
+- an overlay loaded into memory the executable does not fill, or over the
+  executable's own code (Ratchet & Clank 2 loads each level's there);
 - code a game loads from its data (Gran Turismo 3's and Jak and Daxter's are
   mostly so);
 - code a program's libraries copy into kernel memory and install as system
   calls (the game and the test programs built with ps2sdk do, at `80075000`
   and `80076000`).
 
-A run interprets it, and the capture file holds each block it ran there, as
-the interpreter carried it out (`[[block]]`). Where memory held other code
-at the same address at another time, it holds every version of it. Only
-blocks outside the executable's code, the BIOS's files and the executables
-the program loads itself are captured, so that nothing of the BIOS's ends up
-with a program's.
+A run interprets it, and the capture file holds it as what it is: code that
+was in memory together (`[[overlay]]`;
+[ADR 0091](adr/0091-code-a-program-loads-is-compiled-as-what-was-in-memory-together.md)).
 
-Given that file, `ps2n-recomp compile --outside` makes images of their own,
+- From a block the interpreter carries out there, the runtime follows the
+  code (`runtime/overlays.cpp`; by `core/include/ps2n/follow.h`, as the
+  recompiler follows it after): through the instructions that come next,
+  branches, jumps and calls, as memory holds it at that moment. It keeps the
+  words of all of it, and where blocks of it ran. (An instruction in a delay
+  slot may be where another branch goes. Then the code goes on from there, past
+  where the branch it belongs to leaves; until ADR 0091 that was not followed,
+  and a block that began there was interpreted each time.)
+- What is followed ends at code another image holds and memory still has: the
+  BIOS's files, an executable the program loaded itself, a function of the
+  executable's whose every word is there. So nothing of the BIOS's, nor of
+  the executable's as it was, ends up with it.
+- A block met later goes with the overlay it was followed from for as long as
+  memory holds that one's words there. Where memory holds others, it begins
+  an overlay of its own, with what it leads to.
+
+The recompiler puts together what several runs captured (`putTogether()`,
+`recompiler/src/analysis.cpp`):
+
+- Overlays with words at the same addresses, all of them the same, are one.
+- Where at most one in 64 of the words two hold at the same addresses
+  differs (`kChangedInPlaces`), they are the same code changed in places, by
+  a game that writes into its code or as data beside it that was taken for
+  code. The larger keeps its words; of the smaller, what is left is the code
+  of the blocks that ran whose words are others.
+- Any others are other code loaded at the same addresses, and each stays
+  whole.
+- What captures written before ADR 0091 hold of the same code goes with the
+  overlay that has it: a `[[block]]` every word of which it holds, and a
+  `[[code]]` it holds words of and none against (`codeInNoOverlay()`). That
+  one stays, compiled as it was, for as long as a block began in it that no
+  overlay is known to have: a level played again only in part is captured again
+  only in part.
+
+Given the captures, `ps2n-recomp compile --outside` makes images of their own,
 with the executable's CRC, which the runtime uses with the executable's
 ([ADR 0057](adr/0057-code-run-outside-an-executable-every-version-compiled-picked-by-what-memory-holds.md)):
 
-- **The first** (`<id>_outside`) holds a word at every address the blocks
-  hold, put together where they adjoin, followed from where they ran as a
-  BIOS image is.
-  - Captures written before ADR 0057 held, where a function of it was in
-    memory's place, the words over that function's whole range (`[[code]]`).
-    They go into it as they always did, the first word captured at an
-    address kept where two disagree.
-- **Each further one** (`<id>_outside_2` and on) holds blocks that disagree
-  with the first: other versions of code at the same addresses.
-  - Each block goes into the first of them it agrees with. The first image
-    lists them (`ImageInfo::layers`).
-  - With `--outside-apart`, as a game's folder has it, each image of 10,000
-    instructions or more is in a file for each 64 KB of addresses in which
-    one of its functions begins, in a folder of their own
-    (`<stem>/<stem>_at00140000.cpp`, `<stem>/<stem>_2_at00140000.cpp`), its
-    tables beside the folder (`<stem>.cpp`, `<stem>_2.cpp`), and each smaller
-    one in a file of its own (`<stem>_2.cpp`): a block a session adds changes
-    the files of its addresses and the tables, and no other
-    ([ADR 0074](adr/0074-after-a-session-only-what-it-met-is-compiled.md)).
-    An earlier PS2Native given the game's folder back takes nothing from that
-    folder. Without, all are in the one file.
+- **One for each overlay** (`<id>_overlay_1` and on), with several in one
+  where they lie apart from each other. Its functions are its own: they begin
+  where its code is called, and where a block of it ran that looks like a
+  function's beginning and that nothing else of it goes on to.
+- **What captures written before ADR 0091 hold,** each block as it ran
+  (`[[block]]`), but for what an overlay holds:
+  - The first (`<id>_outside`) holds a word at every address the blocks
+    hold, put together where they adjoin, followed from where they ran as a
+    BIOS image is. (Captures written before ADR 0057 held, where a function
+    of it was in memory's place, the words over that function's whole range,
+    `[[code]]`: they go into it as they always did, the first word captured
+    at an address kept where two disagree.)
+  - Each further one (`<id>_outside_2` and on) holds blocks that disagree
+    with the first: other versions of code at the same addresses. Each block
+    goes into the first of them it agrees with.
 
-The runtime puts all of them in use. A block in such code is identified as
-any other, against the image compiled code asked from:
+The first lists all the others (`ImageInfo::layers`). With `--outside-apart`,
+as a game's folder has it, each image of 10,000 instructions or more is in a
+file for each 64 KB of addresses in which one of its functions begins, in a
+folder of their own (`<stem>/<stem>_at00140000.cpp`,
+`<stem>/<stem>_overlay_1_at00140000.cpp`), its tables beside the folder
+(`<stem>.cpp`, `<stem>_overlay_1.cpp`), and each smaller one in a file of its
+own (`<stem>_2.cpp`, `<stem>_overlay_5.cpp`): what a session adds changes the
+files of its addresses and the tables, and no other
+([ADR 0074](adr/0074-after-a-session-only-what-it-met-is-compiled.md)). An
+earlier PS2Native given the game's folder back takes nothing from that
+folder. Without, all are in the one file.
 
-- Where that image's code is not what memory holds, it is identified against
-  the others, and run by the one that holds it.
-  - The block's record keeps which image that is.
-  - The label that asked passes the block on to that image, as to a variant,
-    and keeps that answer.
-  - The dispatcher enters that image there from then on.
-- Where none holds it, the block is interpreted and captured, as a block.
+The runtime puts all of them in use. When a label asks about a block, the
+compiled code that holds its words is looked for (`Identify()`): in the
+asker's own, where that is the BIOS's or an executable the program loaded
+itself; among the images of such code that have a function on the block's
+page; then in the executable's own code; then in an executable the program
+loaded itself. The executable comes first of those two because both may have
+the same words in a place, where memory holds either: the start of their C
+runtime, in Jak II and the movie player it loads, which the runtime puts in
+use there (below). Run by the other's code, the block went on to a label of
+the other's, which found its own code not in memory, and the program's next
+block was interpreted (`tests/programs/samestart.s`).
 
-So a game that loads other code into memory it ran code from before (Jak and
-Daxter, through its levels) runs compiled any version it met before, and a
-session that meets nothing new captures nothing.
+- Of several images of such code that hold the same block, as two levels do
+  what is the same in both, the one that was found to be in memory last runs
+  it: the one that last held a block of which another held other code
+  (`Outside::standing`). So what runs stays in one image, whose calls and
+  jumps to its own functions are direct ones.
+- The block's record keeps which image that is. A label of another image
+  passes the block on to it, as to a variant, and the dispatcher enters it
+  there from then on.
+- Where none holds it, the block is interpreted and captured.
+
+So a game that loads other code into memory it ran code from before runs
+compiled any it met before, and a session that meets nothing new captures
+nothing.
+
+**What was captured as single blocks is captured again.** A block that two
+levels have in common went into the first image alone, and the blocks around
+it, where they differ, into another. A loop of such blocks is passed on from
+one image to the other at every turn, from inside the turn before: in Ratchet &
+Clank 2's second level, 236 million times in 57,000 frames. Nothing but what
+was in memory with a block says which image it belongs in, and a capture of
+blocks does not hold that. So a block that only an image of blocks holds, or
+only a version of the executable's function, runs compiled and is captured all
+the same, as if nothing held it (`ImageInfo::settings`, `kTogether`, tells the
+images of overlays apart). It is not counted as new code: the menu over the
+game offers nothing for it, and a compile there leaves out an overlay of which
+nothing is new (`Overlay::is_new`), so that no one waits for it. After the next
+compile outside the game an overlay holds it, and the block is gone: one session
+and one compile bring a game's folder over, but for the code the next paragraph
+is about.
+
+**Code that begins as other code at its address did.** A game may load code
+into a place where it ran other code before that begins with the same words,
+as Jak II and Jak 3 do with the code each file they load runs once, in one
+place in memory, and with versions of a function at one address that differ in
+the symbols they name. Blocks there are cut short where blocks of the code before
+began (`kCutShort`), often to a word or two, and a block whose words are the
+same as before keeps its record, as PCSX2's does, or runs in the other version's
+compiled code. A run notes such code from the first block whose words differ,
+and what it shares with the other version at its start is not captured with it.
+Compiled so, the next session runs most of it compiled; some of it is noted
+again, from further up, and the compile after holds it. In Jak II and
+Jak 3, 26 to 28 pieces were noted so in each session after the first compile,
+none of Jak II's and one or two of Jak 3's after the second, none after the
+third, each time for 0.00% of the EE's cycles (docs/app-log.md, "What a folder
+made before goes through").
 
 The build does this for a program built with a capture (the game, and a
 test program with a capture file beside it; `ps2n_add_image ... CAPTURE`).
 `tests/programs/overlay.s` copies two routines in turns to the same address
-outside its executable (`programs/first-build/overlay`,
-`programs/rebuilt/overlay`).
+outside its executable, and `tests/programs/levels.s` loads two levels' code
+in turns over functions of its own (`programs/first-build/overlay`,
+`programs/rebuilt/overlay`, and the same for `levels`;
+`programs/earlier-capture/overlay`, the build with a capture that holds
+`[[block]]`s, which interprets nothing and reports the code as a first
+build's run does).
 
 ### Executables a program loads itself
 
@@ -1279,6 +1389,29 @@ find it equal: it is not made, and what it would have done is done. And an
 indirect jump keeps the program and the block it found last: in the same
 program the search for the block gives that block again, and is not made.
 Over the level run 2,895,390 of 6,790,138 searches are spared so.
+
+**A program stopped for its cycles goes on at the block it stopped
+before** (`Vu::paused`; ADR 0091). The EE's code brings VU0 up to its own
+time before each transfer between the two (microVU's `mVUSyncVU0`): VU0
+runs for the cycles that have passed, or for 16 where fewer have. A micro
+program that exchanges data with the EE while both run is so stopped and
+gone on with at every few of its blocks. For each of these runs microVU
+finds the program and the block again, by the start address and by the
+state of the pipeline. As long as nothing was written into micro memory,
+that is the block the last run stopped before, and the provider begins
+with it.
+
+**A wait passes at once** (`WaitLoop`; ADR 0091). Most of those runs go
+round a loop of one block or two that only tests a VI register the EE is
+to write. Its blocks change nothing but the count of cycles, and nothing
+else runs between them, so where the test says once that the program
+stays, it stays for the whole run. How many times the run's cycles take it
+round, and before which block they are used up, follows from the blocks'
+cycles with one division. The provider leaves what the blocks would have
+left: the cycles used, the place the program stopped at, the flag
+registers as a stop at that block sets them. It counts the blocks as
+carried out. `tests/programs/vuwait.s` has such waits of each kind, and
+is compared with stock PCSX2 at every event test.
 
 **What its register allocation does.** Some of microVU's results depend on
 which host registers its allocator gave an operand. The planner goes

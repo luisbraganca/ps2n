@@ -1703,6 +1703,13 @@ private:
             calls_.push_back(g->start);
             return;
         }
+        // Of code run outside an executable: perhaps the start of a function of
+        // the executable's, which then runs on top of this one's caller, as a
+        // jump inside an image does.
+        if (opt_.kind == 2) {
+            line("PS2N_JUMP(ps2n::ee::jump, " + hex(target) + ");");
+            return;
+        }
         // Not an entry of anything compiled: the dispatcher interprets it.
         line("return " + hex(target) + ";");
     }
@@ -2391,8 +2398,10 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     else if (stats.cop2Decided.size() % 4)
         cop2 += "\n";
     cop2 += "};\n\n";
-    // The settings the code was made for (ImageInfo::settings).
-    const uint32_t settings = (options.cop2FlagHack ? 1u : 0u) | (options.cop2FullSync ? 2u : 0u) | (options.fpuFull ? 4u : 0u);
+    // The settings the code was made for, and whether it was in memory together
+    // (ImageInfo::settings).
+    const uint32_t settings =
+        (options.cop2FlagHack ? 1u : 0u) | (options.cop2FullSync ? 2u : 0u) | (options.fpuFull ? 4u : 0u) | (options.together ? 8u : 0u);
 
     // The images of other versions of the code at the same addresses, for the
     // first image of code run outside an executable (ImageInfo::layers).

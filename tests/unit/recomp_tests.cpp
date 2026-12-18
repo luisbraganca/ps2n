@@ -1133,6 +1133,43 @@ TEST_CASE(a_file_is_what_it_is_whatever_the_others_hold) {
     CHECK_THROWS(generateFiles(analyze(before, o), go));
 }
 
+// A branch may go to the instruction in another's delay slot: the code is
+// followed on from there as well, past where that other branch leaves.
+TEST_CASE(code_is_followed_on_from_a_delay_slot_that_a_branch_goes_to) {
+    std::vector<uint32_t> words = {
+        0x10800004u,   // 00100000  beqz $a0, 0x00100014
+        0x00000000u,   // 00100004
+        0x24020001u,   // 00100008  li $v0, 1
+        0x00000000u,   // 0010000C
+        0x10000005u,   // 00100010  b 0x00100028
+        0x24030002u,   // 00100014  li $v1, 2
+        0x27BDFFF0u,   // 00100018  addiu $sp, $sp, -0x10: as a function may begin
+        0x24630001u,   // 0010001C  addiu $v1, $v1, 1
+        0x27BD0010u,   // 00100020  addiu $sp, $sp, 0x10
+        0x00000000u,   // 00100024
+        0x03E00008u,   // 00100028  jr $ra
+        0x00000000u,   // 0010002C
+    };
+    const auto followed = [&] {
+        ElfFile::Piece piece{"slot", 0x00100000u, {}};
+        for (uint32_t w : words)
+            for (int i = 0; i < 4; ++i) piece.bytes.push_back(static_cast<uint8_t>(w >> (8 * i)));
+        const ElfFile elf = ElfFile::fromPieces("slot", 0x00100000u, {piece});
+        Options o;
+        o.followCode = true;
+        o.functionsAtEntries = true;
+        o.capture.entries = {0x00100018u};
+        std::vector<std::pair<uint32_t, uint32_t>> found;
+        for (const Function& f : analyze(elf, o).functions) found.push_back({f.start, f.end});
+        return found;
+    };
+    using Found = std::vector<std::pair<uint32_t, uint32_t>>;
+    CHECK(followed() == (Found{{0x00100000u, 0x00100030u}}));
+    // Where no branch goes there, nothing goes on to what comes after it.
+    words[0] = 0;
+    CHECK(followed() == (Found{{0x00100000u, 0x00100018u}, {0x00100018u, 0x00100030u}}));
+}
+
 TEST_CASE(timeout_loops_are_not_run) {
     // PCSX2's recompiler does not run a loop of nops that counts a register
     // down; it lets eight cycles a count pass instead. The test for such a
@@ -1980,6 +2017,236 @@ TEST_CASE(a_capture_holds_every_version_of_a_block_run_outside_the_executable) {
     CHECK_THROWS(parseCapture("[[block]]\nprogram = 0x10\nstart = 0x10\nwords = [ 1 ]\n", "x"));   // a block is no executable's
     CHECK_THROWS(parseCapture("[[block]]\nwords = [ 1 ]\n", "x"));                                 // no start
     CHECK_THROWS(parseCapture("[[block]]\nstart = 0x10\n", "x"));                                  // no words
+}
+
+// Code a program loads, what was in memory together, followed from where it
+// ran (runtime/overlays.h): read, written, and put together where a piece met
+// later has the same words as one met before.
+TEST_CASE(a_capture_holds_the_code_a_program_loads_as_what_was_in_memory_together) {
+    const Capture capture = parseCapture(R"(
+[[overlay]]
+entries = [ 0x00180000 ]
+start = 0x00180010            # the runs in any order
+words = [ 0x24020001, 0x03e00008, 0x00000000 ]
+start = 0x00180000
+words = [ 0x0c060004, 0x00000000 ]
+
+[[overlay]]
+entries = [ 0x00180000, 0x00180020 ]
+start = 0x00180000
+words = [ 0x0c060008, 0x00000000 ]
+start = 0x00180020
+words = [ 0x24020002, 0x03e00008, 0x00000000 ]
+)", "overlays.toml");
+    CHECK_EQ(capture.overlays.size(), size_t{2});
+    if (capture.overlays.size() != 2) return;
+    CHECK(capture.overlays[0].entries == (std::vector<uint32_t>{0x00180000u}));
+    CHECK_EQ(capture.overlays[0].runs.size(), size_t{2});
+    if (capture.overlays[0].runs.size() == 2) CHECK_EQ(capture.overlays[0].runs[0].start, 0x00180000u);
+
+    // Met later: more of the first, its words the same where both have some;
+    // two that the second leads to both, which makes the three one; and code
+    // that agrees with neither, at addresses of both.
+    Capture all = capture;
+    all.add(parseCapture("[[overlay]]\nentries = [ 0x00180014 ]\nstart = 0x00180014\nwords = [ 0x03e00008, 0, 0x24030007 ]\n", "a.toml"));
+    all.add(parseCapture("[[overlay]]\nentries = [ 0x00180040 ]\nstart = 0x00180040\nwords = [ 0x03e00008, 0 ]\n", "b.toml"));
+    all.add(parseCapture("[[overlay]]\nentries = [ 0x00180000 ]\nstart = 0x00180000\nwords = [ 0x0c060010, 0 ]\n", "c.toml"));
+    all.add(parseCapture("[[overlay]]\nentries = [ 0x00180024 ]\nstart = 0x00180024\nwords = [ 0x03e00008, 0 ]\nstart = 0x00180040\nwords = [ 0x03e00008 ]\n",
+                         "d.toml"));
+    all.normalize();
+    CHECK_EQ(all.overlays.size(), size_t{3});
+    if (all.overlays.size() != 3) return;
+    CHECK(all.overlays[0].entries == (std::vector<uint32_t>{0x00180000u, 0x00180014u}));
+    CHECK_EQ(all.overlays[0].runs.size(), size_t{2});
+    if (all.overlays[0].runs.size() == 2) CHECK_EQ(all.overlays[0].runs[1].words.size(), size_t{4});
+    CHECK(all.overlays[1].entries == (std::vector<uint32_t>{0x00180000u, 0x00180020u, 0x00180024u, 0x00180040u}));
+    CHECK_EQ(all.overlays[1].runs.size(), size_t{3});
+    CHECK(all.overlays[2].entries == (std::vector<uint32_t>{0x00180000u}));
+
+    // Written and read again, and put together once more, it is what it was.
+    const std::string written = writeCapture(all, "a comment");
+    Capture again = parseCapture(written, "written.toml");
+    again.normalize();
+    CHECK(writeCapture(again, "a comment") == written);
+
+
+    CHECK_THROWS(parseCapture("[[overlay]]\nentries = [ 0x10 ]\n", "x"));                                  // no words
+    CHECK_THROWS(parseCapture("[[overlay]]\nstart = 0x10\n", "x"));                                        // none after a start
+    CHECK_THROWS(parseCapture("[[overlay]]\nstart = 0x10\nstart = 0x20\nwords = [ 1 ]\n", "x"));           // nor here
+    CHECK_THROWS(parseCapture("[[overlay]]\nwords = [ 1 ]\n", "x"));                                       // no start before them
+    CHECK_THROWS(parseCapture("[[overlay]]\nstart = 0x10\nwords = [ 1 ]\nwords = [ 2 ]\n", "x"));          // twice
+    CHECK_THROWS(parseCapture("[[overlay]]\nstart = 0x12\nwords = [ 1 ]\n", "x"));                         // not an instruction's address
+    CHECK_THROWS(parseCapture("[[overlay]]\nprogram = 0x10\nstart = 0x10\nwords = [ 1 ]\n", "x"));         // no executable's
+}
+
+// What was captured before overlays were kept, in the place of functions of
+// the executable's and as single blocks, goes with the overlay that has it:
+// not before every block known to have run in it would still be compiled.
+TEST_CASE(what_was_captured_before_goes_with_the_overlay_that_has_it) {
+    const auto merged = [](const std::string& text) {
+        Capture capture = parseCapture(text, "merged.toml");
+        capture.normalize();
+        return capture;
+    };
+    const std::string overlay = "[[overlay]]\nentries = [ 0x00180010 ]\nstart = 0x00180010\nwords = [ 0x24020001, 0x03e00008, 0 ]\n"
+                                "start = 0x00181000\nwords = [ 0x24020003, 0x24020004, 0x03e00008, 0 ]\n";
+    // Other code at the same addresses, a block of which begins at 0018001C.
+    const std::string other = "[[overlay]]\nentries = [ 0x0018001c ]\nstart = 0x00180010\n"
+                              "words = [ 0x24020009, 0x2402000a, 0x2402000b, 0x2402000c, 0x03e00008, 0 ]\n";
+    const std::string piece = "start = 0x0018000c\nwords = [ 0x11111111, 0x24020001, 0x03e00008, 0, 0x24020002, 0x03e00008, 0 ]\n";
+    const std::string one = "entries = [ 0x00180010 ]\n[[code]]\n", two = "entries = [ 0x0018001c, 0x00180010 ]\n[[code]]\n";
+
+    // The only block that ran of it is the overlay's.
+    CHECK_EQ(merged(one + piece + overlay).code.size(), size_t{0});
+    // One began where the overlay holds nothing, so it may be the piece's...
+    CHECK_EQ(merged(two + piece + overlay).code.size(), size_t{1});
+    // ...unless other code is known to have one there.
+    CHECK_EQ(merged(two + piece + overlay + other).code.size(), size_t{0});
+    // Where the overlay holds another word, or none, the piece is other code.
+    CHECK_EQ(merged(one + "start = 0x00180010\nwords = [ 0x24020001, 0x03e00009 ]\n" + overlay).code.size(), size_t{1});
+    CHECK_EQ(merged(one + "start = 0x00182000\nwords = [ 0x24020001, 0x03e00008 ]\n" + overlay).code.size(), size_t{1});
+    // That of an executable the program loaded itself is that executable's.
+    CHECK_EQ(merged(one + "program = 0x10\n" + piece + overlay).code.size(), size_t{1});
+
+    // Blocks: one the overlay holds, another version of it, and one that goes
+    // on past what the overlay holds.
+    const Capture all = merged("[[block]]\nstart = 0x00181004\nwords = [ 0x24020004, 0x03e00008, 0 ]\n"
+                               "[[block]]\nstart = 0x00181004\nwords = [ 0x24020005, 0x03e00008, 0 ]\n"
+                               "[[block]]\nstart = 0x00181008\nwords = [ 0x03e00008, 0, 0x24020006 ]\n" +
+                               overlay);
+    CHECK_EQ(all.blocks.size(), size_t{2});
+    if (all.blocks.size() == 2) CHECK(all.blocks[0].words[0] == 0x24020005u && all.blocks[1].start == 0x00181008u);
+    CHECK_EQ(all.overlays.size(), size_t{1});
+    if (all.overlays.size() == 1) CHECK(all.overlays[0].entries == (std::vector<uint32_t>{0x00180010u, 0x00181004u}));
+    const std::string written = writeCapture(all, "");
+    CHECK(writeCapture(merged(written), "") == written);
+}
+
+// A program that writes into its code has other words in a few places of it
+// at another time; so has code beside which data was taken for code. It is the
+// same code all the same: what is another there is kept, and not all of it
+// twice.
+TEST_CASE(code_changed_in_places_is_not_kept_twice) {
+    // A function that the program writes a word of, and one that it calls.
+    Capture::Overlay level;
+    level.entries = {0x00180000u, 0x00180200u};
+    level.runs.push_back({0x00180000u, {0x27BDFFF0u, 0xFFBF0000u, 0x24020001u, 0x0C060080u, 0x00000000u, 0xDFBF0000u, 0x03E00008u, 0x27BD0010u}});
+    std::vector<uint32_t> second(64, 0x24420001u);
+    second.push_back(0x03E00008u);
+    second.push_back(0x00000000u);
+    level.runs.push_back({0x00180200u, second});
+    // Another time: another word, and more of it met.
+    Capture::Overlay later = level;
+    later.runs[0].words[2] = 0x24020002u;
+    later.runs.push_back({0x00180400u, {0x0C060080u, 0x00000000u, 0x03E00008u, 0x00000000u}});
+    later.entries.push_back(0x00180400u);
+
+    for (const bool first : {true, false}) {
+        Capture capture;
+        capture.overlays = {first ? level : later, first ? later : level};
+        capture.normalize();
+        CHECK_EQ(capture.overlays.size(), size_t{2});
+        if (capture.overlays.size() != 2) return;
+        const size_t whole = capture.overlays[0].runs.size() == 3 ? 0 : 1;
+        const Capture::Overlay& all = capture.overlays[whole];
+        const Capture::Overlay& changed = capture.overlays[1 - whole];
+        CHECK(all.entries == (std::vector<uint32_t>{0x00180000u, 0x00180200u, 0x00180400u}));
+        CHECK_EQ(all.runs.size(), size_t{3});
+        CHECK(changed.entries == (std::vector<uint32_t>{0x00180000u}));
+        CHECK_EQ(changed.runs.size(), size_t{1});
+        if (all.runs.empty() || changed.runs.empty()) return;
+        CHECK_EQ(changed.runs[0].words.size(), size_t{8});
+        CHECK(all.runs[0].words[2] != changed.runs[0].words[2]);
+        // As it is, it stays, also with both met once more.
+        const std::string written = writeCapture(capture, "");
+        Capture again = parseCapture(written, "written.toml");
+        again.normalize();
+        CHECK(writeCapture(again, "") == written);
+        again.overlays.push_back(later);
+        again.overlays.push_back(level);
+        again.normalize();
+        CHECK(writeCapture(again, "") == written);
+    }
+
+    // Where more than a few are another, it is other code: both are whole.
+    Capture::Overlay other = level;
+    for (size_t i = 0; i < 8; ++i) other.runs[1].words[4 * i] = 0x24420002u;
+    Capture both;
+    both.overlays = {level, other};
+    both.normalize();
+    CHECK_EQ(both.overlays.size(), size_t{2});
+    if (both.overlays.size() == 2) CHECK(both.overlays[0].runs.size() == 2 && both.overlays[1].runs.size() == 2);
+}
+
+// Each is compiled as code of its own, over the executable's functions or
+// beside them, where those begin and end notwithstanding: in an image with
+// others that lie elsewhere, after the images of single blocks.
+TEST_CASE(code_a_program_loads_makes_images_of_its_own) {
+    const ElfFile elf = assemble(kCallsAndBranches);
+    Capture capture;
+    // A level over the executable's functions: a function that begins where
+    // none of the executable's does, across two of them, and one it calls.
+    Capture::Overlay level;
+    level.entries = {0x00100010u};
+    level.runs.push_back({0x00100010u, {0x27BDFFF0u, 0xAFBF0000u, 0x0C040018u, 0x00000000u, 0x8FBF0000u, 0x03E00008u, 0x27BD0010u}});
+    level.runs.push_back({0x00100060u, {0x03E00008u, 0x24020005u}});
+    // Another one's, at the same addresses; and one that lies elsewhere.
+    Capture::Overlay other = level;
+    other.runs[1].words[1] = 0x24020006u;
+    Capture::Overlay elsewhere;
+    elsewhere.entries = {0x00200000u};
+    elsewhere.runs.push_back({0x00200000u, {0x03E00008u, 0x24020007u}});
+    capture.overlays = {level, other, elsewhere};
+    // Single blocks of earlier captures: one that the second level holds,
+    // which then enters there, and one that nothing does.
+    capture.blocks.push_back({0x00100064u, {0x24020006u}});
+    capture.blocks.push_back({0x80080000u, {0x24020041u, 0x03E00008u, 0x00000000u}});
+    std::vector<Note> notes;
+    const std::vector<OutsideImage> images = codeOutside(elf, capture, notes);
+    CHECK(notes.empty());
+    CHECK_EQ(images.size(), size_t{3});
+    if (images.size() != 3) return;
+    CHECK(!images[0].overlays);
+    CHECK(images[0].starts == (std::vector<uint32_t>{0x80080000u}));
+    CHECK(images[1].overlays && images[2].overlays);
+    CHECK(images[1].starts == (std::vector<uint32_t>{0x00100010u, 0x00200000u}));
+    CHECK(images[2].starts == (std::vector<uint32_t>{0x00100010u, 0x00100064u}));
+    CHECK_EQ(images[1].image.codeRanges().size(), size_t{3});
+
+    Options o;
+    o.useSymbols = false;
+    o.followCode = true;
+    o.functionsAtEntries = true;
+    o.capture.entries = images[1].starts;
+    const Program prog = analyze(images[1].image, o);
+    const Function* const f = prog.functionAt(0x00100010u);
+    CHECK(f != nullptr);
+    if (f) {
+        CHECK_EQ(f->start, 0x00100010u);
+        CHECK_EQ(f->end, 0x0010002Cu);
+    }
+    const Function* const called = prog.functionAt(0x00100060u);
+    CHECK(called != nullptr && called->start == 0x00100060u);
+
+    // A jump out of it goes to the function there, if one is compiled, on top
+    // of this one's caller.
+    Capture::Overlay leaves;
+    leaves.entries = {0x00180000u};
+    leaves.runs.push_back({0x00180000u, {0x0804000Au, 0x00000000u}});   // j func; nop
+    Capture one;
+    one.overlays = {leaves};
+    const std::vector<OutsideImage> leaving = codeOutside(elf, one, notes);
+    CHECK_EQ(leaving.size(), size_t{2});
+    if (leaving.size() != 2) return;
+    o.capture.entries = leaving[1].starts;
+    const Program jumps = analyze(leaving[1].image, o);
+    GenerateOptions go;
+    go.id = "t_overlay_1";
+    go.kind = 2;
+    go.crc = pcsx2Crc(elf);
+    CHECK_CONTAINS(generate(jumps, go), "PS2N_JUMP(ps2n::ee::jump, 0x00100028u);");
+    go.kind = 0;
+    CHECK_CONTAINS(generate(jumps, go), "return 0x00100028u;");
 }
 
 // ---- the I/O processor's code (docs/game-log.md, "G12") --------------------------

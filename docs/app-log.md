@@ -13934,3 +13934,497 @@ The local measurement directory holds `test1-rawprobe.log`,
 `test1-probe.log`, `test1-stock.log`, `explain-probe.log`, `build-probe.ps1`,
 `diagnostic.txt` and `sample1-sample.log`. The CPU profile is in
 `build/windows-clang/ps2n/tests/game/rc2-90/sample1-sample/ps2n-static/profile.txt`.
+
+## Code a program loads, compiled as what was in memory together (ADR 0091)
+
+The two targets the section above ends with, in its order, each measured
+apart on the same recording, on 2026-12-17 and 18. The scripts and logs are in
+`build\measure\rt91` (`common91.ps1` has what they share). Every run below was
+the recorded session at every fingerprint compared, but Agent Under Fire's
+(below), with VU1 on its own thread, Vulkan at 1×, without a window or a speed
+limit, alone on the development computer. Stock PCSX2 is v2.9.198 as its
+releases are built (`build\windows-clang-stock`).
+
+### The answers kept with the block
+
+`blockStart()` had a table of 1,024 places for its last answers, each good only
+until any block was formed or thrown away. The answer is now kept in the block's
+own record (docs/execution-model.md, "Where compiled code enters a block").
+
+To frame 29,100, two rounds in turns, the same 0.11 modules on both runtimes:
+
+| | `main` (`243cdbd`) | Answers kept with the block |
+|---|---:|---:|
+| Frames 25,800 to 29,100 | 27.67 s, 28.38 s | 24.81 s, 25.32 s (−10.6%) |
+
+Jak II's first session to frame 20,000, two rounds: 88.9 s and 88.5 s, 88.5 s
+and 88.2 s: no change to speak of.
+
+### What the levels' code is
+
+Four levels' code, loaded in turn over the executable's `.text` from `002A3288`
+and past its end: 254,295, 252,826, 219,516 and 162,196 instructions, as
+captured whole. Of the addresses two of them both have, they hold the same word
+at 0.3 to 0.4%. So the "versions of the executable's functions" the section above
+counts (3,390 pieces at 1,428 addresses) are four programs, cut where another
+one's functions begin and end.
+
+### Captured and compiled whole
+
+The maintainer's session captured again as overlays, by runs of the recording on
+0.11's modules, and compiled. Frames 25,800 to 29,100 took 14.3 to 14.7 s in five
+runs (25.1 s with the first target alone; stock 12.3 s). The whole recording:
+
+| | in all | 1–25,800 | 25,800–29,100 | 59,700–86,100 | 191,100–192,000 |
+|---|---:|---:|---:|---:|---:|
+| PS2Native 0.11 (the section above) | 2,103.1 s | | 29.08 | 333.30 | 13.14 |
+| Both targets | 1,010.6 s | 72.43 | 14.40 | 156.36 | 6.10 |
+| Stock PCSX2 v2.9.198 | 743.2 s | 69.23 | 12.33 | 96.42 | 4.86 |
+
+("In all" counts the start as well, but for 0.11, whose figure is from the first
+frame to the last.) The interpreter carried out 5,325,475 EE cycles, where it
+had 66,172,990,249. The game's module is 95.0 MB, where it was 143.5 MB.
+
+### Pieces at the same addresses
+
+Whether two pieces of code at the same addresses are one, changed in places, or
+other code loaded there is decided by how many of the words both hold differ:
+one in 64 at most (`kChangedInPlaces`). Pieces two runs captured, as the
+recompiler puts them together (pairs sharing 8 words or more):
+
+| The two runs | Pairs | The same | Up to 1/256 differing | 1/256 to 1/16 | 1/16 to 1/4 | More |
+|---|---:|---:|---:|---:|---:|---:|
+| Jak II, sessions 20261214 and 20261216 | 153,828 | 2,724 | 2 | 0 | 126 | 150,976 |
+| Jak 3, sessions 20261211 and 20261214 | 178,421 | 3,256 | 0 | 0 | 147 | 175,018 |
+| Jak and Daxter, two of its sessions | 88,244 | 1,612 | 0 | 0 | 88 | 86,544 |
+
+The two of Jak II differ in one word of 539. Those between a sixteenth and a
+quarter are small: 3 words of 17 or 18, 4 of 32, the versions of a function that
+name other symbols. Any number from one in 256 to one in 16 tells all of them
+apart alike. Ratchet & Clank 2's levels hold the same word at 0.3 to 0.4% of the
+addresses two of them both have (above).
+
+### VU0's short runs
+
+A profile of frames 59,700 to 86,100 then had the game's code at 31.4% of the CPU
+thread's samples, PS2Native's runtime at 42.2%, the core at 9.6%, micro code at
+8.5% and the IOP's code at 4.5%. In the runtime, after `blockStart()` (17.8%, next
+section), `vu::Provider::Execute()` had 8.4% and `cop2Instruction()` 4.3%;
+`eventTest()`'s 6.3% is PCSX2's own work for the DMA controller and VIF.
+
+The game exchanges registers with a micro program on VU0 while both run: in the
+whole recording 9,129,908,845 COP2 instructions went through the runtime with
+VU0 running, and VU0 was brought up to the EE's time in 9,012,436,029 runs, of 6.9
+blocks each. 8,689,257,192 of them stopped for their cycles, not at an end; in
+5,951,480,933 the program only waited in a loop for a register to change.
+
+Such a run now goes on from where the last one stopped without looking for the
+program and block again, and a wait passes with one division. Frames 25,800 to
+29,100, two rounds in turns: 14.34 and 14.47 s before, 13.20 and 13.24 s after
+(−8.2%).
+
+### Calls passed on between two levels' images
+
+With both targets and VU0's part done, the whole recording still made
+646,925,552 calls from one image's code to another's. In frames 59,700 to 86,100
+`blockStart()` was still 17.8% of the CPU thread's samples. A block two levels
+have in common was in one image, as a single block captured long before, and the
+rest of its loop in another: each turn of the loop went through `blockStart()`
+twice, and each time from inside the turn before, 4,400 bytes of stack further
+down.
+
+Two changes: what such a pass costs (its answer looked up without a frame of the
+compiled code's registers), and the cause: a block compiled only from a capture
+of single blocks is captured again with what it leads to, while it goes on
+running compiled.
+
+To frame 86,100, one run each:
+
+| | 1–25,800 | 25,800–29,100 | 59,700–86,100 | calls passed on |
+|---|---:|---:|---:|---:|
+| Both targets and VU0's part | 72.24 s | 13.22 s | 148.37 s | |
+| A pass that costs little, and what ran so captured again | 71.95 s | 13.19 s | 124.51 s | 646,925,552 in the whole recording |
+| What that run captured compiled | 72.34 s | 12.93 s | 107.53 s | 597 |
+| Stock PCSX2 | 69.23 s | 12.33 s | 96.42 s | |
+
+The compile took 68 s, 105 of 234 files. Of the 50,814 blocks and 3,391 pieces of
+code the folder's record held from before, 50,814 and 3,390 went with an
+overlay that holds them; its `capture.toml` went from 29,900,605 to 13,134,781
+bytes, merged in 0.8 s, and stays so when merged again. The game's module is
+99.4 MB.
+
+Two smaller changes, each one run to frame 86,100: the COP2 transfers told
+apart once (59,700 to 86,100: 106.01 s where 107.53 s), and the code after a
+delay slot that a branch goes to followed (105.71 s): no block of the
+executable's code is interpreted any more, nor any of the levels' code.
+
+### The whole recording
+
+| | in all | 1–25,800 | 25,800–29,100 | 59,700–86,100 | 191,100–192,000 |
+|---|---:|---:|---:|---:|---:|
+| PS2Native 0.11 (the section above) | 2,103.1 s | | 29.08 | 333.30 | 13.14 |
+| This work, with the parts above | 802.5 s | 73.76 | 12.72 | 105.52 | 5.20 |
+| Stock PCSX2 v2.9.198 | 743.2 s | 69.23 | 12.33 | 96.42 | 4.86 |
+| This work as it ends, the copy counted again (`c3`) | 803.8 s | 72.91 | 12.89 | 106.42 | 5.20 |
+| Stock PCSX2, in turn with it | 748.9 s | 70.37 | 12.44 | 96.43 | 4.89 |
+
+The last two rows are the runtime as it was built last (the order compiled code
+is looked for in, below), on the copy as a folder brought up to date ends: the
+levels' code compiled whole and counted again (`count91.ps1`, its game module
+95.1 MB). The run is the session at all 4,796 fingerprints and ends with the
+recording's picture and sound: 1.07 times stock PCSX2's time, where 0.11 took
+2.86 times. The interpreter carried out 193 EE cycles, 61 of them in the
+executable's code, where compiled code hands two blocks to it on purpose, 28
+times in all; no block of the levels' code. 1,187 calls were passed on from one
+image to another. 300 frames at a time, it took a median 1.08 times stock's
+time, 90% of the stretches 0.95 to 1.13 times, none more than 1.21. No stretch was below the console's pace: the slowest went at
+118 frames a second, stock's at 98, both at frame 26,700.
+
+What is left is spread evenly. In the whole recording 9,129,908,845 COP2
+instructions went through the runtime with VU0 running, and VU0 was brought up
+to the EE's time 9,012,436,029 times.
+
+**The time of one build varies with the computer.** Frames 300 to 10,800 took
+28.8 s at 18:53 and 30.2 s at 22:16 on the same runtime and modules (`main`),
+two runs each, where stock PCSX2 took 28.9 s at both times. Only runs made in
+turns are compared here.
+
+### Jak II's movie player
+
+Jak II loads a movie player, an executable of its own (`MOVIE.ELF`), whose C
+runtime starts with the same words as the game's at the same addresses
+(from `0010012C`), so that the runtime puts the player's compiled code in use
+from the start, as 0.11 did. This work's first runtime looked for a block among
+the executables a program loaded before the executable's own code. In the first
+runs of Jak II's sessions with it (the rows of the tables below marked "this
+work's runtime" and "compiled with what those two runs captured"), a block of
+the game's ran in the player's code and went on to a label of the player's, whose
+code was not in memory: one block of the game's, 13 instructions, was
+interpreted, and the player's function captured with the game's words. The
+executable's own code is now looked in before an executable the program loaded,
+but where that program's own code asks (docs/execution-model.md).
+`tests/programs/samestart.s` has in one place the words of another program at
+the same addresses, and never loads it: `programs/loaded/samestart` failed on that
+runtime (one block of the executable's code interpreted, the other program's code
+put in use once) and passes now. The runs in turns are on the runtime with the
+correction.
+
+### What a folder made before goes through
+
+Jak II's and Jak 3's folders, copies of the maintainer's made with 0.11, through
+the path an update would take them on: their sessions run with this work's
+runtime on 0.11's modules, which captures again the code the game loads; the
+copies compiled with what those runs captured; and counted again, as the update
+has a folder do after the next session (`work\count-again.txt`, written when the
+update's compile changes the game's code, which this work's header does for
+every file). Each session to frame 60,000; the rows marked "in turns" were run
+one after the other, all three sides of a session together.
+
+| Jak II | 20261214 | 20261216 |
+|---|---:|---:|
+| 0.11's modules, `main`'s runtime | 144.7 s | 273.5 s |
+| The same modules, this work's runtime (the session after the update) | 146.9 s | 277.7 s |
+| Compiled with what those two runs captured | 151.9 s | 289.1 s |
+| In turns: 0.11's modules | 160.0, 146.9, 147.0 s | 278.0, 274.7, 275.7 s |
+| In turns: compiled, not counted again | 163.7, 153.4, 154.1 s | 289.5, 288.8, 291.7 s |
+| In turns: and counted again | 146.7, 146.6, 146.5 s | 278.3, 278.1, 275.0 s |
+
+| Jak 3 | 20261211 | 20261214 |
+|---|---:|---:|
+| 0.11's modules, `main`'s runtime | 323.0 s | 328.0 s |
+| The same modules, this work's runtime | 314.3 s | 331.2 s |
+| Compiled with what those two runs captured | 308.0 s | 336.8 s |
+| In turns: 0.11's modules | 325.0, 327.1, 328.7 s | 329.4, 331.5, 332.8 s |
+| In turns: compiled, not counted again | 307.1, 312.4, 313.2 s | 341.0, 340.4, 342.5 s |
+| In turns: and counted again | 302.2, 294.6, 295.2 s | 324.5, 329.2, 327.8 s |
+
+Every run was the session at the 1,200 fingerprints compared. The runs with
+this work's runtime on 0.11's modules captured 397,909 and 530,965 instructions
+of Jak II's (3,031 and 4,309 overlays), 690,325 and 597,547 of Jak 3's (5,242
+and 4,275 overlays). The compile took 69 s for Jak II (532 of 648 files) and
+203 s for Jak 3 (1,041 of 1,173); the count and the compile with it, 277 s and
+560 s. Jak II's module went from 44.4 to 51.8 MB, its record from 17.4 to
+10.2 MB; Jak 3's from 166.8 to 173.3 MB and from 75.3 to 62.3 MB.
+
+Without counting again, the code compiled the new way is slower where the
+game's own loaded code is hot: what the folder's counts were taken on is the
+code 0.11 made, in other functions. Counted again, Jak II takes what 0.11 took
+(146.6 s where 147.0 s, 277.1 s where 276.1 s, the mean of the rounds in turns
+but the first one on session 20261214), and Jak 3 9.1% and 1.2% less (297.3 s
+where 326.9 s, 327.2 s where 331.2 s). The first runs in turns on session
+20261214 of Jak II, 160.0 and 163.7 s, were taken while another program used
+0.8 of a processor (at 23:43): the two rounds after, the computer quiet, are
+the measure.
+
+**What the runs on the new code still noted.** In each of them 27 or 28 pieces
+of Jak II's code were noted again and 26 or 27 of Jak 3's, code met for the first
+time in 8 or 9 of the 1,999 half seconds (from frame 180 or 210 on), 0.00% of
+the EE's cycles, the notice not due once (0.11 on its own modules: none of Jak
+II's, 3 or 4 of Jak 3's). All but one or two of the pieces were in the buffer
+from `017FB9D8` to `017FBFF8`, where both games put the code each file they load
+runs once: of each, the first one to five words were missing from what the
+earlier run had captured, the words that such code has in common
+(docs/execution-model.md, "Code that begins as other code at its address did").
+
+The copies counted again were compiled once more with what their runs had noted
+(`conv.ps1`: 17 s for Jak II, 61 of 649 files; 44 s for Jak 3, 294 of 1,174) and
+their sessions run again, each once:
+
+| | 20261214 / 20261211 | 20261216 / 20261214 |
+|---|---:|---:|
+| Jak II: pieces noted, half seconds with code met for the first time | none, 0 | none, 0 |
+| Jak II: time | 145.9 s | 273.5 s |
+| Jak 3: pieces noted, half seconds with code met for the first time | 2 (63 instructions), 2 | 1 (44 instructions), 1 |
+| Jak 3: time | 294.1 s | 325.7 s |
+
+Jak 3's last ones are the rest, after a call, of code a file runs once (from
+`017FBF44`), whose part before the call is another file's too, captured before;
+and the end of a function at `016A1594`, loaded there in at least three versions
+that differ in the symbols they name, all with the same first words. Compiled
+once more with what those runs noted (32 s, 2 files), Jak 3's sessions noted
+nothing and met no code for the first time: 293.6 s and 325.9 s.
+
+### The folder's own count of play
+
+A folder counts what its game's code does most once, after a session, and once
+more after a later PS2Native brought it up to date and compiled its game again
+(ADR 0045, ADR 0048): `work\count-again.txt`, written by the update's compile
+when it compiles anything (`wizard/remake_main.cpp`). The counts are kept by the
+compiled functions' names, and the functions of an overlay are new ones, so what
+was counted of the code the game loads counts for nothing once that code is
+compiled as overlays.
+
+- **Ratchet & Clank 2:** counted again with the overlays, or with what did not run
+  in the minutes counted compiled as code nobody knows about rather than as cold
+  code, frames 59,700 to 86,100 took 105.1 and 105.4 s where 105.7 s. Its hot
+  code is the executable's own.
+- **Jak II and Jak 3,** whose engine is code they load: the code compiled as
+  overlays took up to 4% longer than 0.11's before it was counted again, and
+  as long or less after (the tables above).
+
+No rule of the wizard's is needed for it. This work changes a header that every
+file of a game's code includes (`ps2n/recomp.h`), so an update compiles every
+file again and writes `count-again.txt`. The session after the update captures
+the overlays, and the compile after that session compiles them and counts on
+that session. So a folder brought up to date runs one session on its game
+compiled as before, and the next one on its overlays, counted. A rule that
+counted again where a compile first made overlays was written and taken out:
+for an update it counts what the update already counts, and in a folder made with
+this work it would count again only where the game first loaded code after the
+session counted on, which no other code met late is counted again for.
+
+### The four timed games through an update
+
+The four games ADR 0047's timings use (`build\measure\timed.txt`), on copies of
+their folders as 0.11 made them (`build\measure\kit75`), through what an update
+to this work brings (`bench91.ps1`):
+
+1. **The session after the update,** 0.11's modules with this work's runtime
+   ('b'), against the same modules with `main`'s ('a'), two rounds in turns. It
+   captures again what 0.11 compiled from single blocks.
+2. **The compile after it,** by the folder's own `ps2n-remake`, given this work's
+   recompiler and header and left as the wizard's update leaves a folder
+   (`work\brought-up-to-date.txt`): what 'b' captured as the session's record,
+   and the session the folder counted on before, so that it counts once more.
+3. **The sessions after,** the copy's modules with this work's runtime ('c'),
+   against 'a' and stock PCSX2 ('s'), six rounds in turns.
+
+| | Jak and Daxter | Gran Turismo 3 | Agent Under Fire | Killzone |
+|---|---:|---:|---:|---:|
+| 1. 'a', 0.11 | 34.26, 33.03 s | 18.58, 18.75 s | 21.15, 21.29 s | 32.41, 32.26 s |
+| 1. 'b', the session after the update | 34.57, 35.11 s | 18.57, 18.92 s | 21.10, 21.33 s | 32.44, 32.54 s |
+| 1. What 'b' captured again | 1,788 overlays | none | none | none |
+| 2. The compile and the count | 242 s | 137 s | 385 s | 413 s |
+| 2. Files compiled again, of all | 462 of 500 | 101 of 139 | 167 of 205 | 85 of 123 |
+| 2. The game's module | 35.0 → 41.0 MB | 16.0 → 20.2 MB | 96.9 MB, the same | 93.8 MB, the same |
+| 3. 'a', 0.11, the mean of six | 33.35 s | 18.82 s | 21.34 s | 32.53 s |
+| 3. 'c', after the compile | 33.09 s | 18.65 s | 21.19 s | 32.56 s |
+| 3. 's', stock PCSX2 | 35.42 s | 18.95 s | 27.72 s | 34.42 s |
+| 'c' / 'a' | 0.992 | 0.991 | 0.993 | 1.001 |
+| 'c' / 's' ('a' / 's') | 0.934 (0.941) | 0.984 (0.993) | 0.764 (0.770) | 0.946 (0.945) |
+
+The runs of one side differ among themselves by up to 1.2 s in Jak and Daxter
+(32.42 to 33.57 s after the compile, 32.93 to 34.24 s on 0.11) and 0.45 s in
+Gran Turismo 3: no change to speak of in any game. Jak and Daxter's session
+after the update, which captures the code it loads again as it runs, took 3.5%
+more than on 0.11 (34.84 s where 33.65 s, the means of two); after the compile
+it interpreted 1,063 EE cycles where 0.11's had 2,281,429. The other three
+captured nothing: their code is the executable's. Every run of Jak and Daxter,
+Gran Turismo 3 and Killzone, 54 of them, was the session at every fingerprint.
+
+The files not compiled again are the BIOS's, the IOP's and the vector units'
+code, which does not include the header this work changes. Agent Under Fire's
+numbers compare different work: with the VU thread on, every one of its runs left
+the session at frame 1,900, each differently (ADR 0051).
+
+### A new game's first session
+
+Jak and Daxter and Gran Turismo 3, whose code a session meets is all code they
+load (`fresh.ps1`), on copies of their folders compiled from their executables
+alone (`fresh\<game>-seed`): their own first session run once with `main`'s
+runtime and once with this work's, each run's capture compiled and counted on that
+session by the folder's own compile, and both folders timed on the session ADR
+0047's timings use, two rounds in turns: `main`'s runtime on the folder made the
+old way ('old'), this work's runtime on it ('old2') and on the folder made the new
+way ('new').
+
+| | Jak and Daxter | Gran Turismo 3 |
+|---|---:|---:|
+| The first session, `main`'s runtime | 242.0 s | 111.6 s |
+| The first session, this work's runtime | 249.8 s (+3.2%) | 114.7 s (+2.8%) |
+| The CPU thread's time in it | 235.4 s, 242.7 s | 108.1 s, 111.2 s |
+| What this work's run captured | 2,772 overlays, 299,381 instructions | 265 overlays, 216,896 instructions |
+| The compile and the count, the old way and the new | 167 s, 196 s | 119 s, 133 s |
+| The game's module | 22.7 MB, 26.8 MB | 16.0 MB, 20.3 MB |
+| The timed session, 'old' | 32.95, 33.23 s | 18.51, 18.97 s |
+| 'old2' | 33.21, 33.54 s | 18.54, 18.93 s |
+| 'new' | 33.07, 33.40 s | 18.48, 19.04 s |
+| EE cycles interpreted in it, 'old' and 'new' | 6,760,879, 991,075 | 508,533, 3,389 |
+
+Both first sessions interpreted 43 to 44% of the EE's cycles. Compiled, the code
+captured the new way runs as fast as that captured the old way, and much less of
+it is interpreted; the first session itself takes 3% longer, the CPU thread's
+work.
+
+Jak and Daxter's first session profiled on both runtimes (`prof91.ps1`, with
+`-TimeProfile`; `build\measure\rt91\prof`): 167,081 samples of the CPU thread
+on `main`'s, 171,149 on this work's. None was in what captures the code
+(`runtime/overlays.cpp`). The interpreter's own functions had the samples that
+grew: `RunRecBlock` 16,421 on `main`'s, and 19,011 on this work's in it and in
+the two parts the compiler made functions of their own of (`RunRecSteps`,
+`blocks::EnterManual`); `ProviderExecute` 12,208 and 14,174; where VU0's
+interpreter had 999 fewer and `dispatch` 815 fewer. The build of this work's
+runtime says why: the compiler dropped the counts of the profile of play (ADR
+0047, counted on 0.11's code) for 16 functions of `runtime/ee_provider.cpp`
+whose code changed, `ProviderExecute` (up to 4,658,608,796 counts) and
+`RunRecBlock` (2,207,020,726) the first of them, then `jump`, `Cop2Prologue`,
+`cop2Instruction`, `blockStart` and `dispatch`. So every timing in this
+section had this work's runtime without its profile there, compiled play too.
+A release counts the profile again on the code it releases
+(`runtime-profile.ps1`).
+
+### The profile of play counted again
+
+`runtime-profile.ps1` on this work's code, into a file of its own
+(`build\measure\rt91\pgo\runtime-91.profdata`; the build trees'
+`build\pgo\runtime-windows.profdata` stays 0.11's), and a trial tree built
+with it (`tree-p91`, host `p91`), timed in turns against `main`'s runtime with
+0.11's profile.
+
+The first try stopped at Primal's boot: three of the seven training folders,
+`build\measure\kit15\games\jakfirst`, `gt3first` and `primal`, hold modules made
+on 2026-12-12 by ADR 0089's measurement, which call `blockAsk` and `jump` with
+that experiment's extra argument; neither `main`'s runtime nor this work's has
+it, and the module does not load (error 127). A release brings every training
+folder up to date with its own wizard before it counts (`release.ps1`, its
+`training` part), so a release is not stopped by it; `runtime-profile.ps1`
+alone is. Here copies of the three (`rt91\train`) were brought up to date with
+the wizard of a PS2Native folder made from this work's module tree
+(`rt91\kit91`) and compiled, as a release does; kit15's own folders stay as
+they are. The four of kit75 run with 0.11's modules, as an update finds them.
+The profile came to 1,641,392 bytes (0.11's: 1,622,888), and the trial tree's
+build dropped the counts of one function, in PCSX2's GS texture cache, where
+this work's builds before had dropped 16 of the interpreter's and the
+dispatcher's.
+
+A new game's first session again (`first91.ps1`: the same copies compiled from
+their executables alone, their own first session, which captures all it meets),
+two rounds in turns, `main`'s runtime with 0.11's profile against `p91`:
+
+| | `main` | `p91` | Of the CPU thread, `main` and `p91` |
+|---|---:|---:|---:|
+| Jak and Daxter | 226.19, 225.49 s | 226.47, 227.07 s (+0.4%) | 221.35 s, 222.82 s (+0.7%) |
+| Gran Turismo 3 | 107.22, 107.06 s | 106.70, 108.01 s (+0.2%) | 103.83 s, 104.68 s (+0.8%) |
+
+So the first session's 3% was the profile: with it counted on this work's code,
+capturing all a first session meets costs under 1% of the CPU thread, and less
+than the runs differ among themselves in time. `main`'s runtime itself took
+16 s (Jak and Daxter) and 4 s (Gran Turismo 3) less than in the runs of the
+section above, made hours before: only runs made in turns are compared.
+
+The four timed games, the copies compiled after one session as above ('c'),
+on `p91`, against 0.11's modules on `main`'s runtime ('a'), four rounds in turns
+(`bench91.ps1 -NewHost p91 -Only a,c`):
+
+| | 'a' | 'c' on `p91` | 'c' / 'a' |
+|---|---:|---:|---:|
+| Jak and Daxter | 30.88 s | 30.81 s | 0.998 |
+| Gran Turismo 3 | 18.10 s | 18.12 s | 1.001 |
+| Agent Under Fire | 20.41 s | 20.42 s | 1.001 |
+| Killzone | 30.95 s | 31.02 s | 1.002 |
+
+As with 0.11's profile (0.99 to 1.00), compiled play is what it was on 0.11,
+the differences smaller than those among one side's runs. Every run of the three
+games but Agent Under Fire was the session at every fingerprint (24 of 24).
+These rounds, made in the morning, took 4 to 7% less than the night's, on both
+sides.
+
+The whole Ratchet & Clank 2 recording on `p91` with the copy counted again
+(`c3`), and stock PCSX2 in turn with it (`whole.ps1 -Tag w10`):
+
+| | in all | 1–25,800 | 25,800–29,100 | 59,700–86,100 | 191,100–192,000 |
+|---|---:|---:|---:|---:|---:|
+| This work, its profile counted on its code | 750.0 s | 68.96 | 12.22 | 98.22 | 4.79 |
+| Stock PCSX2 v2.9.198 | 711.8 s | 66.66 | 11.96 | 91.07 | 4.69 |
+| This work's time / stock's | 1.054 | 1.035 | 1.022 | 1.079 | 1.021 |
+
+Both runs were the session at all 4,796 fingerprints and ended with the
+recording's picture and sound; the interpreter carried out the same 193 EE
+cycles. 300 frames at a time, a median 1.06 times stock's time, 90% of the
+stretches 0.94 to 1.12 times; the five above 1.15 are where both go at 4 to 29
+times the console's pace (stock at 1,753 frames a second at frame 155,100). The
+slowest stretch went at 122 frames a second, stock's at 97, both at frame
+26,700. With the profile counted on 0.11's code the same copy took 1.07 times
+stock's time, in the night (above).
+
+### Tests
+
+Every test of both Windows trees, built from the working tree, with the
+maintainer's BIOS (`tests-all.ps1`): 1,569 in the development tree, where 1,440
+were, and 1,646 in the module tree, where 1,514 were, every one passed, none
+skipped, none disabled, and the four runs of the unit tests. The new ones are the
+programs `levels`, `vuwait` and `samestart` under every configuration, and
+`earlier-capture/overlay` and `earlier-capture/selfmod`, the two programs built
+from captures written the way before, which run with nothing interpreted and
+write down again what ran as versions or single blocks, as the capture the new
+way has it: 129 and 132.
+`programs/loaded/samestart` failed on the runtime before the order compiled code
+is looked for in was corrected (above). On Linux, under WSL 2 (Ubuntu 22.04) on
+the development computer, the same working tree carried into the clone
+(`linux91.ps1`, logs `build\wsl\linux91-*.log`): 1,569 and 1,645, every one
+passed, none skipped, none disabled, one fewer in the module tree than on
+Windows, as before.
+
+`vuwait`, the first of our programs whose EE code and a running micro program
+exchange data, is compared with stock PCSX2 under every setting but VUSyncHack
+and FullVU0SyncHack, as the console-recorded VU programs are: there stock
+PCSX2's own run of it came out one of two ways from one start to the next
+(2026-12-17), parting at its sync point 23,730, through the 64-bit read of
+`nextBlockCycles` that PS2Native does not follow (ADR 0056, decision 3), and
+PS2Native's, made to read the 64 bits for a trial, did the same. Those two
+comparisons are not made (`PROGRAMS_UNSTEADY_same-as-stock-fix-vusync` and
+`-fix-fullvu0sync`, with their cause in
+`tests/same-as-stock-known-differences.cmake`), and are not among the tests
+counted above.
+
+### The maintainer's answers (2026-12-18)
+
+Asked whether ADR 0090's records and this work are committed as two commits and
+pushed (recommended: yes), whether 0.12 is released with this work (yes),
+whether their game folders are brought up to date after that release (yes),
+whether the pieces of code that begin as other code at their address did are
+left as they are (yes), whether kit15's three training folders are left for the
+next release to bring up to date (yes), and whether the copies in
+`build\measure\rt91` are kept until that release, then deleted (yes), they
+answered "1. Yes 2. Yes 3. Yes 4. LEave them 5. Leave them 6. Keep them until
+the release only, then delete them." (ADR 0091, "The maintainer's answers"):
+
+- **Committed and pushed:** ADR 0090's records alone, then this work, with the
+  website's tile of tests, its date and the README.
+- **0.12** is made with this work as every release is: the runtime's profile of
+  play counted again on its code, every test on both systems, the timings.
+- **Their game folders** are brought up to date with 0.12 once it is out.
+- **Left as they are:** the pieces of code noted again after a compile, and
+  kit15's three training folders, which 0.12's training part brings up to date.
+- **The copies in `build\measure\rt91`** (25 GB) are kept until 0.12 is
+  released, then deleted; their logs and scripts are kept.

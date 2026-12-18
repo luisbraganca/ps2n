@@ -35,6 +35,7 @@
 
 #include "runtime/ee_provider.h"
 #include "runtime/iop_provider.h"
+#include "runtime/overlays.h"
 #include "runtime/pcsx2_check.h"
 #include "runtime/vu_interp.h"
 
@@ -2666,16 +2667,18 @@ namespace
 	// What PS2Native's EE provider had to interpret of the executable, for the
 	// recompiler (ps2n-recomp compile --capture), written to `path`: where the
 	// executable has compiled code. At the run's end, and at the menu over the
-	// game where the player compiles what the session met (docs/adr/0082). False
-	// when it cannot be written.
-	bool WriteEeCapture(const char* path)
+	// game where the player compiles what the session met (docs/adr/0082):
+	// `only_new` then, without the code the program loaded that runs compiled,
+	// as single blocks, and is captured again for the compile after the session
+	// (docs/adr/0091), for which no one is to wait there. False when it cannot
+	// be written.
+	bool WriteEeCapture(const char* path, bool only_new = false)
 	{
 		const ps2n::ee::Stats& stats = ps2n::ee::GetStats();
 		if (!stats.image)
 			return true;
 		const std::vector<uint32_t> missing = ps2n::ee::GetMissingEntries();
 		const std::vector<ps2n::ee::CapturedCode>& captured = ps2n::ee::GetCapturedCode();
-		const std::vector<ps2n::ee::CapturedCode> outside = ps2n::ee::GetCodeOutside();
 		const std::vector<ps2n::ee::LoadedProgram> loaded = ps2n::ee::GetLoadedPrograms();
 		std::FILE* fp = FileSystem::OpenCFile(path, "wb");
 		if (!fp)
@@ -2725,21 +2728,28 @@ namespace
 			std::fputs("\n]\n", fp);
 		}
 
-		// The program's code that ran outside its executable and the BIOS's
-		// files where no compiled code ran it, each block as the interpreter
-		// carried it out, every version of it (ps2n-recomp compile --outside;
-		// docs/adr/0057).
-		for (const ps2n::ee::CapturedCode& code : outside)
+		// The code the program loaded, over its executable's or beside it, that
+		// nothing was compiled from, what was in memory together, followed from
+		// where it ran (ps2n-recomp compile --outside; runtime/overlays.h).
+		for (const ps2n::ee::overlays::Overlay& overlay : ps2n::ee::overlays::Get())
 		{
+			if (only_new && !overlay.is_new)
+				continue;
 			std::fprintf(fp,
-				"\n# A block run at 0x%08x outside the executable, where no compiled code ran it.\n"
-				"[[block]]\n"
-				"start = 0x%08x\n"
-				"words = [",
-				code.start, code.start);
-			for (size_t i = 0; i < code.words.size(); i++)
-				std::fprintf(fp, "%s0x%08x,", (i % 8) ? " " : "\n  ", code.words[i]);
-			std::fputs("\n]\n", fp);
+				"\n# Code the program loaded, what was in memory together, followed from where it ran: %zu runs of words.\n"
+				"[[overlay]]\n"
+				"entries = [\n",
+				overlay.runs.size());
+			for (const uint32_t pc : overlay.entries)
+				std::fprintf(fp, "  0x%08x,\n", pc);
+			std::fputs("]\n", fp);
+			for (const ps2n::ee::overlays::Run& run : overlay.runs)
+			{
+				std::fprintf(fp, "start = 0x%08x\nwords = [", run.start);
+				for (size_t i = 0; i < run.words.size(); i++)
+					std::fprintf(fp, "%s0x%08x,", (i % 8) ? " " : "\n  ", run.words[i]);
+				std::fputs("\n]\n", fp);
+			}
 		}
 		const bool written = std::ferror(fp) == 0;
 		return std::fclose(fp) == 0 && written;
@@ -2834,7 +2844,7 @@ namespace
 		if (s_options.ee == EEProvider::Ps2n)
 		{
 			size_t ran = 0;
-			written = WriteEeCapture(Path::Combine(folder, "capture.toml").c_str()) && written;
+			written = WriteEeCapture(Path::Combine(folder, "capture.toml").c_str(), true) && written;
 			written = WriteBiosCapture(Path::Combine(folder, "bios-capture.toml").c_str()) && written;
 			written = WriteFunctionsRan(Path::Combine(folder, "functions-ran.txt").c_str(), &ran) && written;
 		}
@@ -3102,15 +3112,22 @@ namespace
 
 		const std::vector<uint32_t> missing = ps2n::ee::GetMissingEntries();
 		const std::vector<ps2n::ee::CapturedCode>& captured = ps2n::ee::GetCapturedCode();
-		const std::vector<ps2n::ee::CapturedCode> outside = ps2n::ee::GetCodeOutside();
 		if (stats.image && s_options.static_code)
 		{
-			const bool anything = !missing.empty() || !captured.empty() || !outside.empty();
+			size_t overlays = 0, overlay_entries = 0, overlay_words = 0;
+			for (const ps2n::ee::overlays::Overlay& overlay : ps2n::ee::overlays::Get())
+			{
+				overlays++;
+				overlay_entries += overlay.entries.size();
+				for (const ps2n::ee::overlays::Run& run : overlay.runs)
+					overlay_words += run.words.size();
+			}
+			const bool anything = !missing.empty() || !captured.empty() || overlays;
 			std::fprintf(stderr,
 				"ps2n-host: %zu block starts inside the executable's code had to be interpreted; in the place of %zu functions memory"
-				" held code that nothing was compiled from; %zu blocks of the program's ran outside its executable and the BIOS's"
-				" files, where nothing was compiled%s\n",
-				missing.size(), captured.size(), outside.size(),
+				" held code that nothing was compiled from; of code the program loaded that nothing was compiled from, or only as versions"
+				" of the executable's functions or as single blocks, %zu blocks ran: %zu overlays, %zu instructions%s\n",
+				missing.size(), captured.size(), overlay_entries, overlays, overlay_words,
 				(anything && s_options.capture_path.empty()) ? " (pass -capture <file> to record them for the recompiler)" : "");
 		}
 		const std::vector<ps2n::ee::LoadedProgram> loaded = ps2n::ee::GetLoadedPrograms();
@@ -3494,13 +3511,15 @@ namespace
 					const ps2n::vu::InterpreterStats& st = ps2n::vu::Stats(vu);
 					std::fprintf(stderr,
 						"ps2n-host: PS2Native's VU%d provider: %llu runs, %llu blocks, %llu instruction pairs; %llu blocks analysed, "
-						"%llu programs recorded, %llu indirect jumps, %llu runs stopped for their cycles; %llu times the program at a "
+						"%llu programs recorded, %llu indirect jumps, %llu runs stopped for their cycles (%llu of them in a loop the "
+						"program only waited in, let pass at once); %llu times the program at a "
 						"start or a jump had to be looked for, %llu recorded programs compared with micro memory for that, and %llu "
 						"times it had not: nothing was written where the program found last was compiled from\n",
 						vu, static_cast<unsigned long long>(st.runs), static_cast<unsigned long long>(st.blocks),
 						static_cast<unsigned long long>(st.pairs), static_cast<unsigned long long>(st.compiles),
 						static_cast<unsigned long long>(st.programs), static_cast<unsigned long long>(st.jumps),
-						static_cast<unsigned long long>(st.pauses), static_cast<unsigned long long>(st.searches),
+						static_cast<unsigned long long>(st.pauses), static_cast<unsigned long long>(st.waits),
+						static_cast<unsigned long long>(st.searches),
 						static_cast<unsigned long long>(st.compares), static_cast<unsigned long long>(st.spared));
 					if (st.threaded)
 					{

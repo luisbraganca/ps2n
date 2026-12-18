@@ -3,11 +3,13 @@
 
 # Addresses at which a block was interpreted.
 entries = [
-  0x00100080,
 ]
 
-# Code found in memory in the place of the function at 0x00100080.
-[[code]]
+# Code the program loaded, what was in memory together, followed from where it ran: 1 runs of words.
+[[overlay]]
+entries = [
+  0x00100080,
+]
 start = 0x00100080
 words = [
   0x03e00008, 0x24020002,

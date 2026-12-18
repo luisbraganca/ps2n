@@ -1278,3 +1278,25 @@ check most remaining interpretation inside the executable came from
 blocks crossing functions. The runtime recognised the parts separately
 but could only select a variant for the first function. See
 [the session records and profile](app-log.md#jak-ii-and-ratchet--clank-2-adr-0090).
+
+**2026-12-17 and 18 (ADR 0091).** The maintainer sent ADR 0090's report to
+another session, which took up both of its targets. Ratchet & Clank 2 loads
+each level's code over the end of its executable and past it; PS2Native had
+cut it where the executable's functions begin and end, so blocks lay across
+two of them and were interpreted, and every label of such code asked the
+runtime where its block was. Code a program loads is now captured as what was
+in memory together and compiled as code of its own, and a label's answer is
+kept with its block. Profiles found three more causes on the way: VU0 brought
+up to the EE's time in short runs, a loop that two images held between them
+passing from one to the other at every turn, and code after a delay slot that
+a branch goes to, never followed. The 67-minute session replays in 13 min 24 s
+where 0.11 took 35 min 3 s, 1.07 times the 12 min 29 s of stock PCSX2's run in
+turn with it, the same run; 1.05 times with the runtime's profile of play
+counted on this code, as a release counts it. Through an update and one
+session, Jak 3 took 1.2 to 9.1% less time and Jak II and the four timed games
+as long as on 0.11; a new game's first session took 3% longer, in the
+interpreter's own functions, whose counts the profile made on 0.11's code no
+longer had, and under 1% longer with the profile counted again. Every test
+passes on both systems, Linux under WSL 2 on the development computer, none
+skipped. Committed at the maintainer's word, for 0.12. docs/app-log.md,
+"Code a program loads, compiled as what was in memory together".

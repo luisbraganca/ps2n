@@ -94,6 +94,22 @@ namespace ps2n::ee::blocks
 		kMpegSkip = 1 << 8, // not run: v0 becomes 1 and the PC ra's, in one cycle (PCSX2's MPEG skip game fix)
 	};
 
+	// What the provider told compiled code about a block at one of its labels
+	// (ee_provider.cpp, blockStart), kept with the block: it holds while the
+	// block is there and the images in use and whether compiled code runs stay
+	// what they were. It saves looking everything up and deciding about it
+	// again at a label that asks at every execution, which took several times a
+	// small block's own time.
+	struct Told
+	{
+		const void* image = nullptr; // whose label asked; null: nothing told yet
+		uint64_t images = 0; // the provider's epoch of images then
+		uint32_t body = 0; // which of its function's compiled forms the label is in
+		uint32_t answer = 0;
+		void* other = nullptr; // the compiled code that runs in its place (ee_provider.cpp's StaticFn)
+		uint32_t count = 0; // how often it was
+	};
+
 	struct Block
 	{
 		uint32_t start = 0; // the address it was formed at
@@ -108,6 +124,8 @@ namespace ps2n::ee::blocks
 		                             // or a number the provider gives
 		const void* owner = nullptr; // for the provider: the image whose code `body` names (ee_provider.cpp)
 		uint32_t* cache = nullptr; // where compiled code keeps what it knows of the block; zeroed when the block goes
+		Told told; // what its own compiled code was told, where its label asks at every execution
+		Told passed; // and the last label that was passed on to other compiled code
 		std::vector<Step> steps;
 		std::vector<uint32_t> words; // of a manual block: [start, nominal_end) as it was when formed
 		const uint8_t* host = nullptr; // of a manual block: where those words are in the host's memory, which does

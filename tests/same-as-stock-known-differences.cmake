@@ -35,6 +35,24 @@ set(PS2AUTOTESTS_DIFFERS_same-as-stock
 set(SDK_DIFFERS_same-as-stock)
 set(PROGRAMS_DIFFERS_same-as-stock)
 
+# Comparisons that are not made, because stock PCSX2's own run is not the same
+# twice: <SUITE>_UNSTEADY_same-as-stock-<setting>, the setting by its name in
+# PS2N_SETTING_COMPARISONS (tests/tests.cmake).
+#
+# With either of these two game fixes, PCSX2's EE recompiler reads 64 bits
+# where VURegs::nextBlockCycles has 32, before a COP2 transfer while VU0 runs
+# (COP2_Interlock and mVUSyncVU0, pcsx2/x86/microVU_Macro.inl, since v2.9.174).
+# The other half is that of the address of VU0's memory, which the system gives
+# anew at every start: whether VU0 is brought up to the EE's time there depends
+# on one bit of it. PS2Native reads the field alone (ADR 0056; docs/app-log.md,
+# "The 64-bit read of nextBlockCycles"). Seen on 2026-12-17 with vuwait, the
+# first program here whose EE code and a running micro program exchange data:
+# the stock run's record came out one of two ways from one start to the next,
+# parting at its sync point 23,730, and PS2Native's, made to read the 64 bits
+# for a trial, did the same.
+set(PROGRAMS_UNSTEADY_same-as-stock-fix-vusync vuwait)
+set(PROGRAMS_UNSTEADY_same-as-stock-fix-fullvu0sync vuwait)
+
 # Programs whose run does not repeat from one run to the next when the runtime
 # is built with link-time optimization (PS2N_RUNTIME_LTO, cmake/ps2n-inject.cmake),
 # under stock PCSX2 as under PS2Native. The comparisons of two runs of them

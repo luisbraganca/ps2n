@@ -51,14 +51,20 @@ void usage() {
         "                         copied into kernel memory, for one), followed from\n"
         "                         where it ran, and an image of its own for each other\n"
         "                         version of code at the same addresses (<id>_outside_2\n"
-        "                         and so on). It may hold nothing\n"
+        "                         and so on). It may hold nothing. And an image for the\n"
+        "                         code the program loaded, over its executable's or\n"
+        "                         beside it (the captures' [[overlay]] blocks), with as\n"
+        "                         many as lie apart from each other in one, and others\n"
+        "                         for the rest (<id>_overlay_1, <id>_overlay_2 ...)\n"
         "      --outside-apart    each of those images of 10,000 instructions or more\n"
         "                         in a file for each 64 KB of addresses in which one of\n"
         "                         its functions begins, in a folder named after <file>\n"
         "                         beside it: <stem>/<stem>_at00140000.cpp,\n"
         "                         <stem>/<stem>_2_at00140000.cpp ..., their tables in\n"
         "                         <file>, <stem>_2.cpp ...; each smaller one in a file\n"
-        "                         of its own beside <file>, <stem>_2.cpp and so on\n"
+        "                         of its own beside <file>, <stem>_2.cpp and so on.\n"
+        "                         Those of the code it loaded are <stem>_overlay_1.cpp,\n"
+        "                         <stem>/<stem>_overlay_1_at00140000.cpp ...\n"
         "      --loaded-by <elf>  the executable is one that program loads itself (a\n"
         "                         game made of several executables): the image is\n"
         "                         used while memory holds its code, and takes from\n"
@@ -245,8 +251,11 @@ Options analysisOptions(const Args& a, const ElfFile& elf) {
     } else if (const auto it = all.programEntries.find(program); it != all.programEntries.end()) {
         o.capture.entries = it->second;
     }
-    for (const Capture::Code& c : all.code) {
-        if (c.program == program && inCodeRanges(elf, c.start)) o.capture.code.push_back(c);
+    // Code found in the place of a function of the executable's is another
+    // version of that function, unless it is a part of code the program loaded
+    // there, which is compiled as what it is (codeOutside()).
+    for (Capture::Code& c : all.codeInNoOverlay()) {
+        if (c.program == program && inCodeRanges(elf, c.start)) o.capture.code.push_back(std::move(c));
     }
     return o;
 }
@@ -349,13 +358,19 @@ int compile(const Args& a) {
         const std::vector<OutsideImage> images = codeOutside(elf, captured, notes);
         std::vector<Program> programs(images.size());
         std::vector<std::string> ids;
+        // What names each image after the first, after its id and its file's
+        // name: its number, or that of the overlays it holds.
+        std::vector<std::string> names;
+        size_t overlays = 0;
         for (size_t k = 0; k < images.size(); ++k) {
-            ids.push_back(k == 0 ? go.id + "_outside" : strprintf("%s_outside_%zu", go.id.c_str(), k + 1));
+            names.push_back(k == 0 ? "" : images[k].overlays ? strprintf("_overlay_%zu", ++overlays) : strprintf("_%zu", k + 1));
+            ids.push_back(go.id + (images[k].overlays ? "" : "_outside") + names[k]);
             programs[k].elf = &images[k].image;
             if (!images[k].starts.empty()) {
                 Options o;
                 o.useSymbols = false;
                 o.followCode = true;
+                o.functionsAtEntries = images[k].overlays;
                 o.capture.entries = images[k].starts;
                 programs[k] = analyze(images[k].image, o);
             }
@@ -381,7 +396,7 @@ int compile(const Args& a) {
         std::string together;
         std::set<std::string> writtenOutside = {a.outside.filename().string()};
         std::set<std::string> writtenSpans;
-        size_t functions[2] = {}, instructions[2] = {};
+        size_t functions[3] = {}, instructions[3] = {};
         for (size_t k = 0; k < images.size(); ++k) {
             GenerateOptions og;
             og.id = ids[k];
@@ -393,13 +408,15 @@ int compile(const Args& a) {
             og.kind = 2;
             og.name = images[k].image.name();
             og.crc = pcsx2Crc(elf);
+            og.together = images[k].overlays;
             if (k == 0) og.layerIds.assign(ids.begin() + 1, ids.end());
-            const std::string fileStem = k == 0 ? stem : strprintf("%s_%zu", stem.c_str(), k + 1);
+            const std::string fileStem = stem + names[k];
             if (a.outsideApart && programs[k].instructionCount >= kOutsideApartFrom) og.addressSpan = kOutsideSpan;
             GenerateStats stats;
             const std::vector<GeneratedFile> files = generateFiles(programs[k], og, &stats);
-            functions[k ? 1 : 0] += stats.functions;
-            instructions[k ? 1 : 0] += stats.instructions;
+            const size_t kind = images[k].overlays ? 2 : k ? 1 : 0;
+            functions[kind] += stats.functions;
+            instructions[kind] += stats.instructions;
             if (a.outsideApart) {
                 for (const GeneratedFile& file : files) {
                     const std::string name = fileStem + file.suffix;
@@ -424,9 +441,12 @@ int compile(const Args& a) {
 
         std::printf("%s: %zu functions, %zu instructions of the code it ran outside its executable", ids.front().c_str(), functions[0],
                     instructions[0]);
-        if (images.size() > 1)
-            std::printf("; other versions of it at the same addresses: %zu images, %zu functions, %zu instructions", images.size() - 1,
-                        functions[1], instructions[1]);
+        if (images.size() > 1 + overlays)
+            std::printf("; other versions of it at the same addresses: %zu images, %zu functions, %zu instructions",
+                        images.size() - 1 - overlays, functions[1], instructions[1]);
+        if (overlays)
+            std::printf("; the code it loaded, %zu overlays: %zu images, %zu functions, %zu instructions", captured.overlays.size(), overlays,
+                        functions[2], instructions[2]);
         std::printf("\n");
         for (const Note& n : notes) std::printf("  note: %s\n", n.message.c_str());
         for (const Program& p : programs)

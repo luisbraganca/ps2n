@@ -120,6 +120,10 @@ namespace ps2n::ee
 	inline constexpr uint32_t kCop2DecidedFlagHack = 1;
 	inline constexpr uint32_t kCop2DecidedFullSync = 2;
 	inline constexpr uint32_t kFpuFull = 4;
+	// And, beside the settings: the image is of code the program loaded, kept as
+	// what was in memory together (docs/adr/0091), not of single blocks, as
+	// captures had it before.
+	inline constexpr uint32_t kTogether = 8;
 
 	// The code of one executable, or of a piece of the BIOS, compiled ahead of
 	// time.
