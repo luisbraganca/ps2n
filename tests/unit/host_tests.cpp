@@ -11,6 +11,8 @@
 
 #include <chrono>
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 using ps2n::host::FramePacing;
 using ps2n::host::window::PointerHiding;
@@ -363,6 +365,38 @@ TEST_CASE(pacing_rounds_each_tail_up_and_counts_the_last_interval) {
     CHECK(p.low_1_fps == 11000.0 / 130.0);
     CHECK(p.low_0_1_fps == 50.0);
     CHECK(p.longest_at == 1002);
+}
+
+TEST_CASE(pacing_keeps_each_interval_with_its_frame_in_order) {
+    // -pace-intervals: the intervals in the frames' order, each with the
+    // frame it ends at; an interrupted one left out; Finish sorts a copy.
+    FramePacing pace;
+    pace.Frame(10, t0);
+    pace.Frame(11, t0 + 30ms);
+    pace.Frame(12, t0 + 40ms);
+    pace.Interrupt();
+    pace.Frame(13, t0 + 5s);
+    pace.Frame(14, t0 + 5s + 20ms);
+    std::vector<std::pair<std::uint32_t, double>> seen;
+    const auto collect = [&](std::uint32_t frame, double ms) { seen.emplace_back(frame, ms); };
+    pace.ForEachInterval(collect);
+    CHECK(seen.size() == 3);
+    CHECK(seen[0].first == 11);
+    CHECK(seen[0].second == 30.0);
+    CHECK(seen[1].first == 12);
+    CHECK(seen[1].second == 10.0);
+    CHECK(seen[2].first == 14);
+    CHECK(seen[2].second == 20.0);
+    const auto p = pace.Finish();
+    CHECK(p.samples == 3);
+    CHECK(p.skipped == 1);
+    CHECK(p.longest_at == 11);
+    seen.clear();
+    pace.ForEachInterval(collect);
+    CHECK(seen.size() == 3);
+    CHECK(seen[0].first == 11);
+    CHECK(seen[1].second == 10.0);
+    CHECK(seen[2].first == 14);
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }

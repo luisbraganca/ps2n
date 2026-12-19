@@ -22,6 +22,10 @@
 #   --pad <file>       a script of controller input for port 1 (tests/games)
 #   --pace <file>      log 300-frame stretches and report frame times and lows
 #   --pace-from <n>    with --pace, start individual intervals at this frame
+#   --pace-intervals <file>  with --pace, write every interval measured to this
+#                      file, with the frame it ends at
+#   --console-pace-from <n>  hold the run to the console's pace from this frame
+#                      on, as a window holds it; as fast as it goes before it
 #   --seconds <n>      wall-clock limit of each run (default 1800)
 #   --name <name>      names the run's folder (default game)
 #   --capture <file>   add what the run reports for the recompiler to this file,
@@ -54,11 +58,15 @@ capture=""
 pad=""
 pace=""
 pace_from=""
+pace_intervals=""
+console_pace_from=""
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--pad) pad="$(realpath "$2")" ;;
 		--pace) pace="$(realpath -m "$2")" ;;
 		--pace-from) pace_from="$2" ;;
+		--pace-intervals) pace_intervals="$(realpath -m "$2")" ;;
+		--console-pace-from) console_pace_from="$2" ;;
 		--config) config="$2" ;;
 		--frames) frames="$2" ;;
 		--renderer) renderer="$2" ;;
@@ -103,7 +111,10 @@ if [ -n "$pad" ]; then
 	arguments+=("-DPAD=$pad")
 fi
 if [ -n "$pace" ]; then
-	arguments+=("-DPACE=$pace" "-DPACE_FROM=$pace_from")
+	arguments+=("-DPACE=$pace" "-DPACE_FROM=$pace_from" "-DPACE_INTERVALS=$pace_intervals")
+fi
+if [ -n "$console_pace_from" ]; then
+	arguments+=("-DCONSOLE_PACE_FROM=$console_pace_from")
 fi
 if [ "$config" = "lockstep" ]; then
 	arguments+=(-DLOCKSTEP=1)

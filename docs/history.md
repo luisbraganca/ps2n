@@ -1357,5 +1357,13 @@ little shorter, Jak 3's slowest frames a little slower, compiled play in
 all five games as it was. The request was met only in part. Jak 3's dip in
 another recording did not repeat in a replay. Committed and pushed at the
 maintainer's word, Jak 3's slowest frames taken as they are; a release not
-yet, and a check in a window to follow. docs/app-log.md, "First visits
+yet. The check in a window that was to follow could not be run as offered,
+since the host does not run a session again in a window; at the
+maintainer's "b" it was run without one, held to the console's pace, with
+two new options of the host's. Ratchet & Clank 2's first visit kept the
+console's pace with both runtimes; with the new one fewer of its frames
+came a little late and about as many came later, which by the request's
+rule is inconclusive. The options and the check's records were committed
+and pushed at the maintainer's word; the one frame the new runtime handed
+on late in every round was left as it is. docs/app-log.md, "First visits
 smoother, compiled play lighter, in five games".

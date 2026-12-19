@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Frame statistics for -pace. The CPU thread already reads the clock at
-// every guest frame. Keep the intervals and sort once after the run.
+// every guest frame. Keep the intervals, each with the frame it ends at, in
+// the frames' order (-pace-intervals), and sort a copy once after the run.
 #pragma once
 
 #include <algorithm>
@@ -32,6 +33,7 @@ namespace ps2n::host
 			// Preallocate for timed replays. A very large frame limit should
 			// not reserve the memory of the entire run before it begins.
 			m_ms.reserve(std::min(frames, 1'000'000u));
+			m_at.reserve(std::min(frames, 1'000'000u));
 		}
 
 		// Omit the interval spanning a menu, scripted compile, swap or
@@ -50,6 +52,7 @@ namespace ps2n::host
 				{
 					const double ms = std::chrono::duration<double, std::milli>(now - m_previous).count();
 					m_ms.push_back(ms);
+					m_at.push_back(frame);
 					if (ms > m_summary.longest_ms)
 					{
 						m_summary.longest_ms = ms;
@@ -62,6 +65,15 @@ namespace ps2n::host
 			m_previous = now;
 		}
 
+		// Every interval kept, in the frames' order: f(frame it ends at, ms).
+		// Before Finish or after it alike.
+		template <typename F>
+		void ForEachInterval(F&& f) const
+		{
+			for (std::size_t i = 0; i < m_ms.size(); i++)
+				f(m_at[i], m_ms[i]);
+		}
+
 		// Nearest rank: sorted sample ceil(p * n), counting from 1.
 		// A low is 1000 / mean(ms) of the slowest ceil(fraction * n)
 		// intervals. Report that count too, particularly for short runs.
@@ -71,12 +83,13 @@ namespace ps2n::host
 			const std::size_t n = m_ms.size();
 			if (!n)
 				return m_summary;
-			std::sort(m_ms.begin(), m_ms.end());
+			std::vector<double> sorted(m_ms);
+			std::sort(sorted.begin(), sorted.end());
 			const auto percentile = [&](std::uint64_t per_thousand) {
-				return m_ms[(n * per_thousand + 999) / 1000 - 1];
+				return sorted[(n * per_thousand + 999) / 1000 - 1];
 			};
 			const auto low = [&](std::size_t count) {
-				const double sum = std::accumulate(m_ms.end() - count, m_ms.end(), 0.0);
+				const double sum = std::accumulate(sorted.end() - count, sorted.end(), 0.0);
 				return 1000.0 * static_cast<double>(count) / sum;
 			};
 			m_summary.samples = n;
@@ -93,6 +106,7 @@ namespace ps2n::host
 
 	private:
 		std::vector<double> m_ms;
+		std::vector<std::uint32_t> m_at;
 		Clock::time_point m_previous{};
 		bool m_started = false;
 		bool m_interrupted = false;

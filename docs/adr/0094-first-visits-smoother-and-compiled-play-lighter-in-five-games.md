@@ -3,8 +3,17 @@
 - Date: 2026-12-18
 - Status: accepted (the maintainer's request, below); done on copies,
   checked and timed, committed and pushed at their word (2026-12-19). Not
-  released ("Not yet"), not in their game folders. A check in a window to
-  follow ("Ok"); Jak 3's slowest frames taken as they are ("Accept them").
+  released ("Not yet"), not in their game folders. The check in a window
+  they said "Ok" to, which the host does not allow with a session run
+  again, made at the console's pace without a window at their "b": Ratchet
+  & Clank 2's first visit kept the console's pace with both runtimes; with
+  this one's fewer of its frames came a little late, and about as many came
+  later (inconclusive by the request's rule); the host's two new options
+  and the check's records committed and pushed at their word, and the one
+  frame late in every round with this one's runtime left as it is
+  ("Leave it"). Jak 3's slowest frames taken as they are ("Accept them").
+  Of the copies, the two of no use deleted at their word, the rest kept
+  until the next release.
 
 ## Context
 
@@ -434,7 +443,10 @@ cycles as every other run of its scene. The logs:
   replay does not show its pictures in a window, as the recording did.
 - **The window:** no claim here is of what a player sees; that needs the
   game in a window at the console's pace, which was not opened before the
-  maintainer's answers. At their "4. Ok" it follows this commit.
+  maintainer's answers. At their "4. Ok" it was to follow this commit. The
+  host does not allow it with a session run again, and at their "b" it was
+  made without a window, at the console's pace: "The check at the console's
+  pace" below.
 
 ## The session's choices, for the maintainer to decide otherwise
 
@@ -480,8 +492,6 @@ cycles as every other run of its scene. The logs:
 - **The copies** (`build\measure\g94`: copies of their Jak II, Jak 3, Gran
   Turismo 3 and Killzone folders, new players' folders, the runtimes, the
   logs) are kept until the maintainer says.
-- **"Now" for the commit's date** is when it was made, 13:27, the time the
-  question gave as about 13:30.
 
 ## The maintainer's answers (2026-12-19)
 
@@ -489,8 +499,7 @@ This session put six questions to the maintainer, each with a
 recommendation, and ended with the approval asked for:
 
 > 1. **Commit** the changes, tests and records to main, together with the
->    website's and README's new test counts? I recommend yes, dated now
->    (about 13:30).
+>    website's and README's new test counts? I recommend yes […].
 > 2. **Push** main to GitHub? This publishes the website. I recommend yes.
 > 3. **Release 0.13** with ADR 0093 and 0094, then update your game
 >    folders? I recommend yes; it takes a few hours of the computer.
@@ -506,7 +515,7 @@ recommendation, and ended with the approval asked for:
 >    the two unused Jak copies now (2.3 GB) and keeping the rest until the
 >    next release.
 >
-> Shall I commit these changes to main dated now, push main to GitHub, and
+> Shall I commit these changes to main […], push main to GitHub, and
 > delete the two unused Jak copies in `build\measure\g94`?
 
 Their answer:
@@ -519,17 +528,213 @@ Their answer:
 
 How it was read:
 
-- **1 and 2:** committed, dated when it was made (13:27, as "now"), and
-  pushed, which publishes the website with the new test counts.
+- **1 and 2:** committed and pushed, which publishes the website with the
+  new test counts.
 - **3:** no release, so nothing in their game folders; ADR 0093 and this
   one wait on `main` together.
 - **4:** the check in a window is to be done, muted, on a copy, with both
   runtimes, and its outcome brought to them; the window shows on their
-  screen while it runs. It is not part of this commit.
+  screen while it runs. It is not part of this commit. It could not be made
+  as it was offered (below).
 - **5:** Jak 3's slowest frames are taken as they are; which change, if
   any, makes them slower is not looked into.
 - **6** had no answer: nothing is deleted. The copies, the two of no use
-  too, stay until the maintainer says.
+  too, stay until the maintainer says. It was put to them again after the
+  check (below).
+
+## The check at the console's pace (2026-12-19)
+
+The check in a window could not be made as it was offered: the host does
+not run a session again in a window (`ps2n-host: -input and -memcards are
+for a run without a window`), and a window switches on what a session run
+again must not have: the game's patches for the frame rate and the wide
+screen, and the real clock. This session said so, and put three ways to
+them:
+
+> - **a) Teach the host to replay a session in a window.** It would use the
+>   session's own settings, input and memory cards, muted, running uncapped
+>   up to the scene and then at the console's pace. Then I'd build both
+>   runtimes with it and run the scene once with each. About half a day of
+>   work and computer time, then about 10 minutes of a window on your
+>   screen. The new host code would come to you before any commit.
+> - **b) The same replay without a window,** held to the console's pace
+>   from the scene's start, counting the frames that come late with each
+>   runtime. It needs only a small host option and the two runtimes rebuilt
+>   with it: about 2 hours, with no window. It shows whether the game keeps
+>   the console's pace. A window would only add the drawing on screen, which
+>   is the same for both runtimes.
+> - **c) Drop the check.** The records only claim CPU-thread timings from
+>   uncapped runs, which don't need a window.
+>
+> I recommend b.
+>
+> Which do you want: (a) a host mode that replays the session in a window,
+> (b) the replay held to the console's pace without a window, or (c) no
+> check?
+
+Their answer:
+
+> b
+
+How it was read: the check is made without a window, on the copies, with
+both runtimes, as (b) has it, and no window opens on their screen. The
+host's new options come to them before any commit, as (a) said of its code.
+
+### What was added for it
+
+- **`ps2n-host -console-pace-from <n>`** holds a run without a window to
+  the console's pace from frame n on, by PCSX2's frame limiter as a window
+  has it (`VMManager::SetLimiterMode`, from the host's hook at that frame);
+  before it the run goes as fast as it can. It is refused with `-window`.
+  The pace file's first line says up to which frame the run went as fast as
+  it could.
+- **`ps2n-host -pace-intervals <file>`**, with `-pace`, writes every
+  interval measured when the run ends, one line to a frame: the frame it
+  ends at and its milliseconds. `host/frame_pacing.h` keeps each interval's
+  frame and sorts a copy for its summary; `unit/host` tests it.
+- **`game.ps1 -ConsolePaceFrom`, `-PaceIntervals`**, and **`game.sh
+  --console-pace-from`, `--pace-intervals`**, through
+  `tests/guest_test.cmake` (`CONSOLE_PACE_FROM`, `PACE_INTERVALS`).
+
+Every test passes on both systems with them (1,695 in each development
+tree, 1,775 and 1,774 in a release's), none skipped
+(`build\measure\g94\batch-s3.ps1`, `batch-s4.ps1`).
+
+Where an interval is measured: the host's hook runs at each vsync after
+PCSX2's limiter has waited and the frame has gone to the GS thread
+(`VSyncStart`: `Throttle`, `gsPostVsyncStart`, then
+`PollInputOnCPUThread`). At the console's pace an interval is then one
+console frame, 16.683 ms here; one longer than that by more than half a
+millisecond is a frame handed on late, by the CPU thread, or because the GS
+thread was two frames behind (`VsyncQueueSize`). A frame less than a whole
+frame late does not move the frames after it: the limiter keeps its count
+of time, and the next frames make up for it. The limiter's first wait is a
+whole frame, so the interval that ends at the frame after the one named is
+longer than the rest and is left out (`-pace-from` one later).
+
+### How it was run
+
+Ratchet & Clank 2's first visit, the scene timed above: the session
+`20261217-111918` run again from boot on the copy
+`build\measure\play93\warm`, with `play93\first`'s modules put in the place
+of its own at frame 54,000; as fast as it could to frame 59,700, then at the
+console's pace to frame 64,500 (`-console-pace-from 59700`), the 4,799
+intervals from frame 59,701 on kept. Vulkan at three times the console's
+resolution, as the window draws, and the VU thread on. Both runtimes built
+again with the new options, each on its own profile as for the timing: the
+starting point's (`9f6d6eb`'s `runtime/ee_provider.cpp`, play93's profile)
+and this record's (`final.profdata`). Three rounds in turns, the starting
+point's first in the first and the third; on the hidden desktop, below
+normal priority, alone on the computer. Each run's PCSX2 folder was new, so
+each compiled the shaders of the scene as it met them, with both runtimes
+alike (`build\measure\g94\batch-cp.ps1`, `table-cp.ps1`, `results-cp.txt`;
+the logs `logs\cp<round>-rc-first-<base|final>-cp*`, each with its
+intervals and its pace).
+
+| Measure | Starting point, rounds 1, 2, 3 | This record's | Change |
+|---|---|---|---|
+| Frames handed on late, of 4,799 | 27, 25, 33 | 12, 12, 19 | −50.0% ± 3.9 (12.7 SE, runs 58% apart: inconclusive) |
+| Late by more than 1 ms | 18, 15, 23 | 7, 7, 9 | |
+| Late by more than 4 ms | 3, 2, 4 | 2, 1, 5 | |
+| Late by more than half a frame | 1, 0, 0 | 2, 1, 1 | |
+| Late by more than a whole frame | 0, 0, 0 | 0, 0, 0 | |
+| How late they were, ms in all | 53.5, 43.4, 65.7 | 32.9, 24.7, 48.8 | −35.8% ± 5.2 (6.9 SE, runs 98% apart: inconclusive) |
+| The longest interval, ms | 27.4, 23.4, 22.9 | 27.5, 29.6, 30.5 | +20.0% ± 10.1 (within 2 SE: inconclusive) |
+| 1% low, frames a second | 55.7, 56.4, 55.0 | 56.9, 57.5, 56.0 | +1.97% ± 0.17 (11.8 SE, runs 2.8% apart: inconclusive) |
+| The CPU thread's processor time, s | 63.32, 63.00, 62.93 | 56.19, 56.30, 56.28 | −10.82% ± 0.22 (48.5 SE, runs 0.6% apart) |
+
+- **Both runtimes kept the console's pace:** every stretch of 300 frames at
+  59.94 frames a second, and the 4,799 intervals added up to the console's
+  80.06 s to within 0.3 ms in every run: every frame that came late was
+  made up by the next. Every run was the session at every fingerprint
+  compared (1,290 of 4,796).
+- **Fewer frames late with this record's runtime** in each round, and late
+  for less time in all; by the request's rule both are inconclusive, since
+  its own three runs were further apart than the change. The difference is
+  in the frames late by little: by more than 1 ms, 7 to 9 against 15 to 23;
+  by more than 4 ms about as many with either (1 to 5 against 2 to 4). None
+  was late by a whole frame with either.
+- **Its longest late frames were not shorter:** by more than half a frame,
+  one or two in each run against one in one run. One of them, near frame
+  59,745, came in every round (22.7 to 29.6 ms) and never with the starting
+  point's runtime; run uncapped, the stretch's longest frame was the shorter
+  with this record's runtime (12.4 to 13.1 ms against 13.6 to 15.2). What
+  makes it late at the console's pace was not found.
+- **The CPU thread worked 10.8% less** over the scene at the console's pace
+  (its processor time counts the limiter's wait where the wait spins), as
+  it did uncapped (12.9%).
+- **The GS thread's longest frames,** as PCSX2 shows them, were 33 to 52
+  ms in the stretches where the game itself drew fewer new pictures (58.3
+  and 58.9 a second, 59.9 elsewhere), alike with both runtimes: PCSX2
+  counts only new pictures there (`SkipDuplicateFrames`).
+- **What it does not show:** the picture on a screen, the monitor's refresh
+  and the sound, which a window adds alike for both runtimes; and the runs
+  compiled the scene's shaders as they went, where the maintainer's folder
+  has them already.
+- **A seventh run, not one of the comparison's,** checked the options after
+  a last change to the pace file's first line, with the runtime the tree a
+  release is made from now has: this record's code on main's profile, not
+  on the timing's. It kept the console's pace with 4 frames late (by 0.7 to
+  2.2 ms), its longest interval 18.9 ms, its CPU thread 55.35 s, and none
+  late near frame 59,745. One run says nothing of how far a runtime's
+  profile moves its late frames; that was not looked into
+  (`logs\ck1-rc-first-main-cp*`).
+
+### The session's choices, for the maintainer to decide otherwise
+
+- **Late is more than half a millisecond over the console's frame:** 91 to
+  95% of each run's intervals were within 0.02 ms of it (their median,
+  16.6832 ms), and those up to half a millisecond over came with about as
+  many as far under (113 to 189 each way in a run), the next frame making
+  them up. The counts over 1 ms, 4 ms and half a frame are in the table
+  too.
+- **The scene's frames are the timing's, the renderer the dip's** (Vulkan
+  at 3x, as the window draws, where the timing drew at 1x); three rounds in
+  turns.
+- **The host's hook measures what the CPU thread hands on,** not what is
+  shown: a window's picture is drawn by the GS thread after it.
+- **Below normal priority on the hidden desktop,** as every batch here; the
+  window a player sees runs at normal priority in front.
+
+### The maintainer's answer (2026-12-19)
+
+This session brought them the check and four questions, each with a
+recommendation, and ended with the approval asked for:
+
+> 1. **Commit** the two options and the check's records to main […]? I
+>    recommend yes: the records rely on the options, and anyone can repeat
+>    the check with them.
+> 2. **Push** main to GitHub? I recommend yes. The website's page itself
+>    doesn't change.
+> 3. **The late frame near 59,745:** investigate it, at about 2 hours of
+>    the computer, or leave it? I recommend leaving it. It's one frame in
+>    80 seconds, made up right after, and the starting point has a hitch of
+>    the same size elsewhere.
+> 4. **The copies** in `build\measure\g94`, now 14.9 GB: delete the two
+>    unused Jak copies (2.3 GB) now and keep the rest until the next
+>    release? Last time this question had no answer. I recommend yes.
+>
+> Shall I commit these changes to main […], push main to GitHub, and
+> delete the two unused Jak copies in `build\measure\g94`?
+
+Their answer:
+
+> 1. Yes
+> 2. Yes
+> 3. Leave it
+> 4. Yes
+
+How it was read:
+
+- **1 and 2:** the host's two options, their test and these records
+  committed and pushed. The website's page repeats nothing they change.
+- **3:** the frame this record's runtime hands on late near frame 59,745
+  at the console's pace is left as it is; why it comes late is not looked
+  into.
+- **4:** C4's two count copies, of no use since C4 was not built
+  (`build\measure\g94\games\jak2-count` and `jak3-count`, 2.3 GB), are
+  deleted; the rest of `build\measure\g94`, 12.7 GB, is kept until the
+  next release.
 
 ## The request
 

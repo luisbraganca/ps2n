@@ -288,6 +288,8 @@ namespace
 		std::string pad_path; // a script of controller input for port 1
 		std::string pace_path; // -pace: the pace written down in a run without a window too (KeepPace)
 		u32 pace_from = 1; // first frame boundary for individual intervals, independent of KeepPace
+		std::string pace_intervals_path; // -pace-intervals: every interval -pace measured, with the frame it ends at
+		u32 console_pace_from = 0; // -console-pace-from: a run without a window held to the console's pace from this frame
 		std::string profile_path; // where the report of where the CPU thread's time went is written
 		std::string sample_profile_path; // where the same samples are written as a sampled profile of the compiled code, for clang
 		std::string code_size_path; // where the report of how much host code the compiled images became is written
@@ -474,6 +476,19 @@ namespace
 
 	void ReportFramePacing()
 	{
+		if (!s_options.pace_intervals_path.empty())
+		{
+			// Every interval measured, in the frames' order (-pace-intervals).
+			std::FILE* f = FileSystem::OpenCFile(s_options.pace_intervals_path.c_str(), "wb");
+			if (!f)
+				std::fprintf(stderr, "ps2n-host: cannot write %s\n", s_options.pace_intervals_path.c_str());
+			else
+			{
+				std::fputs("# Every interval -pace measured (ps2n-host -pace-intervals): the frame it ends at, its milliseconds.\n", f);
+				s_frame_pacing->ForEachInterval([f](u32 frame, double ms) { std::fprintf(f, "%u %.4f\n", frame, ms); });
+				std::fclose(f);
+			}
+		}
 		const auto p = s_frame_pacing->Finish();
 		if (!p.samples)
 		{
@@ -767,6 +782,16 @@ namespace
 			"                     each sample count up. longest_at is the ending frame.\n"
 			"  -pace-from <n>     With -pace, measure individual intervals from frame n.\n"
 			"                     The 300-frame log still covers the whole run.\n"
+			"  -pace-intervals <file>  With -pace, write every interval measured to this\n"
+			"                     file when the run ends, one line to a frame: the frame\n"
+			"                     it ends at and its milliseconds, in the frames' order.\n"
+			"  -console-pace-from <n>  A run without a window held to the console's pace\n"
+			"                     from frame n on, as a window holds it (PCSX2's frame\n"
+			"                     limiter); before it, as fast as the host goes. The\n"
+			"                     limiter starts at n, so the interval that ends at frame\n"
+			"                     n + 1 is longer than the others: with -pace, give\n"
+			"                     -pace-from n + 1 or later. An interval longer than the\n"
+			"                     console's frame is then a frame handed on late.\n"
 			"  -pad <file>        Controller input for port 1, from a script: one line for\n"
 			"                     each press, \"<frame> <input> [<frames held> [<value>]]\".\n"
 			"                     Inputs: up down left right triangle circle cross square\n"
@@ -986,6 +1011,8 @@ namespace
 				o.pad_path = argv[++i];
 			else if (is("-pace") && has_value)
 				o.pace_path = argv[++i];
+			else if (is("-pace-intervals") && has_value)
+				o.pace_intervals_path = argv[++i];
 			else if (is("-record") && has_value)
 				o.record_dir = argv[++i];
 			else if (is("-sessions") && has_value)
@@ -1041,10 +1068,11 @@ namespace
 				o.vu_report_path = argv[++i];
 			else if (is("-iop-report") && has_value)
 				o.iop_report_path = argv[++i];
-			else if ((is("-profile-from") || is("-pace-from") || is("-mark")) && has_value)
+			else if ((is("-profile-from") || is("-pace-from") || is("-mark") || is("-console-pace-from")) && has_value)
 			{
 				const bool mark = is("-mark");
 				const bool pace = is("-pace-from");
+				const bool console_pace = is("-console-pace-from");
 				const std::optional<u32> n = StringUtil::FromChars<u32>(argv[++i]);
 				if (!n || *n == 0)
 				{
@@ -1053,6 +1081,8 @@ namespace
 				}
 				if (mark)
 					o.marks.push_back(*n);
+				else if (console_pace)
+					o.console_pace_from = *n;
 				else if (pace)
 					o.pace_from = *n;
 				else
@@ -1542,6 +1572,16 @@ namespace
 			std::fputs("ps2n-host: -input and -memcards are for a run without a window\n", stderr);
 			return false;
 		}
+		if (o.window && o.console_pace_from)
+		{
+			std::fputs("ps2n-host: -console-pace-from is for a run without a window: a window keeps the console's pace throughout\n", stderr);
+			return false;
+		}
+		if (!o.pace_intervals_path.empty() && o.pace_path.empty())
+		{
+			std::fputs("ps2n-host: -pace-intervals needs -pace\n", stderr);
+			return false;
+		}
 		if ((!o.profile_path.empty() || !o.sample_profile_path.empty()) && (o.selftest || !ps2n::host::profile::Available()))
 		{
 			std::fputs("ps2n-host: -profile and -sample-profile are for a run of a program, and are not available on this platform yet\n", stderr);
@@ -1559,7 +1599,7 @@ namespace
 		// forward slashes, so every path is put in the platform's form here.
 		for (std::string* path : {&o.boot_path, &o.bios_path, &o.data_dir, &o.out_path, &o.times_path, &o.log_path, &o.capture_path,
 				 &o.bios_capture_path, &o.functions_ran_path, &o.trace_path, &o.trace_against_path, &o.sync_path, &o.sync_against_path,
-				 &o.frame_path, &o.pad_path, &o.pace_path, &o.stop_path, &o.swap_dir,
+				 &o.frame_path, &o.pad_path, &o.pace_path, &o.pace_intervals_path, &o.stop_path, &o.swap_dir,
 				 &o.profile_path, &o.sample_profile_path, &o.vu_report_path, &o.iop_report_path, &o.vu_programs_path, &o.vu_capture_path,
 				 &o.vu_step_counts_path, &o.iop_capture_path,
 				 &o.record_dir, &o.sessions_dir, &o.input_path, &o.memcards_dir, &o.patch_archive})
@@ -3982,6 +4022,15 @@ namespace
 			}
 			if (!s_options.pace_path.empty())
 				s_frame_pacing.emplace(s_options.max_frames);
+			// How fast the run went, which says which of the columns mean what they say.
+			const std::string how = s_options.window ? std::string(" in the window") :
+				s_options.console_pace_from ?
+				fmt::format(", without a window: as fast as the machine goes up to frame {}, so that only what the game drew and the "
+							"interpreted parts mean what they say there, and at the console's pace from there on, as a window holds "
+							"it (-console-pace-from)",
+					s_options.console_pace_from) :
+				std::string(", without a window: as fast as the machine goes, so only what the game drew and the interpreted parts "
+							"mean what they say");
 			std::fprintf(s_pace.file,
 				"# The pace this run kept, every %u frames (ps2n-host; docs/adr/0055)%s. Each line: the frame; the seconds\n"
 				"# since the first frame; the frames a second over the stretch that ends there (the console shows about 59.94\n"
@@ -3990,10 +4039,7 @@ namespace
 				"# a second in it, at the console's pace (new pictures, as PCSX2 counts them; -1 where it cannot tell); and\n"
 				"# the part of the EE's cycles, of the IOP's blocks and of the vector units' blocks carried out by an\n"
 				"# interpreter in it, in percent (code met for the first time, which closing the window compiles).\n",
-				kPaceEvery,
-				s_options.window ? " in the window" :
-								   ", without a window: as fast as the machine goes, so only what the game drew and the "
-								   "interpreted parts mean what they say");
+				kPaceEvery, how.c_str());
 		}
 		if (!s_options.pad_path.empty() && !LoadPadScript(s_options.pad_path))
 			return EXIT_ERROR;
@@ -4555,6 +4601,14 @@ void ps2n::host::OnGuestFrame()
 	s_latest_frame_time = now - s_menu_time;
 	if (s_frame_pacing && s_frames >= s_options.pace_from)
 		s_frame_pacing->Frame(s_frames, now);
+	if (s_options.console_pace_from && s_frames == s_options.console_pace_from)
+	{
+		// From here on, the console's pace, as a window keeps it: PCSX2's
+		// frame limiter. Its next wait is a whole frame from now, so the
+		// interval that ends at the next frame is longer than the rest.
+		VMManager::SetLimiterMode(LimiterModeType::Nominal);
+		std::fprintf(stderr, "ps2n-host: frame %u: held to the console's pace from here on\n", s_frames);
+	}
 	s_last_frame_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count());
 	if (s_frames == 1)
 	{

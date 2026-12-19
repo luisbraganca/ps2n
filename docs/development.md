@@ -228,6 +228,18 @@ visit to a level separate from a replay with that level already compiled.
   Ordinary stalls count in full. Without a positive interval the summary
   says `unavailable`.
 
+`-ConsolePaceFrom <n>` (Linux `--console-pace-from <n>`) holds a run
+without a window to the console's pace from frame n on, by PCSX2's frame
+limiter as a window has it, and lets it run as fast as it can before that.
+The limiter's first wait is a whole frame, so the interval that ends at
+frame n + 1 is longer than the rest: give `-PaceFrom` n + 1. Each interval
+is measured after the limiter's wait, where the frame has gone to the GS
+thread: at the console's pace it is one console frame, and a longer one is
+a frame handed on late. `-PaceIntervals <file>` (Linux `--pace-intervals
+<file>`) writes every interval measured, one line to a frame: the frame it
+ends at and its milliseconds. ADR 0094 counted Ratchet & Clank 2's late
+frames so (`build\measure\g94\batch-cp.ps1`).
+
 ### Timing and CPU profiles
 
 Speed: `scripts\windows\bench.ps1 -Bios <BIOS image> -Repeat 3` runs

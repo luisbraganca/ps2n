@@ -99,10 +99,19 @@ As of 2026-12-19. This section is replaced when it changes, never added to.
   inconclusive, compiled play as it was in all five. The module version
   stays 9. Committed and pushed at the maintainer's word, a release "Not
   yet"; Jak 3's slowest frames, 0.7% lower in the 1% low, taken as they are
-  ("Accept them"). Their "Ok" to a check in a window: Ratchet & Clank 2's
-  first visit, muted, on a copy, with both runtimes, to follow. The copies it
-  was measured on (`build\measure\g94`, 14.1 GB) stay until they say; the
-  tree a release is made from has main's profile again.
+  ("Accept them"). The check in a window they said "Ok" to, which the host
+  does not allow with a session run again, was made at the console's pace
+  without a window at their "b", with two new options of the host's
+  (`-console-pace-from`, `-pace-intervals`): Ratchet & Clank 2's first visit
+  kept the console's pace with both runtimes; with the new one fewer of its
+  frames came a little late (12 to 19 against 25 to 33 over half a
+  millisecond), about as many later, inconclusive by the request's rule.
+  The options and the check's records committed and pushed at their word;
+  the one frame the new runtime handed on late in every round left as it
+  is ("Leave it"). Of the copies it was measured on, the two of no use
+  were deleted at their word, the rest (`build\measure\g94`, 12.7 GB) kept
+  until the next release; the tree a release is made from has main's
+  profile again.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It

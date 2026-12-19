@@ -1731,4 +1731,14 @@ The numbers are the records' own; each is in the list below.
   visits in one game, less processor time in compiled play in none. The
   module version stays 9. At the maintainer's "1. Yes 2. Yes 3. Not yet 4.
   Ok 5. Accept them": committed and pushed; not released; a check in a
-  window to follow; Jak 3's slowest frames taken as they are.
+  window to follow; Jak 3's slowest frames taken as they are. The host does
+  not run a session again in a window: at their "b" the check was made
+  without one, held to the console's pace, with two new options of the
+  host's, `-console-pace-from` and `-pace-intervals`. Ratchet & Clank 2's
+  first visit kept the console's pace with both runtimes; with the new one
+  fewer of its frames came a little late (12 to 19 against 25 to 33), about
+  as many later, inconclusive by the request's rule; its CPU thread 10.8%
+  less busy at the console's pace. At their "1. Yes 2. Yes 3. Leave it 4.
+  Yes": the options and the check's records committed and pushed, the one
+  frame late in every round with the new runtime left as it is, the two
+  copies of no use deleted and the rest kept until the next release.

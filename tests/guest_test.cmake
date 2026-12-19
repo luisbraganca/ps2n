@@ -92,6 +92,10 @@
 #   PAD        a script of controller input for port 1 (ps2n-host -pad)
 #   PACE       a file for the pace the run keeps, every 300 frames (ps2n-host -pace)
 #   PACE_FROM  with PACE, the first boundary for individual frame timings
+#   PACE_INTERVALS  with PACE, a file for every interval measured, with the
+#              frame it ends at (ps2n-host -pace-intervals)
+#   CONSOLE_PACE_FROM  the run held to the console's pace from this frame on,
+#              as fast as it goes before it (ps2n-host -console-pace-from)
 #   PATCHES    the game's patches to apply (ps2n-host -patches: widescreen,
 #              fps, or both)
 #   PATCH_ARCHIVE  PCSX2's archive of patches to take the game's file from
@@ -482,6 +486,12 @@ if(DEFINED PACE AND NOT "${PACE}" STREQUAL "")
 	if(DEFINED PACE_FROM AND NOT "${PACE_FROM}" STREQUAL "")
 		list(APPEND limits -pace-from "${PACE_FROM}")
 	endif()
+	if(DEFINED PACE_INTERVALS AND NOT "${PACE_INTERVALS}" STREQUAL "")
+		list(APPEND limits -pace-intervals "${PACE_INTERVALS}")
+	endif()
+endif()
+if(DEFINED CONSOLE_PACE_FROM AND NOT "${CONSOLE_PACE_FROM}" STREQUAL "")
+	list(APPEND limits -console-pace-from ${CONSOLE_PACE_FROM})
 endif()
 set(ps2n_packaged FALSE)
 if(DEFINED INPUT AND NOT "${INPUT}" STREQUAL "")

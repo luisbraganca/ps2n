@@ -147,6 +147,12 @@ param(
     [string]$Pace = '',
     # With -Pace, start the frame-time percentiles and lows here. The pace file still starts at boot.
     [ValidateRange(1, 2147483647)][int]$PaceFrom = 1,
+    # With -Pace, every interval it measured written to this file at the run's end, with the frame it ends at
+    # (ps2n-host -pace-intervals).
+    [string]$PaceIntervals = '',
+    # Run again without a window: held to the console's pace from this frame on, as a window holds it, and as fast
+    # as it goes before it (ps2n-host -console-pace-from). 0: as fast as it goes throughout.
+    [ValidateRange(0, 2147483647)][int]$ConsolePaceFrom = 0,
     # A session played in the window, run again without one (step G13): its folder under
     # build\game\<name>\play\sessions. The run gets the session's controller, clock, memory cards and
     # NVRAM, as many frames as it had unless -Frames says otherwise, and the patches it was played with
@@ -286,6 +292,8 @@ if ($Play) {
     if ($Pad) { $hostArgs += @('-pad', (Resolve-Path -LiteralPath $Pad).Path) }
     if ($Pace) { $hostArgs += @('-pace', [IO.Path]::GetFullPath($Pace)) }
     if ($Pace -and $PaceFrom -gt 1) { $hostArgs += @('-pace-from', "$PaceFrom") }
+    if ($Pace -and $PaceIntervals) { $hostArgs += @('-pace-intervals', [IO.Path]::GetFullPath($PaceIntervals)) }
+    if ($ConsolePaceFrom -gt 0) { throw "-ConsolePaceFrom is for a run without a window: a window keeps the console's pace throughout." }
     if ($PSBoundParameters.ContainsKey('Frames')) { $hostArgs += @('-frames', "$Frames") }
     if ($PSBoundParameters.ContainsKey('Seconds')) { $hostArgs += @('-seconds', "$Seconds") }
     if ($FrameEvery -gt 0) { $hostArgs += @('-frame-every', "$FrameEvery") }
@@ -380,6 +388,8 @@ if ($Renderer -ne 'null') { $arguments += @("-DRENDERER=$Renderer", "-DUPSCALE=$
 if ($Pad) { $arguments += "-DPAD=$(ForCMake (Resolve-Path -LiteralPath $Pad).Path)" }
 if ($Pace) { $arguments += "-DPACE=$(ForCMake ([IO.Path]::GetFullPath($Pace)))" }
 if ($Pace -and $PaceFrom -gt 1) { $arguments += "-DPACE_FROM=$PaceFrom" }
+if ($Pace -and $PaceIntervals) { $arguments += "-DPACE_INTERVALS=$(ForCMake ([IO.Path]::GetFullPath($PaceIntervals)))" }
+if ($ConsolePaceFrom -gt 0) { $arguments += "-DCONSOLE_PACE_FROM=$ConsolePaceFrom" }
 if ($Sync) { $arguments += '-DSYNC=1' }
 if ($SyncAgainst) { $arguments += "-DSYNC_AGAINST=$(ForCMake ([IO.Path]::GetFullPath($SyncAgainst)))" }
 if ($Patches) { $arguments += "-DPATCHES=$Patches" }

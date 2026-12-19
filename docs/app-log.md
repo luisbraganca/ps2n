@@ -15320,7 +15320,8 @@ replay does not, was not tried.
   Killzone.
 - **Not looked at:** the game in a window at the console's pace, which any
   claim of a stutter a player sees needs; at the maintainer's "4. Ok" it
-  follows (below).
+  was to follow, and at their "b" it was made at the console's pace without
+  a window (below).
 - **The copies** in `build\measure\g94` (14.1 GB: the games' copies, the
   runtimes, the profiles, the logs; 112 MB more of the runs' outputs in
   `build\windows-clang\ps2n\tests\game\g94`) are kept until the maintainer
@@ -15338,3 +15339,69 @@ as they are; the copies, the sixth question unanswered, all kept. The tree a
 release is made from was built again with main's profile before the commit
 (`batch-restore.ps1`: 81 s, `ps2n-host.exe` 16,046,080 bytes; 16 functions
 without their counts, those ADR 0093 and this change touched).
+
+### The check at the console's pace (2026-12-19)
+
+The check in a window could not be made as offered: the host refuses a
+session run again with `-window`, and a window switches on the game's
+patches for the frame rate and the wide screen and the real clock. Of three
+ways put to the maintainer (a host mode that runs a session again in a
+window, about half a day; the same run without a window, held to the
+console's pace, about two hours; no check), they chose the second: "b".
+
+The host has two new options for it: `-console-pace-from <n>`, a run
+without a window held to the console's pace from frame n on by PCSX2's frame
+limiter, and `-pace-intervals <file>`, every interval `-pace` measured with
+the frame it ends at (`game.ps1 -ConsolePaceFrom`, `-PaceIntervals`;
+`game.sh` too). An interval is measured where the frame has gone to the GS
+thread, after the limiter's wait: at the console's pace each is one console
+frame, 16.683 ms here, and one over it by more than half a millisecond is a
+frame handed on late.
+
+Ratchet & Clank 2's first visit, frames 59,701 to 64,500, drawn with Vulkan
+at three times the console's resolution, the VU thread on, three rounds in
+turns with both runtimes built again with the options, each on its own
+profile (`build\measure\g94\batch-cp.ps1`, `table-cp.ps1`,
+`results-cp.txt`):
+
+| Measure | Starting point, rounds 1, 2, 3 | ADR 0094's | Change |
+|---|---|---|---|
+| Frames handed on late, of 4,799 | 27, 25, 33 | 12, 12, 19 | −50.0% ± 3.9 (12.7 SE, runs 58% apart: inconclusive) |
+| Late by more than 1 ms | 18, 15, 23 | 7, 7, 9 | |
+| Late by more than 4 ms | 3, 2, 4 | 2, 1, 5 | |
+| Late by more than half a frame | 1, 0, 0 | 2, 1, 1 | |
+| Late by more than a whole frame | 0, 0, 0 | 0, 0, 0 | |
+| How late they were, ms in all | 53.5, 43.4, 65.7 | 32.9, 24.7, 48.8 | −35.8% ± 5.2 (6.9 SE, runs 98% apart: inconclusive) |
+| The longest interval, ms | 27.4, 23.4, 22.9 | 27.5, 29.6, 30.5 | +20.0% ± 10.1 (within 2 SE: inconclusive) |
+| 1% low, frames a second | 55.7, 56.4, 55.0 | 56.9, 57.5, 56.0 | +1.97% ± 0.17 (11.8 SE, runs 2.8% apart: inconclusive) |
+| The CPU thread's processor time, s | 63.32, 63.00, 62.93 | 56.19, 56.30, 56.28 | −10.82% ± 0.22 (48.5 SE, runs 0.6% apart) |
+
+Both runtimes kept the console's pace: every stretch of 300 frames at 59.94
+frames a second, the scene's 4,799 intervals within 0.3 ms of the
+console's 80.06 s; every run was the session at every fingerprint compared.
+With ADR 0094's runtime fewer frames came a little late, about as many by
+more than 4 ms, and one or two by more than half a frame in each run
+against one in one run: one of them near frame 59,745 in every round (22.7
+to 29.6 ms), never with the starting point's, though uncapped that
+stretch's longest frame was the shorter with ADR 0094's. Its cause was not
+found. By the request's rule the counts are inconclusive; the CPU thread's
+10.8% less processor time over the scene, which counts the limiter's
+spinning, is settled. The GS thread's longest frames as PCSX2 shows them,
+33 to 52 ms, fall where the game itself drew fewer new pictures, alike with
+both: PCSX2 counts only new pictures there. Each run compiled the scene's
+shaders as it met them, with both alike; the maintainer's folder has them
+already. The tree a release is made from was built again with main's
+profile after the runs (`batch-restore.ps1`). A seventh run, after a last
+change to the pace file's first line, with that tree's runtime (ADR 0094's
+code on main's profile): 4 frames late, by 0.7 to 2.2 ms, its longest
+interval 18.9 ms, none late near frame 59,745; one run, not one of the
+comparison's, and what a runtime's profile does to its late frames was not
+looked into. Every test passed on both systems with the options (1,695 in
+each development tree, 1,775 and 1,774 in a release's), none skipped.
+
+The maintainer's answer to the four questions that followed (ADR 0094 has
+them): "1. Yes 2. Yes 3. Leave it 4. Yes". The options and these records
+committed and pushed; the frame late near 59,745 left as it is, its cause
+not looked into; C4's two count copies (`build\measure\g94\games\jak2-count`,
+`jak3-count`) deleted, 2.3 GB given back, and the rest of
+`build\measure\g94` (12.7 GB) kept until the next release.
