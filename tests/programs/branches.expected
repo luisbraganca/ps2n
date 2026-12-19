@@ -1,0 +1,31 @@
+-- TEST BEGIN
+j T D
+jal T D
+jr T D
+jalr, link in ra T D
+jalr, link in t8 T D
+jalr, no link T D
+jalr, link in its own target register T D
+bltzal ra, ra negative before N D
+bltzall ra, ra negative before N -
+bgezall ra, ra negative before T D
+bc1t, C set T D
+bc1t, C clear N D
+bc1f, C clear T D
+bc1f, C set N D
+bc1tl, C set T D
+bc1tl, C clear N -
+bc1fl, C clear T D
+bc1fl, C set N -
+bc0t, CPCOND0 holds T D
+bc0f, CPCOND0 holds N D
+bc0fl, CPCOND0 holds N -
+bc0t, CPCOND0 does not hold N D
+bc0tl, CPCOND0 does not hold N -
+bc0f, CPCOND0 does not hold T D
+bc2f, VU1 not running T D
+bc2t, VU1 not running N D
+bc2fl, VU1 not running T D
+bc2tl, VU1 not running N -
+the loop's delay slots added 00888800
+-- TEST END

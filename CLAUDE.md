@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-18. This section is replaced when it changes, never added to.
+As of 2026-12-19. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -82,6 +82,27 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
   touched. The copies it was checked on are deleted; the other session's
   `build\measure\play93` is kept until the next release, the setup for timing
   the first visit again.
+- **On `main`, not released: ADR 0094** (2026-12-19), the
+  maintainer's request: first visits smoother and compiled play lighter in
+  Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and Killzone, each held
+  to its own starting point, `9f6d6eb`. Three changes to the EE's
+  interpreter and dispatcher (`runtime/ee_provider.cpp`): where a compiled
+  label would only hand its block to the interpreter, the dispatcher carries
+  the block out itself; a branch that ends a block, and a step that only
+  takes its time, have functions of their own. Two test programs
+  (`branches`, `entries`) and `game.ps1 -Trace`. Every test on both systems
+  passing (1,695 in each development tree, 1,775 and 1,774 in a release's),
+  none skipped; the scenes the same at every event test as with the
+  starting point's runtime. Over six rounds in turns, settled: Ratchet &
+  Clank 2's first visit 12.7% less time, its slowest 1% of frames 13%
+  faster, and Jak 3's first visit's CPU thread 4.0% less; the rest
+  inconclusive, compiled play as it was in all five. The module version
+  stays 9. Committed and pushed at the maintainer's word, a release "Not
+  yet"; Jak 3's slowest frames, 0.7% lower in the 1% low, taken as they are
+  ("Accept them"). Their "Ok" to a check in a window: Ratchet & Clank 2's
+  first visit, muted, on a copy, with both runtimes, to follow. The copies it
+  was measured on (`build\measure\g94`, 14.1 GB) stay until they say; the
+  tree a release is made from has main's profile again.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
@@ -197,10 +218,11 @@ As of 2026-12-18. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,611 in the development trees on both systems; 1,689 (Windows)
-  and 1,688 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-18, with ADR 0093's `revisit`; 1,569, 1,646 and 1,645 in
-  the trees 0.12 was made from). Since ADR 0082 the trees a release is made
+- **Tests:** 1,695 in the development trees on both systems; 1,775 (Windows)
+  and 1,774 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-19, with ADR 0094's `branches` and `entries`; 1,611,
+  1,689 and 1,688 with ADR 0093's `revisit`; 1,569, 1,646 and 1,645 in the
+  trees 0.12 was made from). Since ADR 0082 the trees a release is made
   from have the `modules-swapped` kind, a test for each program; since ADR
   0084 `unit/host` holds the notice's rule.
 - **Speed, as 0.12 has it,** on the maintainer's sessions, against stock PCSX2

@@ -14929,3 +14929,412 @@ website with it; no release for now ("Not yet"), so their game folders keep
 102 MB) and the runs' outputs in `build\windows-clang\ps2n\tests\game\t93`
 (263 MB). The scripts and logs of `build\measure\t93` are kept, and the other
 session's `build\measure\play93` until the next release.
+
+## First visits smoother, compiled play lighter, in five games (ADR 0094)
+
+The maintainer sent this session a request of their own (ADR 0094, quoted there
+whole): fewer long frames on a first visit and less processor time in compiled
+play, in Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and Killzone, each held
+to its own starting point; ten scenes, a baseline, profiles, one change at a time,
+checks, and paired rounds. Everything below ran on copies in `build\measure\g94`
+(its scripts: `setup94.ps1` makes the copies and the baseline's runtime,
+`runs94.ps1` runs scenes in turns and writes `results94.txt`, `build94.ps1`
+builds a runtime of the working tree as a release's, `analyze94.ps1` pairs the
+rounds; its notes: `notes94.md`).
+
+### The scenes and the starting point (2026-12-18)
+
+The starting point is `9f6d6eb`, the working tree clean: its runtime built in
+the tree a release is made from, with link-time optimization and the profile
+of play counted on that code (`build\measure\play93\play.profdata`, the seven
+training runs of `build\pgo\training.txt`; one function's counts out of date,
+`GSTextureCache::Move`, as in every build since ADR 0091), kept as
+`g94\runtimes\base`. Each scene is a recording run again from boot without a
+window, Vulkan at 1x, uncapped, the VU thread on as the games are played, the
+CPU thread's frame times kept from the scene's first frame (`-Pace`,
+`-PaceFrom`), and each thread's processor time at the scene's two ends
+(`-Marks`):
+
+| Game | Recording, frames | First visit: the folder as it was before | Compiled |
+|---|---|---|---|
+| Ratchet & Clank 2 | `20261217-111918`, 59,700 to 64,500 | the whole session's modules, then at frame 54,000 the opening's and the first compile at the menu's (`play93\warm`, `play93\first`) | the whole session's modules throughout |
+| Jak II | `20261214-224855`, 19,500 to 22,500 (50 Hz) | its opening alone, its folder before that session (`games\jak2-before`) | their folder's modules (`games\jak2`) |
+| Jak 3 | `20261214-214206`, 90,000 to 102,000 | its opening, the eight sessions before and the compiles at the menu before that session's of 21:43 (`games\jak3-before`) | their folder's (`games\jak3`) |
+| Gran Turismo 3 | `20261215-093955`, 9,600 to 14,400 | a new player's: a folder made by 0.12's wizard from the disc, its opening played and compiled (`PS2Native\games\Gran Turismo 3 - A-Spec`) | their folder's (`games\gt3`) |
+| Killzone | `20261117-221825`, 6,700 to 9,300 | a new player's, made the same way | their folder's (`games\killzone`) |
+
+Neither Gran Turismo 3 recording the request names has a first visit (the
+first's scene interpreted 1.2% of the EE's cycles, the second's none, and the
+folder predates the wizard's opening), nor do Killzone's sessions, runs of its
+controller script: their first visits are a new player's. Gran Turismo 3's
+scene is a timed lap from end to end (the pictures at 9,600, 10,800, 12,000 and
+13,200: 150 to 200 km/h). Its other recording's frames 90,300 to 91,500 were run
+too, and its frames 15,050 to 91,500, license tests, profiled as "a longer
+racing segment".
+
+**The baseline** (`logs\v1-*`, one run of each scene, 2026-12-18 evening; the
+scene's seconds, each thread's processor time over it, the slowest 1% of the CPU
+thread's intervals as frames a second and how many intervals that is, the
+longest interval):
+
+| Scene | Scene s | CPU s | VU s | GS s | 1% low (intervals) | Longest ms | Interpreted in the scene |
+|---|---:|---:|---:|---:|---|---:|---|
+| Ratchet & Clank 2, first visit | 61.79 | 59.97 | 8.79 | 14.28 | 55.3 (48) | 20.3 | EE 68.3%, VU 1.6% |
+| Ratchet & Clank 2, compiled | 20.65 | 20.10 | 7.74 | 13.49 | 155.3 (48) | 7.2 | none |
+| Jak II, first visit | 12.55 | 11.65 | 4.51 | 9.80 | 147.2 (30) | 7.8 | EE 1.3%, IOP 3.9% |
+| Jak II, compiled | 11.94 | 10.82 | 4.44 | 9.79 | 144.4 (30) | 8.9 | none |
+| Jak 3, first visit | 87.23 | 79.40 | 37.99 | 79.58 | 72.0 (120) | 20.5 | EE 20.7% |
+| Jak 3, compiled | 82.14 | 62.34 | 37.42 | 79.71 | 72.1 (120) | 17.9 | none |
+| Gran Turismo 3, first visit | 14.93 | 12.56 | 7.53 | 10.10 | 176.7 (48) | 6.6 | EE 0.08%, VU 0.8% |
+| Gran Turismo 3, compiled | 13.94 | 11.50 | 7.24 | 9.96 | 182.3 (48) | 6.7 | none |
+| Killzone, first visit | 30.50 | 16.66 | 29.86 | 11.34 | 37.8 (26) | 33.6 | VU 93.7%, IOP 0.3% |
+| Killzone, compiled | 15.75 | 15.32 | 9.58 | 8.45 | 102.2 (26) | 15.0 | none |
+
+Every run was the session at every fingerprint compared, and every run of a
+scene had the same EE cycles; Jak 3's held to its recording through frame
+102,000, past the 60,000 frames earlier checks stopped at. No stretch of 300
+frames was under 99% of the console's pace in any scene: uncapped, this
+computer runs every stretch faster than the console, so a first visit's long
+frames show only in the slowest intervals. The thread that sets the pace is the
+CPU thread but in Jak 3 (the GS thread's 79.6 s of 82 to 87 s, first visit and
+compiled alike) and in Killzone's first visit (the VU thread's 29.9 s of 30.5 s,
+VU1's micro code interpreted). Gran Turismo 3's new player meets almost nothing
+new in the scene once the opening is compiled (0.08% of the EE's cycles): its
+first visit is close to unavailable, and is reported as it is.
+
+### Where the time went (2026-12-18 and 19)
+
+The CPU thread sampled from each scene's first frame (`-TimeProfile
+-ProfileFrom`; `logs\p1-*-profile.txt`, `p21` for Ratchet & Clank 2's first visit
+with the runtime's own symbols), the copies of Jak II, Jak 3, Gran Turismo 3 and
+Killzone compiled again with line tables (`games\*-lt`; Ratchet & Clank 2's copy
+could not be, its folder having no toolchain). Shares of the CPU thread's
+samples:
+
+- **Ratchet & Clank 2, first visit:** `OtherStep`, the interpreter's step for
+  what is not a plain instruction, 17.8%, nearly all of it a block's last
+  branch with its delay slot (`RunRecBranch`); the dispatcher
+  (`ProviderExecute`) 10.5%; `RunRecBlock` 9.1%; VU0's provider 4.5%;
+  `blockAsk` 2.4%; `InterpretAtLabel` 1.6%. The level's code lies over the
+  compiled executable's: block after block, the dispatcher entered a compiled
+  function whose label only handed the block back to the interpreter.
+- **Ratchet & Clank 2, compiled:** VU0's provider 11.9%: of its 2.0 G runs 1.3 G
+  were a wait passed at once, whose share is mostly saving and restoring
+  registers around the run (1.5%), the status flags (1.8%), the division of the
+  turn (0.6%) and the test that the program stays (1.0%); the compiled micro
+  code 10.9%; `cop2Instruction` 3.3%; the event test 8.9% (the VU thread's wake
+  1.4%); the mixer 7.9%. The transfers compiled code handed to the runtime with
+  VU0 running: 1.98 G over the run.
+- **Jak II, compiled:** `askAbout` 2.2% (the four-word compares 1.24%, most of it
+  at the compare that waits for the loads of the guest's memory; the last words
+  one at a time 0.35%; the record 0.29%); the event test 8.1%; VU0 3.7% (no
+  waits passed at once); the dispatcher 1.2%; the mixer 9.8%; waiting at the
+  vsync 10.2%.
+- **Jak 3:** first visit, `OtherStep` 6.5%, `ProviderExecute` 3.2%,
+  `RunRecBlock` 2.2%; compiled, waiting for the GS thread 24.6%, the runtime
+  8.3%, `askAbout`'s one-word tail 0.30%.
+- **Gran Turismo 3,** the scene and frames 15,050 to 91,500 of the other
+  recording (76,450 frames of license tests): the event test 10.9 to 12.7%, of
+  it the VU thread's wake 2.2 to 2.7%; the mixer 10.8 to 11.6%; the IOP 10.6 to
+  11.4% (its compiled code 8.7 to 9.5%, its provider 1.9 to 2.0%); waiting 24 to
+  25%.
+- **Killzone, compiled:** the game's code 57% (its block starts 6.7% and ends
+  3.7% of the run, loads 14.2%, the FPU 8.3%); the event test 6.4%; the IOP
+  12.4%; VU0 2.6%. With VU1 on the CPU thread (`pv1`): the scene 25.15 s
+  against 15.75 s; the game's code 37.5%, VU1's compiled micro code 24.6% (2.87
+  M runs, 715 M blocks), finding VU1's program at a start or a jump
+  (`SearchProg`, `JumpTo`) 5.4%, the event test 4.3%, `mVU_XGKICK_` 4.1%.
+- **Killzone, first visit,** VU1 on the CPU thread (`pv1`, 45.9 s): the runtime
+  64%, the VU interpreter's blocks 12.5%. Counted step by step
+  (`logs\pc1-kz-first-vu-steps.txt`): of the run's 22.8 G interpreted VU1
+  steps, 34.3 a block, `ViAddK` then `LoadQ` 827 M times and `EaH` then
+  `ViAddK` 909 M: the three together at most 3.6%.
+
+The event test and the mixer are PCSX2's code (`_cpuEventTest_Shared`,
+inlined into the runtime's `eventTest`; `spu2Mix`).
+
+### What was tried (2026-12-18 and 19)
+
+The candidates were made in one build (`runtimes\cand`), each switched off by
+an environment variable (`PS2N_TRIAL_OFF`, read once), so that the first
+screening compared a candidate with the same binary without it, profile and
+all; the switches were taken out of the code before the checks.
+
+- **C1, the dispatcher carries out a block a compiled label would only hand to
+  the interpreter** (`runtime/ee_provider.cpp`: `s_cache_interprets`,
+  `InterpretedAtEntry`, `ProviderExecute`). ADR 0093 keeps the answer to
+  interpret with the block (`Block::told`), and the label then goes straight to
+  `RunRecBlock`; but the dispatcher still entered the function to reach the
+  label, and the function returned to the dispatcher after the block. Now
+  `InterpretAtLabel` marks the dispatcher's table where it ran a block, and the
+  dispatcher, at such a place, carries the block out itself when what the block
+  was told still holds (the same image, the function body, the images in use),
+  counted as the label counts it (the label's count of blocks carried out
+  instead, `blocks_interpreted_at_labels`), the block it goes on to remembered as
+  after the interpreter's own. Anything else enters the function as before.
+- **C2, a branch that ends a block, carried out by a function made for its
+  instruction** (`BranchStep<op>`, `BranchEnd`, `BranchFnOf`, `MakeForm`). The
+  general step (`OtherStep`) went through `RunRecBranch`'s switch on the
+  instruction, then the delay slot's general step (`RunRecStep`). Now the
+  branch's own function counts the time through the branch, writes the link
+  first, reads the condition, and goes on to the delay slot's own step's
+  function, whatever it is (a plain one, a transfer's, `OtherStep`); a likely
+  branch not taken passes over its delay slot, uncounted, as
+  `RunRecBranch` does. `BranchEnd` follows the delay slot: the PC the branch
+  decided, the idle loop where PCSX2's recompiler takes one (a branch to the
+  block's own start with its target in the instruction, `kIdleLoop`,
+  `WaitLoop` on), else the block's end with its event test. Only a branch that
+  is the block's last step, or the last but its delay slot, is made so.
+- **C2b, a step that only takes its time** (`CostOnlyStep`: the word 0, `NOP`,
+  in a delay slot or not, and a `DI` outside one, whose effect a later step
+  carries out) goes on to the next step without the general step's tests, its
+  eighths counted where the next step counts them.
+- **C3, VU1's address, register advance and vector load in one step** of the VU
+  interpreter (`EaH`, `ViAddK`, `LoadQ`; its diff kept as
+  `g94\c3-lqi-triple.diff`).
+- **C5a, VU0's runs kept out of line** (`Runner::Run` not inlined into
+  `Provider::Execute`, `runtime/vu_interp.cpp`).
+- **C4, `askAbout`'s words compared as the first four and the last four,** for
+  blocks of five to eight words: weighed on the profiles, not built.
+
+The screening (`logs\s1-*`, `s2-*`, two rounds; `runtimes\cand` built with
+play93's profile, in which `ProviderExecute` and `InterpretAtLabel` lost their
+counts, both sides alike):
+
+| Scene | All on | C1 off | C2 off | All off |
+|---|---|---|---|---|
+| Ratchet & Clank 2, first visit, s | 53.64, 53.55 | 58.61 | 58.19 | 63.69, 63.55 |
+| Its 1% low, fps | 62.84, 63.05 | 58.06 | 58.49 | 53.33, 53.67 |
+| Killzone, first visit, s | 30.82, 31.41 | | | 30.70, 30.83 |
+| Its VU thread, s | 29.96, 30.38 | | | 29.84, 29.94 |
+| Jak II, first visit, s | 12.53, 12.55 | | | 12.57, 12.59 |
+
+C1 and C2 each took about 8% off Ratchet & Clank 2's first visit, together
+15.8%. C3 gained nothing in Killzone's first visit, where only it could act (the
+scene's EE code is compiled): the VU thread took as long or longer. At most
+3.6% of the steps were its three, and it was dropped.
+
+**C5a** was timed as its own runtime against the same code without it
+(`runtimes\c12` and `c125`, both with play93's profile; `logs\r1-*`, `r2-*`):
+Ratchet & Clank 2 compiled, the CPU thread 19.08 and 19.07 s without it, 19.81
+and 19.64 s with it (3.4% more over two rounds); Jak II compiled 9.96 s and 10.37
+s (4.2% more, one round). Keeping `Runner::Run` out of line changed
+`Provider::Execute`'s shape, which lost its counts of the profile with it (clang
+inlines before it counts); and the slowdown in Jak II is larger than VU0's whole
+share there. Its best case was the 1.5% of saving and restoring registers in
+Ratchet & Clank 2's compiled scene. Dropped, without a profile of its own: not
+resolved.
+
+**C4** was not built. Its count copies (`g94\games\jak2-count`, `jak3-count`)
+could not compile their trial counter: a folder's own compile links its modules
+without a C library (`/NODEFAULTLIB`). The profiles bound it anyway: the one-word
+tail it would remove is 0.35% of Jak II's compiled scene and 0.30% of Jak 3's,
+under what three paired rounds resolve, whatever share the blocks of five to
+eight words have; the four-word compares cost more, but most of that is the wait
+for the guest's memory, which a first-and-last compare reads too.
+
+**Not tried:** chaining the blocks C1 carries out to one another (with C1 and
+C2, Ratchet & Clank 2's run to the visit's end entered the dispatcher 864 million
+times, the dispatcher 13.4% of the visit's samples; at most 2 to 3% to gain);
+PCSX2's event test and mixer (PCSX2's code: a patch, at the maintainer's word,
+ADR 0050; ADR 0078 measured the cheap changes there); finding VU1's program
+(5.4% with VU1 on the CPU thread; it tells programs apart as PCSX2's microVU
+does); Killzone's first visit, which is VU1's micro code interpreted until a
+compile after the session; and Killzone's idle loop, left as it is.
+
+### The checks (2026-12-19)
+
+- **Two programs of their own** in `tests/programs`, with what PCSX2's
+  recompiler and its interpreter make of them (there is no console
+  recording): `branches`, the branches and jumps the console-recorded tests
+  leave out, taken and not, their delay slots carried out or passed over, and
+  a loop of them with an `EI` in each round, so that the event tests fall
+  where the cycles counted for the slots passed over put them; `entries`, a
+  function whose words change after it was compiled, called 20,000 times and
+  entered from the dispatcher at each label (80,003 blocks carried out at
+  labels in the compiled kind). 42 tests each in a development tree, 43 in a
+  release's. In their first run `branches` failed in its four kinds alike: it
+  printed no space where the expected file had one, every letter as
+  expected; the program was corrected.
+- **The focused tests** (`batch-t.ps1`): the two, `selfmod`, `revisit`,
+  `overlay`, `samestart`, `levels`, `vuwait` and `countcarry` in every kind,
+  the interpreters' kinds, the console-recorded branch tests (the EE's, its
+  FPU's, VU's lower instructions') and the VU self-tests: 504, every one
+  passed.
+- **Every test,** the trees built again (`batch-s2.ps1`): Windows, 1,695 in the
+  development tree (882 s) and 1,775 in the module tree (861 s); Linux inside
+  WSL 2 (Ubuntu 22.04), the working tree synced, 1,695 and 1,774 (508 s and
+  537 s); the tools tree's four unit tests beside each. Every one passed, none
+  skipped, none not run.
+- **The scenes in a deterministic configuration** (`batch-f.ps1`, its gate;
+  `runs94.ps1 -Gate`): VU1 on the CPU thread, `game.ps1 -Trace NUL` (the run
+  ends with a fingerprint of the registers at every event test), the picture
+  and the sound every 300 frames or more, the EE's cycles. The starting
+  point's runtime and the new one ran the same in all seven runs where the
+  changes act or could, every picture and sound with them:
+
+  | Scene | Event tests | Fingerprint of the run | Pictures and sounds |
+  |---|---|---|---|
+  | Killzone, first visit and compiled | 91,565,734 | `5F90D1A482F2F254` | 31 each |
+  | Gran Turismo 3, first visit | 87,842,706 | `0FE568AD91C196A9` | 48 each |
+  | Jak II, first visit and compiled | 187,118,807 | `6D9B45F42B24A21E` | 38 each |
+  | Jak 3, first visit | 269,779,293 | `072B9E8DEA2C7FC9` | 57 each |
+  | Ratchet & Clank 2, first visit | 811,065,607 | `3953061C3686FBB0` | 54 each |
+
+  A scene's first visit and its compiled play are the same run, so the
+  fingerprints are the same: the modules change where code runs, not what it
+  does.
+- **Against the reference interpreter** (`batch-ref.ps1`): the new runtime
+  with `-interpreters reference-ee`, in which none of the three changes acts,
+  against itself as built: Jak II's and Ratchet & Clank 2's first visits the
+  same at every event test, picture and sound. With the trace, Ratchet's
+  first visit took 170.0 s so, 141.3 s with the starting point's runtime and
+  133.5 s with the new one.
+- **With the VU thread on, as the games are played** (batch-f, its looks;
+  `runs94.ps1 -Look`): all ten scenes, both runtimes, each run the session
+  at every fingerprint, the same EE cycles, the same pictures and sounds (31
+  to 57 of each). Taking the pictures holds frames up: these runs are not
+  timed.
+- **The upgrade path** (`batch-u.ps1`): a PS2Native folder made from the
+  module tree, and a whole copy of their Jak II folder as 0.12 left it,
+  brought up to date by `update-games.ps1`'s parts saves, update, remake,
+  check and again. The wizard: "Made with another build of PS2Native 0.12.
+  Brought up to date (PS2Native 0.12), what its game is made with as it
+  was." The compile before play: "nothing new: the modules have all the
+  sessions met", the four modules kept. 900 frames of `20261216-133504`: the
+  session at 18 of 18 fingerprints. Asked again: "Up to date." The 24 files of
+  its sessions and memory cards, hashed before and after: every one the same.
+  `work\count-again.txt` (0.12's, as its update left it) there before and
+  after: the profile of play is counted again after the next session of 3
+  minutes, which needs a window, and was not played here.
+
+### Timed (2026-12-19)
+
+Alone on the computer, after the checks (`batch-f.ps1`'s rounds, which
+`batch-tf.ps1` started after the focused tests, its log `batch-tf.log`; then
+`batch-more.ps1`; Gran Turismo 3's own scene `batch-g3.ps1` and
+`batch-g3w.ps1`). Each scene's session from boot, the same modules on both
+sides, uncapped, Vulkan at 1x, the VU thread on; the starting point's
+runtime (`runtimes\base`, 16,032,256 bytes, play93's profile) and the new one
+(`runtimes\final`, 18,687,488 bytes, its own profile, `final.profdata`) in
+turns: three rounds (tag `t`, the starting point's first in rounds 1 and 3),
+and three more, the new one first in rounds 1 and 3 (tag `w`), for every
+scene but Ratchet & Clank 2's first visit, which three settled. Paired
+changes (new over starting point, less one), their mean and its standard
+error as `time-turns.ps1` has them, and how far apart one runtime's own runs
+were in each measure, its largest over its smallest, the larger of the two
+(`table94.ps1 -Tag t,w`, `table.md`; `analyze94.ps1 -Tag t,w`,
+`analysis.txt`). Inconclusive, as the request has it ("within two standard
+errors of zero or comparable to baseline variation"): within two standard
+errors of none, or no larger than that spread.
+
+| Scene | Rounds | Scene, s | CPU thread, s | 1% low, frames a second | Every run |
+|---|---|---|---|---|---|
+| Ratchet & Clank 2, first visit | 3 | 57.62 → 50.29, −12.72% ± 0.35 (36.2 SE, runs 1.2% apart) | 56.84 → 49.51, −12.91% ± 0.21 (60.9 SE, runs 0.7% apart) | 58.1 → 65.7, +13.01% ± 0.22 (59.5 SE, runs 2.3% apart) | the session; EE cycles the same (6 runs) |
+| Ratchet & Clank 2, compiled | 6 | 19.44 → 19.47, +0.19% ± 0.32 (within 2 SE: inconclusive) | 19.11 → 19.11, −0.00% ± 0.17 (within 2 SE: inconclusive) | 157.2 → 156.3, −0.57% ± 1.40 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Jak II, first visit | 6 | 11.71 → 11.62, −0.69% ± 0.22 (3.1 SE, runs 1.8% apart: inconclusive) | 10.70 → 10.64, −0.64% ± 0.15 (4.1 SE, runs 1.5% apart: inconclusive) | 143.4 → 143.5, +0.13% ± 1.27 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Jak II, compiled | 6 | 11.17 → 11.16, −0.09% ± 0.46 (within 2 SE: inconclusive) | 9.85 → 9.84, −0.01% ± 0.19 (within 2 SE: inconclusive) | 142.0 → 142.7, +0.46% ± 0.53 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Jak 3, first visit | 6 | 84.03 → 83.26, −0.92% ± 0.17 (5.2 SE, runs 1.2% apart: inconclusive) | 76.20 → 73.19, −3.95% ± 0.21 (19.2 SE, runs 1.1% apart) | 73.5 → 73.0, −0.69% ± 0.28 (2.5 SE, runs 1.2% apart: inconclusive) | the session; EE cycles the same (12 runs) |
+| Jak 3, compiled | 6 | 80.42 → 80.54, +0.14% ± 0.20 (within 2 SE: inconclusive) | 59.55 → 59.66, +0.18% ± 0.07 (2.7 SE, runs 1.4% apart: inconclusive) | 72.8 → 72.7, −0.17% ± 0.46 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Gran Turismo 3, first visit | 6 | 14.94 → 14.91, −0.17% ± 0.26 (within 2 SE: inconclusive) | 11.73 → 11.72, −0.04% ± 0.21 (within 2 SE: inconclusive) | 160.7 → 161.1, +0.22% ± 1.05 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Gran Turismo 3, compiled | 6 | 13.87 → 13.84, −0.16% ± 0.20 (within 2 SE: inconclusive) | 10.71 → 10.70, −0.05% ± 0.22 (within 2 SE: inconclusive) | 169.3 → 169.3, +0.05% ± 1.38 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Gran Turismo 3, its own scene, compiled | 6 | 7.65 → 7.64, −0.05% ± 0.39 (within 2 SE: inconclusive) | 3.72 → 3.71, −0.10% ± 0.26 (within 2 SE: inconclusive) | 98.7 → 100.0, +1.64% ± 1.29 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Killzone, first visit | 6 | 30.11 → 30.17, +0.18% ± 0.38 (within 2 SE: inconclusive) | 15.74 → 15.68, −0.38% ± 0.27 (within 2 SE: inconclusive) | 38.2 → 37.9, −0.85% ± 0.61 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+| Killzone, compiled | 6 | 14.81 → 14.72, −0.59% ± 0.51 (within 2 SE: inconclusive) | 14.46 → 14.38, −0.59% ± 0.41 (within 2 SE: inconclusive) | 103.9 → 103.3, −0.62% ± 1.13 (within 2 SE: inconclusive) | the session; EE cycles the same (12 runs) |
+
+- Ratchet & Clank 2's first visit, the request's slow frames (the stretches
+  ending at 63,600 and 63,900): with the starting point's runtime 69.7 to
+  70.5 and 68.2 to 68.7 frames a second, with the new one 78.8 to 79.9 and
+  77.2 to 78.3; the EE interpreted 82.0% and 84.7% of its cycles there with
+  both. Its 99th percentile 11.3% shorter (26.2 standard errors).
+- Jak 3's first visit: the 99th percentile 1.11% longer (3.2 standard
+  errors; its runs up to 1.08% apart), the GS thread +0.59% (3.6; 1.01%).
+  Its 1% low round by round: −0.25, −1.43, −1.61% (tag t), −0.02, −0.16,
+  −0.67% (tag w). Its stretches under 135 frames a second (with the starting
+  point's runtime): −0.45, −0.82, −1.01, −0.02, −0.31, −1.39%; those over
+  148: +2.52, +2.43, +1.57, +2.14, +2.64, +1.73%. The GS thread's processor
+  time in the gates, VU1 on the CPU thread: 82.993 and 82.996 s.
+- Jak 3 compiled, the CPU thread round by round: +0.35, +0.34, −0.01, −0.01,
+  +0.17, +0.28%. Its run enters the dispatcher 69,939,808 times; Ratchet &
+  Clank 2's compiled run 283,421,629 times, Gran Turismo 3's 53,047,066,
+  Jak II's 26,008,969, Killzone's 5,320,358.
+- Past two standard errors in the measures the table leaves out, and within
+  their runs' spread: Killzone's first visit's 99th percentile +1.59% (2.2;
+  3.80%), Jak II's compiled GS thread +0.41% (2.2; 1.93%).
+- Gran Turismo 3's own scene, 1,200 frames: 8.13 to 8.28 s in the morning's
+  rounds, 7.06 to 7.15 s in the afternoon's, with either runtime; each
+  thread busy for 42 to 54% of it.
+- No stretch of 300 frames under 99% of the console's pace in any run.
+
+### Jak 3's dip (2026-12-19)
+
+The recording `20261214-101252` falls under the console's pace at frames
+789,601 to 790,500 (45.3, 42.6 and 39.4 frames a second in its three
+stretches of 300, the CPU thread's longest interval 34.5, 31.7 and 47.4 ms,
+the GS thread's 45.1, 50.7 and 85.8 ms; the EE interpreted under 0.01% of
+its cycles). `batch-dip.ps1` replayed the session to frame 790,500 with the
+starting point's runtime, Vulkan at 3x as the window had it, the VU thread
+on, uncapped, without a window: 3,228 s, the session at every one of the
+15,810 fingerprints up to there.
+
+- The three stretches: 176.7, 169.1 and 181.7 frames a second; the CPU
+  thread's longest interval 6.9, 7.3 and 7.8 ms, the GS thread's 11.2, 10.5
+  and 10.7. The stretches before them, from 787,200: 173 to 218.
+- Processor time between the marks, per frame: from 786,000 to 787,800 the
+  CPU thread 4.05 ms, the GS thread 3.99; from 787,800 to 789,600 4.47 and
+  4.66; in the three stretches 5.54, 5.73 and 5.15, and 3.73, 3.34 and 3.59,
+  of 5.66, 5.91 and 5.51 ms of wall-clock time: the CPU thread sets the
+  uncapped pace there, at a third of the console's frame.
+- The profile of those 900 frames (3,390 samples): the game's compiled code
+  50.2%, the IOP's 11.1%, the runtime 19.1% (`blockAsk` 5.4%,
+  `blocks::EnterManual` 3.6%, the event test 2.7%, the dispatcher 1.8%),
+  PCSX2's core 11.6%, the system 6.9%, of it the wait at the vsync 0.9%.
+- Elsewhere the replay's long frames fall where the recording's do: at
+  258,600, 259,800 and 260,400 the CPU thread's longest interval is 33 ms
+  where the recording's is 111 to 113.
+
+Not repeated, the dip is not put down to the runtime. In the recording the
+GS thread's longest intervals exceed the CPU thread's; what made them long
+is not known, and drawing into a window, which the recording did and the
+replay does not, was not tried.
+
+### What is left (2026-12-19)
+
+- **The request's two goals, met only in part.** Smoother first visits,
+  settled in one game: Ratchet & Clank 2's, 12.7% shorter, its slowest 1%
+  of frames 13% faster. Jak 3's first visit took 4.0% less of the CPU
+  thread's time, settled, and was no smoother: 0.9% shorter, its slowest
+  frames 0.7% slower, both inconclusive, as is Jak II's first visit, 0.7%
+  shorter. Less processor time in compiled play: in none of the five.
+- **The slow scenes that remain,** by their slowest 1% of the CPU thread's
+  intervals, uncapped, without a window: Killzone's first visit 37.9 frames
+  a second (VU1's micro code interpreted on the VU thread, busy for 29.9 s of
+  the 30.5); Ratchet & Clank 2's first visit 65.7 (the EE's interpreter
+  carrying out 82 to 85% of its cycles in the request's slow frames); Jak 3
+  73.0 and 72.7 (the GS thread busy for 94 and 98% of the scene).
+- **Where compiled play spends its time,** the leads for a next step:
+  VU0's provider in Ratchet & Clank 2 (12% of the CPU thread); the
+  bookkeeping of the blocks of the code Jak 3 loads (`blockAsk` and
+  `blocks::EnterManual`, 9% in the dip's frames); PCSX2's event test and its
+  mixer, PCSX2's code; the IOP's compiled code in Gran Turismo 3 and
+  Killzone.
+- **Not looked at:** the game in a window at the console's pace, which any
+  claim of a stutter a player sees needs; at the maintainer's "4. Ok" it
+  follows (below).
+- **The copies** in `build\measure\g94` (14.1 GB: the games' copies, the
+  runtimes, the profiles, the logs; 112 MB more of the runs' outputs in
+  `build\windows-clang\ps2n\tests\game\g94`) are kept until the maintainer
+  says.
+
+### The maintainer's answers (2026-12-19)
+
+Six questions, each with a recommendation (ADR 0094 has them as asked):
+commit, push, a release 0.13 with ADR 0093 and 0094, a check in a window,
+Jak 3's slowest frames accepted or looked into, the copies. Their answer:
+"1. Yes 2. Yes 3. Not yet 4. Ok 5. Accept them". Committed and pushed, the
+website and the README with the new test counts; no release, so nothing in
+their folders; the check in a window to follow; Jak 3's slowest frames taken
+as they are; the copies, the sixth question unanswered, all kept. The tree a
+release is made from was built again with main's profile before the commit
+(`batch-restore.ps1`: 81 s, `ps2n-host.exe` 16,046,080 bytes; 16 functions
+without their counts, those ADR 0093 and this change touched).

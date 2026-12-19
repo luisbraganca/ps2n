@@ -300,6 +300,12 @@ namespace
 	};
 	constexpr u32 kCacheSize = 1u << 14;
 	CacheEntry s_cache[kCacheSize];
+	// Whether the label at the PC of s_cache's entry handed its block to the
+	// interpreter, the last time one did (InterpretAtLabel): there the
+	// dispatcher looks whether it would again before it enters the function
+	// (docs/adr/0094). Only a hint, so that the dispatcher does not look up the
+	// block at every other entry: what the block was told decides.
+	bool s_cache_interprets[kCacheSize];
 
 	// Which of a function's compiled forms a block's code is (Block::body).
 	constexpr u8 kBodyFunction = 0; // the function as the executable has it; 1 + n: its variant n
@@ -376,6 +382,7 @@ namespace
 		s_images_epoch++;
 		for (CacheEntry& e : s_cache)
 			e = {0xFFFFFFFFu, -1, nullptr};
+		std::fill(std::begin(s_cache_interprets), std::end(s_cache_interprets), false);
 		FlushCallSites();
 	}
 
@@ -635,6 +642,7 @@ namespace
 		if (e.pc != pc)
 		{
 			e = {pc, -1, nullptr};
+			s_cache_interprets[(pc >> 2) & (kCacheSize - 1)] = false;
 			// The image that holds the block there, where that is known.
 			if (const Block* const block = blocks::Find(pc); block && block->start == pc && block->owner && block->body != kBodyUnknown &&
 				block->body != kBodyNone && InUseImage(static_cast<const ImageInfo*>(block->owner)))
@@ -669,6 +677,18 @@ namespace
 
 		const CacheEntry& e = LookupEntry(pc);
 		return e.index < 0 ? nullptr : e.image->functions[e.index].fn;
+	}
+
+	// The block at `pc` where the label there of `image`'s function would only
+	// hand it to the interpreter, as it was told the last time it asked
+	// (Block::told, AnsweredBefore), or null.
+	__fi Block* InterpretedAtEntry(const ImageInfo* image, u32 pc)
+	{
+		Block* const block = blocks::Find(pc);
+		if (!block || block->start != pc)
+			return nullptr;
+		const blocks::Told& told = block->told;
+		return (told.other && told.image == image && told.body == kBodyFunction && told.images == s_images_epoch) ? block : nullptr;
 	}
 
 	// Whether `pc` is in one of the BIOS's files, where the BIOS's images have
@@ -1694,6 +1714,11 @@ namespace
 		u32 counted;
 		bool image; // the block is the executable's
 		bool ended; // by an instruction that ends a block without being a branch
+		// Of the branch that ends the block (BranchStep), for BranchEnd after its
+		// delay slot: where execution goes on, and whether the branch was taken to
+		// a target in the instruction.
+		bool fixed_taken;
+		u32 next;
 	};
 	using EStepFn = void(PS2N_CC*)(EState& st, const EStep* s);
 
@@ -1879,6 +1904,15 @@ namespace
 		PS2N_EE_NEXT(st, s);
 	}
 
+	// A step that only takes its time (blocks::kCostOnly): NOP, in a delay slot
+	// or elsewhere, and the cost of DI where its effect comes after the next
+	// instruction. Its eighths are counted where the next step counts them, as
+	// a plain step's are (docs/adr/0094).
+	void PS2N_CC CostOnlyStep(EState& st, const EStep* s)
+	{
+		PS2N_EE_NEXT(st, s);
+	}
+
 	// A step that is not plain: as RunRecSteps' loop carries it out. A branch
 	// ends the block with its delay slot.
 	void PS2N_CC OtherStep(EState& st, const EStep* s)
@@ -1919,6 +1953,148 @@ namespace
 		}
 	}
 
+	// A branch or jump that ends the block, made for its instruction
+	// (docs/adr/0094): what RunRecBranch does before the delay slot. The delay
+	// slot is then carried out by its own step's function, as any other step of
+	// its kind, and the block ended by BranchEnd, which follows it in the form;
+	// a likely branch not taken goes to BranchEnd past it.
+	template <Op op>
+	inline constexpr bool kLikelyBranch = op == Op::BEQL || op == Op::BNEL || op == Op::BLEZL || op == Op::BGTZL || op == Op::BLTZL ||
+										  op == Op::BLTZALL || op == Op::BGEZL || op == Op::BGEZALL || op == Op::BC0FL ||
+										  op == Op::BC0TL || op == Op::BC1FL || op == Op::BC1TL || op == Op::BC2FL || op == Op::BC2TL;
+	template <Op op>
+	void PS2N_CC BranchStep(EState& st, const EStep* s)
+	{
+		const Insn& in = s->step->insn;
+		const u32 next = in.addr + 8;
+		// The branch's own eighths, with those of the steps before it, as
+		// RunRecBranch counts them before the delay slot.
+		CountTo(st, s[1].cum);
+
+		// The link is written first, and for the conditional ones before the
+		// register is compared.
+		if constexpr (op == Op::JAL || op == Op::BLTZAL || op == Op::BLTZALL || op == Op::BGEZAL || op == Op::BGEZALL)
+			cpuRegs.GPR.r[31].UD[0] = next;
+
+		bool taken;
+		u32 target = 0;
+		bool fixed = true; // the target is in the instruction
+		if constexpr (op == Op::J || op == Op::JAL)
+		{
+			target = in.jumpTarget();
+			taken = true;
+		}
+		else if constexpr (op == Op::JR)
+		{
+			target = cpuRegs.GPR.r[in.rs()].UL[0];
+			taken = true;
+			fixed = false;
+		}
+		else if constexpr (op == Op::JALR)
+		{
+			target = cpuRegs.GPR.r[in.rs()].UL[0];
+			if (in.rd())
+				cpuRegs.GPR.r[in.rd()].UD[0] = next;
+			taken = true;
+			fixed = false;
+		}
+		else
+		{
+			target = in.branchTarget();
+			const s64 rs = cpuRegs.GPR.r[in.rs()].SD[0];
+			if constexpr (op == Op::BEQ || op == Op::BEQL)
+				taken = rs == cpuRegs.GPR.r[in.rt()].SD[0];
+			else if constexpr (op == Op::BNE || op == Op::BNEL)
+				taken = rs != cpuRegs.GPR.r[in.rt()].SD[0];
+			else if constexpr (op == Op::BLEZ || op == Op::BLEZL)
+				taken = rs <= 0;
+			else if constexpr (op == Op::BGTZ || op == Op::BGTZL)
+				taken = rs > 0;
+			else if constexpr (op == Op::BLTZ || op == Op::BLTZL || op == Op::BLTZAL || op == Op::BLTZALL)
+				taken = rs < 0;
+			else if constexpr (op == Op::BGEZ || op == Op::BGEZL || op == Op::BGEZAL || op == Op::BGEZALL)
+				taken = rs >= 0;
+			else if constexpr (op == Op::BC0F || op == Op::BC0FL)
+				taken = !ps2n::ee::cop0Condition();
+			else if constexpr (op == Op::BC0T || op == Op::BC0TL)
+				taken = ps2n::ee::cop0Condition();
+			else if constexpr (op == Op::BC1F || op == Op::BC1FL)
+				taken = !ps2n::ee::fpuCondition();
+			else if constexpr (op == Op::BC1T || op == Op::BC1TL)
+				taken = ps2n::ee::fpuCondition();
+			else if constexpr (op == Op::BC2F || op == Op::BC2FL)
+				taken = !ps2n::ee::cop2Condition();
+			else
+			{
+				static_assert(op == Op::BC2T || op == Op::BC2TL, "a branch RunRecBranch knows");
+				taken = ps2n::ee::cop2Condition();
+			}
+		}
+		st.next = taken ? target : next;
+		st.fixed_taken = taken && fixed;
+
+		// A likely branch that is not taken has no delay slot: its step is passed
+		// over, uncounted.
+		if constexpr (kLikelyBranch<op>)
+		{
+			if (!taken && s[1].step)
+			{
+				st.counted = s[2].cum;
+				st.base -= s[2].cum - s[1].cum;
+				[[clang::musttail]] return reinterpret_cast<EStepFn>(s[2].fn)(st, s + 2);
+			}
+		}
+		PS2N_EE_NEXT(st, s);
+	}
+
+	// Past the delay slot of the branch that ends the block (BranchStep): the
+	// block's end, as RunRecBranch has it.
+	void PS2N_CC BranchEnd(EState& st, const EStep* s)
+	{
+		CountTo(st, s->cum);
+		const u32 eighths = st.base + s->cum;
+		const Block& block = *st.block;
+
+		// Whatever the delay slot did to the PC, the branch decides it.
+		cpuRegs.pc = st.next;
+
+		if (st.fixed_taken && (block.flags & blocks::kIdleLoop) && st.next == block.start && EmuConfig.Speedhacks.WaitLoop)
+		{
+			// An idle loop: time moves on to the next event, which is then
+			// handled whatever the time.
+			cpuRegs.cycle += ps2n::ee::blockCycles(eighths);
+			if (!ps2n::ee::eventDue())
+				cpuRegs.cycle = cpuRegs.nextEventCycle;
+			RunEventTest();
+		}
+		else
+		{
+			EndRecBlock(eighths, true);
+		}
+	}
+
+	// The function made for a branch's instruction, or null.
+	EStepFn BranchFnOf(Op op)
+	{
+		switch (op)
+		{
+#define PS2N_BRANCH_FN(o) \
+	case Op::o: \
+		return &BranchStep<Op::o>;
+			PS2N_BRANCH_FN(J) PS2N_BRANCH_FN(JAL) PS2N_BRANCH_FN(JR) PS2N_BRANCH_FN(JALR)
+			PS2N_BRANCH_FN(BEQ) PS2N_BRANCH_FN(BEQL) PS2N_BRANCH_FN(BNE) PS2N_BRANCH_FN(BNEL)
+			PS2N_BRANCH_FN(BLEZ) PS2N_BRANCH_FN(BLEZL) PS2N_BRANCH_FN(BGTZ) PS2N_BRANCH_FN(BGTZL)
+			PS2N_BRANCH_FN(BLTZ) PS2N_BRANCH_FN(BLTZL) PS2N_BRANCH_FN(BLTZAL) PS2N_BRANCH_FN(BLTZALL)
+			PS2N_BRANCH_FN(BGEZ) PS2N_BRANCH_FN(BGEZL) PS2N_BRANCH_FN(BGEZAL) PS2N_BRANCH_FN(BGEZALL)
+			PS2N_BRANCH_FN(BC0F) PS2N_BRANCH_FN(BC0FL) PS2N_BRANCH_FN(BC0T) PS2N_BRANCH_FN(BC0TL)
+			PS2N_BRANCH_FN(BC1F) PS2N_BRANCH_FN(BC1FL) PS2N_BRANCH_FN(BC1T) PS2N_BRANCH_FN(BC1TL)
+			PS2N_BRANCH_FN(BC2F) PS2N_BRANCH_FN(BC2FL) PS2N_BRANCH_FN(BC2T) PS2N_BRANCH_FN(BC2TL)
+#undef PS2N_BRANCH_FN
+			default:
+				return nullptr;
+		}
+	}
+
 	// The function made for a plain step's instruction, or null.
 	EStepFn PlainFnOf(Op op, bool fastmem, bool fpu)
 	{
@@ -1946,6 +2122,8 @@ namespace
 	{
 		if (!(step.info & blocks::kPlain))
 		{
+			if ((step.info & ~blocks::kDelaySlot) == blocks::kCostOnly)
+				return &CostOnlyStep;
 			if (const EStepFn fn = Cop2FnOf(step))
 				return fn;
 			return &OtherStep;
@@ -1961,13 +2139,25 @@ namespace
 		const size_t count = block.steps.size();
 		block.form.resize(count + 1);
 		u32 cum = 0;
+		bool branch = false; // the block ends with a branch made for its instruction (BranchStep)
 		for (size_t i = 0; i < count; i++)
 		{
 			Step& step = block.steps[i];
-			block.form[i] = {reinterpret_cast<void*>(FormFnOf(step)), &step, cum, step.insn.raw};
+			EStepFn fn = FormFnOf(step);
+			// A branch whose delay slot, if it has one, is the block's last step.
+			if ((step.info & blocks::kBranch) &&
+				(i + 1 == count || (i + 2 == count && (block.steps[i + 1].info & blocks::kDelaySlot))))
+			{
+				if (const EStepFn made = BranchFnOf(step.insn.op))
+				{
+					fn = made;
+					branch = true;
+				}
+			}
+			block.form[i] = {reinterpret_cast<void*>(fn), &step, cum, step.insn.raw};
 			cum += step.eighths;
 		}
-		block.form[count] = {reinterpret_cast<void*>(&EndSteps), nullptr, cum, 0};
+		block.form[count] = {branch ? reinterpret_cast<void*>(&BranchEnd) : reinterpret_cast<void*>(&EndSteps), nullptr, cum, 0};
 	}
 #endif
 
@@ -2442,14 +2632,45 @@ namespace
 			}
 			else
 			{
-				if (const StaticFn fn = Lookup(pc))
+				if (s_dispatching)
 				{
-					s_stats.static_entries++;
-					last = nullptr;
-					const u32 next = fn(pc);
-					if (next != kUnwind)
-						cpuRegs.pc = next;
-					continue;
+					if (const CacheEntry& e = LookupEntry(pc); e.index >= 0)
+					{
+						s_stats.static_entries++;
+						// Where the function's label at `pc` would only hand the
+						// block to the interpreter (InterpretAtLabel), the block is
+						// carried out here, counted as the label counts it, without
+						// the function entered and left again for it: a level's
+						// code over a compiled executable's goes from block to
+						// block so (docs/adr/0094). The block it goes on to is
+						// remembered as after the interpreter's own.
+						if (bool& interprets = s_cache_interprets[(pc >> 2) & (kCacheSize - 1)]; interprets)
+						{
+							if (Block* const at = InterpretedAtEntry(e.image, pc))
+							{
+								s_stats.blocks_interpreted_at_labels++;
+								(*static_cast<u64*>(at->told.other))++;
+								const u64 before = blocks::epoch;
+								RunRecBlock(*at);
+								if (s_unwind_requested)
+								{
+									// As MustUnwind() has it where no compiled frame is
+									// left: the loop goes on at cpuRegs.pc.
+									s_unwind_requested = false;
+									s_stats.forced_unwinds++;
+								}
+								last = blocks::epoch == before ? at : nullptr;
+								last_epoch = before;
+								continue;
+							}
+							interprets = false;
+						}
+						last = nullptr;
+						const u32 next = e.image->functions[e.index].fn(pc);
+						if (next != kUnwind)
+							cpuRegs.pc = next;
+						continue;
+					}
 				}
 
 				block = blocks::Find(pc);
@@ -2903,6 +3124,8 @@ namespace
 	{
 		s_stats.blocks_interpreted_at_labels++;
 		count++;
+		if (const u32 i = (block.start >> 2) & (kCacheSize - 1); s_cache[i].pc == block.start)
+			s_cache_interprets[i] = true;
 		RunRecBlock(block);
 		return MustUnwind() ? kUnwind : cpuRegs.pc;
 	}

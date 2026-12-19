@@ -236,13 +236,24 @@ It does that by a form of the block's steps of its own (ADR 0080), made when it
 first carries the block out:
 - **For each step, a function of the runtime's** that goes on to the next
   step's itself: for a plain instruction, one made for that instruction from
-  the same semantics as compiled code's; for every other step, one that does
-  what the loop over the steps does with it. For transfers between the EE
-  and VU0, `TransferStep` chooses the move when the block's form is made.
-  It counts through the transfer, adds cycles where required, synchronizes
-  VU0 and then uses the move's ordinary handler. Memory transfers still
-  check the address on every execution. Branch delay slots and instructions
-  that force an event test go through the general path.
+  the same semantics as compiled code's; for a step that only takes its time
+  (`NOP`, and a `DI` whose effect a later step carries out), one that only
+  goes on; for every other step, one that does what the loop over the steps
+  does with it. For transfers between the EE and VU0, `TransferStep` chooses
+  the move when the block's form is made. It counts through the transfer,
+  adds cycles where required, synchronizes VU0 and then uses the move's
+  ordinary handler. Memory transfers still check the address on every
+  execution. Instructions that force an event test go through the general
+  path.
+- **A branch that ends the block** has a function made for its instruction
+  (`BranchStep`, [ADR 0094](adr/0094-first-visits-smoother-and-compiled-play-lighter-in-five-games.md)):
+  it does what `RunRecBranch` does before the delay slot (the time counted
+  through the branch, the link written, the condition read; a likely branch
+  not taken passes over its delay slot uncounted), the delay slot's step is
+  carried out by its own function, as anywhere else in a block, and
+  `BranchEnd` ends the block as `RunRecBranch` does: the PC the branch
+  decided, the idle loop where PCSX2's recompiler takes one. The loop over
+  the steps still carries out a branch with `RunRecBranch`.
 - **Each step's place in the block's time is counted when the form is made**
   (`blocks::FormStep::cum`). The time is then added up where the loop would
   hand it on (a step that is not plain, the block's end), and the
@@ -743,7 +754,12 @@ recompiler, and not before: a block that is running runs to its end.
 
 When a compiled label finds no image for the block, `Block::told` can
 remember that answer too. A repeat at the same address, image and compiled
-function body in the same image epoch goes straight to `RunRecBlock`.
+function body in the same image epoch goes straight to `RunRecBlock`. Where
+the dispatcher would enter that function at that label, it carries the
+block out itself, counted as the label counts it, without the function
+entered and left again (ADR 0094): a hint beside its table says where a
+label last handed its block to the interpreter, and the block's `told`
+decides, as at the label.
 The interpreter still checks manually protected pages and counts every
 execution. Replacing the modules changes the epoch. Replacing the block
 discards its answer altogether. The `revisit` test calls a changed function

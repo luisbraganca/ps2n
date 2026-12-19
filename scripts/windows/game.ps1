@@ -100,6 +100,10 @@ param(
     [ValidateSet('', 'reference', 'reference-ee', 'reference-vu', 'generic-vu', 'unpaired-vu')][string]$Interpreters = '',
     # Also write how often the VU interpreter carried out each kind of step to this file (ps2n-host -vu-step-counts).
     [string]$VuStepCounts = '',
+    # The record of event tests (ps2n-host -trace) written to this file, or NUL for none. Either way the run ends with its
+    # fingerprint at every event test ("fingerprint of the run"), which two runtimes are held to each other by where a
+    # record of sync points would not fit. Not with -Pcsx2VuThread.
+    [string]$Trace = '',
     # Also write vu-report.txt among the run's files: what was written into the VUs' micro memory and what
     # they ran, with the counts frame by frame and the contents written beside it (ps2n-host -vu-report).
     [switch]$VuReport,
@@ -432,6 +436,7 @@ if ($Pcsx2VuThread) {
 }
 if ($Interpreters) { $arguments += "-DINTERPRETERS_REFERENCE=$Interpreters" }
 if ($VuStepCounts) { $arguments += "-DVU_STEP_COUNTS=$(ForCMake ([IO.Path]::GetFullPath($VuStepCounts)))" }
+if ($Trace) { $arguments += "-DTRACE_FILE=$(if ($Trace -eq 'NUL') { 'NUL' } else { ForCMake ([IO.Path]::GetFullPath($Trace)) })" }
 if ($Config -eq 'lockstep') { $arguments += '-DLOCKSTEP=1' }
 # A game is held to the stock run in place and time at every sync point, and
 # in what it shows; where its registers differ, the host says which and how

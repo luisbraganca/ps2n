@@ -100,8 +100,8 @@ Other games are untried and may not work.
   Linux machine of its own yet.
 - **What a compiled game is held to.** A run on PS2Native is compared with
   the same run on stock PCSX2 at every point where the two can be compared,
-  and with recordings made on a console: 1,611 tests in the development
-  build, 1,689 on Windows and 1,688 on Linux in the builds a release is made
+  and with recordings made on a console: 1,695 tests in the development
+  build, 1,775 on Windows and 1,774 on Linux in the builds a release is made
   from. A session in which the game compiled at its menu runs again as
   itself.
 - **No recompiler for PS2 code is in a game's folder.** Code a session meets

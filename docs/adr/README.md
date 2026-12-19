@@ -29,7 +29,7 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation) |
@@ -1702,3 +1702,33 @@ The numbers are the records' own; each is in the list below.
   Killzone 0.93. The module version stays 9. Committed, then pushed at their
   "1. Yes"; a release "Not yet"; the copies it was checked on deleted at
   their "3. Yes".
+- [ADR 0094](0094-first-visits-smoother-and-compiled-play-lighter-in-five-games.md):
+  the maintainer's request, two blocks of text sent as they were: "Make
+  first visits smoother and reduce the CPU time needed for compiled
+  gameplay", in Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and
+  Killzone, each held to its own starting point, `9f6d6eb`. Ten scenes
+  measured on copies and profiled; five changes tried, each switched off in
+  the same build, and a sixth weighed from the profiles; three kept, all in
+  the EE's interpreter and dispatcher: where a compiled label would only
+  hand its block to the interpreter, the dispatcher carries the block out
+  itself; a branch that ends a block, and a step that only takes its time,
+  carried out by functions of their own. Dropped: VU1's three steps as one
+  (its cost too small), VU0's runs out of line (slower as measured, without
+  a profile of its own), and, not built, the check of rewritten code by its
+  first and last words (its cost negligible). Every test on both systems
+  passing (1,695 in each development tree, 1,775 and 1,774 in a release's),
+  none skipped; the scenes the same at every event test as with the
+  starting point's runtime (seven runs) and the reference interpreter (two),
+  the pictures and sounds of all ten the same; a 0.12 folder brought up to
+  date compiling nothing, its saves and recordings intact. Jak 3's dip in
+  another recording did not repeat. Timed in six rounds in turns (three
+  where settled): Ratchet & Clank 2's first visit 12.7% less time, its
+  slowest 1% of frames 13% faster, and Jak 3's first visit's CPU thread 4.0%
+  less; the rest inconclusive (within two standard errors of no change, or
+  no larger than one run differs from the next): Jak 3's and Jak II's first
+  visits a little shorter, Jak 3's slowest frames a little slower, compiled
+  play as it was in all five. Only part of the request met: smoother first
+  visits in one game, less processor time in compiled play in none. The
+  module version stays 9. At the maintainer's "1. Yes 2. Yes 3. Not yet 4.
+  Ok 5. Accept them": committed and pushed; not released; a check in a
+  window to follow; Jak 3's slowest frames taken as they are.

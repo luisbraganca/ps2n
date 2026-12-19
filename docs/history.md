@@ -1336,3 +1336,26 @@ pace, and the compiled play before it 0.99 times. Against stock PCSX2 the four
 timed games took 0.76 to 0.97 times its time, none slower than with 0.12.
 Committed and pushed at the maintainer's word; a release not yet.
 docs/app-log.md, "A first visit to a level, faster".
+
+**2026-12-19 (ADR 0094).** The maintainer sent two blocks of text and
+nothing else: make first visits smoother and compiled play lighter in
+Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and Killzone, each held to
+its own starting point, and how to go about it. On copies, this session
+measured the ten scenes the request names, profiled them, and tried five
+changes. Three were kept, all in the EE's interpreter and dispatcher: where
+a compiled label would only hand its block to the interpreter, the
+dispatcher carries the block out itself, and a branch that ends a block,
+and a step that only takes its time, have functions of their own. Every
+test passed on both systems (1,695 in each development tree, 1,775 and
+1,774 in a release's), none skipped, and the scenes ran the same at every
+event test as with the starting point's runtime. Over six rounds in turns,
+Ratchet & Clank 2's first visit took 12.7% less time and its slowest 1% of
+frames ran 13% faster, and Jak 3's first visit took 4% less of the CPU
+thread's time. The other differences were inconclusive, no larger than how
+much one run differs from the next: Jak 3's and Jak II's first visits a
+little shorter, Jak 3's slowest frames a little slower, compiled play in
+all five games as it was. The request was met only in part. Jak 3's dip in
+another recording did not repeat in a replay. Committed and pushed at the
+maintainer's word, Jak 3's slowest frames taken as they are; a release not
+yet, and a check in a window to follow. docs/app-log.md, "First visits
+smoother, compiled play lighter, in five games".

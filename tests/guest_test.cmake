@@ -178,6 +178,11 @@
 #   TRACE      with EE=ps2n: also write run.trace in the scratch directory, the
 #              record of event tests (ps2n-host -trace)
 #   TRACE_DETAIL  with TRACE: the event test from which the registers are written
+#   TRACE_FILE  with EE=ps2n: the record of event tests written to this file in
+#              the place of run.trace; NUL writes none. Either way the run's
+#              fingerprint at every event test is reported ("fingerprint of the
+#              run"): two runtimes held to each other at every event test of a
+#              game's long session, where a record of sync points would not fit
 #   FRAME_EXPECTED  a file holding the size and fingerprint of the frame the
 #              run must end on, as ps2n-host prints them ("640x448, fingerprint
 #              0123456789ABCDEF")
@@ -845,7 +850,9 @@ if(EE STREQUAL "ps2n")
 	if(DEFINED CALL_SITES AND CALL_SITES STREQUAL "off")
 		list(APPEND static -call-sites off)
 	endif()
-	if(DEFINED TRACE AND TRACE)
+	if(DEFINED TRACE_FILE AND NOT "${TRACE_FILE}" STREQUAL "")
+		list(APPEND static -trace "${TRACE_FILE}")
+	elseif(DEFINED TRACE AND TRACE)
 		list(APPEND static -trace "${WORK_DIR}/run.trace")
 		if(DEFINED TRACE_DETAIL AND NOT "${TRACE_DETAIL}" STREQUAL "")
 			list(APPEND static -trace-detail ${TRACE_DETAIL})

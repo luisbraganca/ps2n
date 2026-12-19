@@ -112,8 +112,12 @@ tests/programs/           our own test programs, in assembly for core's assemble
                           ADR 0091), vuwait (hands data register by register to VU0's micro programs, which wait for
                           each piece in every kind of loop a run can let pass at once: ADR 0091), samestart (has in one
                           place the words of the program in samestart/, at the same addresses, as Jak II's code has its
-                          movie player's, and never loads it: ADR 0091; a program a test may load is assembled at
-                          0x00200000, or where a line "# base:" in it says)
+                          movie player's, and never loads it: ADR 0091), revisit (changes a compiled function's words
+                          and calls it again, its delay slot too: ADR 0093), branches (the branches and jumps the
+                          console-recorded tests leave out, taken or not, with their delay slots: ADR 0094), entries
+                          (calls a function whose labels hand their blocks to the interpreter, entered from the
+                          dispatcher at each: ADR 0094); a program a test may load is assembled at 0x00200000, or where
+                          a line "# base:" in it says
 tests/sdk/                C test programs built with ps2sdk (prebuilt in bin/), their sources, what stock PCSX2 prints
 tests/games/              controller scripts for runs of a game (button presses we wrote; nothing from a game)
 scripts/windows, linux    build and test entry points
@@ -861,7 +865,13 @@ a setting the wizard lets be changed is checked so on a game.
 in Gran Turismo 3's first 600 frames), and a run with `-SyncAgainst
 <sync.txt>` is held to them at every one, VU1 on the CPU thread: two
 runtimes, one with a change to PCSX2's code and one without, compared so
-(`build\measure\same-78.ps1`, ADR 0078). In a
+(`build\measure\same-78.ps1`, ADR 0078). Where a session is too long for
+that, `game.ps1 -Trace NUL` ends the run with a fingerprint of the
+registers at every event test ("fingerprint of the run"; `-Trace <file>`
+writes the record of them too, `ps2n-host -trace`), VU1 on the CPU thread:
+two runtimes ran ADR 0094's scenes so, up to 811 million event tests a
+run, and were held to each other by that line and the pictures and sounds
+on the way (`build\measure\g94\runs94.ps1 -Gate`). In a
 window the console's clock starts at this computer's time of day; every
 other run starts it at one fixed time (`ps2n-host -clock fixed`), or at
 the replayed session's, so that two runs are the same machine. Windows
