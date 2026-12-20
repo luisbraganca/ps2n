@@ -15747,3 +15747,16 @@ To six questions with these results, the maintainer answered "1. Yes
 - **Committed and pushed,** and **0.13 made with it** (ADR 0096).
 - **`build\measure\k95` kept until 0.13 is released,** then deleted.
 - **Gran Turismo 3's 0.6% not looked into.**
+
+## 0.13 (ADR 0096)
+
+The maintainer's answer of 2026-12-20 to the fourth of ADR 0095's
+questions: "4. Yes" to "A release? I recommend not yet." 0.13 is ADR
+0093's, ADR 0094's and ADR 0095's work for users, with PS2Native's seventh
+change to PCSX2's code, made as 0.12 was as far as the draft; ADR 0096 has
+how the answer is read and the session's choices.
+
+What differs from 0.12's making: nothing a game's compiled code is made from
+or includes changed since 0.12, so the timed copies keep the captures and
+counts 0.12's release made, as for 0.11, and Ratchet & Clank 2's recording
+is not timed whole again: its copy was deleted after 0.12.

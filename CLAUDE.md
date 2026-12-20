@@ -134,6 +134,12 @@ As of 2026-12-20. This section is replaced when it changes, never added to.
   where it slept. The module version stays 9. Committed and pushed at
   their word; 0.13 to be made with it ("4. Yes"). The copies
   (`build\measure\k95`, 3.9 GB) kept until 0.13 is released, then deleted.
+- **0.13 in the making** (ADR 0096), at the maintainer's "4. Yes" of
+  2026-12-20: ADR 0093, ADR 0094 and ADR 0095 for users, with PCSX2 change
+  0007, made as 0.12 was as far as a draft whose notes they read first,
+  published at their word. The timed copies keep the captures and counts
+  0.12's release made: nothing a game's compiled code is made from changed
+  since. Their folders are asked about with the publication.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
