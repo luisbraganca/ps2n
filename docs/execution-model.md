@@ -1360,7 +1360,10 @@ compared:
   step's operands and goes on to the next step's itself;
 - for an upper instruction's step in the clamp modes None and Normal, such a
   function made for its kind, its second operand and whether it writes ACC,
-  sets flags and writes all four components;
+  sets flags and writes all four components; and for one of VU1's that writes
+  x, y and z and updates no flag, the commonest kind of VU1's steps in
+  Killzone's first fight, one made for that, the components it writes
+  constant (ADR 0095);
 - for two steps that always come one after the other (VI registers loaded
   where a block begins, an address and the quadword loaded or stored there, a
   branch's comparison), one function for both.

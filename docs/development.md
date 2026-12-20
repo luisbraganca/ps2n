@@ -272,7 +272,8 @@ off` (ADR 0077's, `tree-p07`, was deleted after it).
 
 The interpreters' own ways to go faster (ADR 0080: the VU's steps and the EE's
 by functions of their own, each going on to the next; the VU's upper
-instructions' steps made for their modes, and two steps by one function; the
+instructions' steps made for their modes, VU1's that write x, y and z and
+update no flag for that too (ADR 0095), and two steps by one function; the
 EE's blocks going on to the block that followed them) can each be put back as
 they were, in one build: `ps2n-host -interpreters reference` (all of them),
 `reference-ee`, `reference-vu`, `generic-vu` (the VU's steps each by its own

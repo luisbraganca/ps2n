@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-19. This section is replaced when it changes, never added to.
+As of 2026-12-20. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -112,6 +112,28 @@ As of 2026-12-19. This section is replaced when it changes, never added to.
   were deleted at their word, the rest (`build\measure\g94`, 12.7 GB) kept
   until the next release; the tree a release is made from has main's
   profile again.
+- **On `main`, not released: ADR 0095** (2026-12-20), the maintainer's
+  request: less processor time interpreting VU1 in Killzone's first fight
+  on a first visit, even at 50 frames a second, and the delay at its first
+  right turn, which came at the console's pace in every run, traced and
+  addressed wherever it starts. Kept, at their word: VU1's steps that write
+  x, y and z and update no flag take a function made for them
+  (`runtime/vu_interp.cpp`, `ForXyz`), with a test program (`vuxyz`) and
+  four tests that count those steps (`xyz-steps`); and PS2Native's change
+  number 7 to PCSX2's code (`patches/pcsx2/0007`): the GS thread spins up
+  to 50 µs before it sleeps for VU1's packet, as PCSX2 does for its own
+  queue, so that the VU thread's post after each program makes no call into
+  the system. Every test on both systems passing (1,741 in each development
+  tree, 1,822 and 1,821 in a release's), none skipped. Timed on copies,
+  six rounds each way, each runtime with a profile of its own: the x, y and
+  z steps alone, the VU thread 1.5% less at the console's pace, settled,
+  inconclusive uncapped; with the spin, Killzone's first visit 15.4%
+  shorter uncapped, its slowest 1% of frames 18% faster, the turn's late
+  frames from seven a run to under one at the console's pace; no game
+  slower; the GS thread more than twice as busy in that fight, spinning
+  where it slept. The module version stays 9. Committed and pushed at
+  their word; 0.13 to be made with it ("4. Yes"). The copies
+  (`build\measure\k95`, 3.9 GB) kept until 0.13 is released, then deleted.
 - **Kept out:** ADR 0089, worked on at the maintainer's "Work on 1 and 3"
   (2026-12-11) and kept out at their word (2026-12-13): code a game runs
   outside its executable compiled once and run wherever it is loaded. It
@@ -198,7 +220,7 @@ As of 2026-12-19. This section is replaced when it changes, never added to.
   minutes; Jak 3, Jak II and Ratchet & Clank 2 capture again in it the code
   they load that 0.11 compiled from single blocks, running it compiled, and
   compile it as overlays at its end.
-- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with six
+- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with seven
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
   v2.9.201; ADR 0078's two; and since 0.12 (carried from 2026-12-11) ADR
@@ -206,7 +228,9 @@ As of 2026-12-19. This section is replaced when it changes, never added to.
   30 days, so that a VU0 micro program starts with the current status flags,
   and ADR 0088's, PCSX2's own correction of their issue 15223 from v2.9.204,
   so that a masked unpack reads its own mask tables: the two changes that
-  alter a result of a run. A newer PCSX2 is not looked into, at the
+  alter a result of a run; and on `main` since 2026-12-20 ADR 0095's, the
+  GS thread's spin before it sleeps for VU1's packet. A newer PCSX2 is not
+  looked into, at the
   maintainer's word (2026-11-30); on 2026-12-11 the newest was v2.9.226. The
   module version is 9 since 0.7 (ADR 0074, ADR 0075).
 - **Thirteen games tried on Windows.** The European releases are Killzone,
@@ -227,11 +251,12 @@ As of 2026-12-19. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,695 in the development trees on both systems; 1,775 (Windows)
-  and 1,774 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-19, with ADR 0094's `branches` and `entries`; 1,611,
-  1,689 and 1,688 with ADR 0093's `revisit`; 1,569, 1,646 and 1,645 in the
-  trees 0.12 was made from). Since ADR 0082 the trees a release is made
+- **Tests:** 1,741 in the development trees on both systems; 1,822 (Windows)
+  and 1,821 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-20, with ADR 0095's `vuxyz`; 1,695, 1,775 and 1,774 with
+  ADR 0094's `branches` and `entries`; 1,611, 1,689 and 1,688 with ADR
+  0093's `revisit`; 1,569, 1,646 and 1,645 in the trees 0.12 was made
+  from). Since ADR 0082 the trees a release is made
   from have the `modules-swapped` kind, a test for each program; since ADR
   0084 `unit/host` holds the notice's rule.
 - **Speed, as 0.12 has it,** on the maintainer's sessions, against stock PCSX2

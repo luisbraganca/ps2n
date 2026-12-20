@@ -768,6 +768,37 @@ ps2n_add_guest_test("programs/fpu-full/in-the-default-mode" 120 "programs;fpu-fu
 	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=fpufull_fpu_full
 	"-DREQUIRE_REPORT=compiled for the EE FPU's clamping mode Full, which the machine was not in \\(they were interpreted\\): [1-9]")
 
+# tests/programs/vuxyz.s with every block of micro code interpreted
+# (docs/adr/0095): of VU1's steps that write x, y and z and update no flag, as
+# many carried out by the function made for them as the program says, and of
+# VU0's none; with PCSX2's flag hack off only MAX's and MINI's, which update no
+# flag, and in the clamp mode Extra none. What it prints is compared where the
+# default settings have it recorded (vuxyz.expected); under the others, the
+# comparisons with stock PCSX2 at that setting hold it.
+set(xyz_steps_report "blocks of micro code: [0-9]+ different ones as they are carried out \\([0-9]+ steps\\); [0-9]+ of them compiled ahead of time \\(this host has [0-9]+\\), which ran [0-9]+ times; [0-9]+ interpreted, which ran [0-9]+ times,")
+foreach(xyz_entry IN ITEMS "default 27" "clamp-none 27" "no-flaghack 10" "clamp-extra 0")
+	string(REPLACE " " ";" xyz_fields "${xyz_entry}")
+	list(GET xyz_fields 0 xyz_setting_name)
+	list(GET xyz_fields 1 xyz_count)
+	set(xyz_run "-DELF=${PS2N_PROGRAMS_BUILT}/vuxyz.elf")
+	if(xyz_setting_name STREQUAL "default")
+		set(xyz_test "programs/xyz-steps/vuxyz")
+		list(APPEND xyz_run "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/vuxyz.expected")
+	else()
+		set(xyz_test "programs/xyz-steps-${xyz_setting_name}/vuxyz")
+		foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
+			if(hack_entry MATCHES "^${xyz_setting_name}\\|")
+				ps2n_setting_list("${hack_entry}" xyz_setting)
+				list(APPEND xyz_run "-DPCSX2_SETTINGS=${xyz_setting}")
+			endif()
+		endforeach()
+	endif()
+	ps2n_add_guest_test("${xyz_test}" 120 "programs;xyz-steps" ${xyz_run}
+		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=off -DIMAGE=vuxyz
+		"-DREQUIRE_REPORT=VU1's ${xyz_steps_report} ${xyz_count} of their steps by the function made for those"
+		"-DREQUIRE_REPORT_2=VU0's ${xyz_steps_report} 0 of their steps by the function made for those")
+endforeach()
+
 # ---- programs built with ps2sdk (tests/sdk) ------------------------------------------
 # C programs linked with the real EE libraries, which reach the IOP's modules
 # through SIF RPC: a controller, a memory card slot, a module of our own on

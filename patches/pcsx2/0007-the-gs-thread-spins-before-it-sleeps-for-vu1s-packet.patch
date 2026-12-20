@@ -1,0 +1,65 @@
+PS2Native's change to PCSX2 number 7: the GS thread spins a while before it
+sleeps waiting for VU1's packet.
+
+Made on 2026-12-20 for PCSX2 v2.9.198 (docs/adr/0095 in PS2Native's
+repository). It is PS2Native's own, not PCSX2's: PCSX2's source as PCSX2
+released it is the submodule third_party/pcsx2, which this is applied to a
+copy of when PS2Native's runtime is built. Licence: PCSX2's, GPL-3.0-or-later.
+
+What it changes.
+- pcsx2/MTGS.cpp: where the GS thread comes to VU1's packet (the command
+  MTVUGSPacket) before the VU thread has finished the program that makes it,
+  it lets go of the lock as before and tries the semaphore again every
+  ShortSpin (about 500 ns) for up to SPIN_TIME_NS, PCSX2's spin time (50 us,
+  which the environment variable WAIT_SPIN_MICROSECONDS sets), as
+  WorkSema::WaitForWorkWithSpin does where the GS thread waits for work. Only
+  then does it sleep on the semaphore, as before.
+
+Why. After each VU1 program the VU thread posts that semaphore
+(vu1Thread.semaXGkick, pcsx2/MTVU.cpp). Where the GS thread sleeps on it, the
+post is a call into the system that wakes it, and the VU thread pays for it:
+7.1% of its samples in Killzone's first fight with VU1's micro code
+interpreted. At the level's first right turn, where the VU thread is busy for
+all of every 20 ms, the frames came late. With this change, timed as a
+release's runtime is built, each side with its own profile of play, six
+rounds: that fight 13.8% shorter uncapped and its VU thread 13.0% less busy;
+at the console's pace, the turn's late frames went from seven a run to none
+in four rounds of six, and one or two in the others. The GS thread spends
+its waits spinning: more than twice its processor time in that fight, and
+15% more in the same fight compiled (docs/adr/0095).
+
+What it does not change: what the GS thread does with the packet, in what
+order, and every result of a run; only whether the GS thread spins or sleeps
+while it waits.
+--- a/pcsx2/MTGS.cpp
++++ b/pcsx2/MTGS.cpp
+@@ -10,6 +10,7 @@
+ #include "VMManager.h"
+ 
+ #include "common/FPControl.h"
++#include "common/HostSys.h"
+ #include "common/ScopedGuard.h"
+ #include "common/StringUtil.h"
+ #include "common/WrappedMemCopy.h"
+@@ -471,8 +472,20 @@
+ 					if (!vu1Thread.semaXGkick.TryWait())
+ 					{
+ 						mtvu_lock.unlock();
++						// PS2Native's change (docs/adr/0095 in its repository): the
++						// GS thread spins for up to SPIN_TIME_NS before it sleeps,
++						// as WorkSema::WaitForWorkWithSpin does, so that the VU
++						// thread's post of a finished program finds no thread asleep
++						// on the semaphore and makes no call into the system.
++						bool taken = false;
++						for (u32 waited = 0; waited < SPIN_TIME_NS && !taken;)
++						{
++							waited += ShortSpin();
++							taken = vu1Thread.semaXGkick.TryWait();
++						}
+ 						// Wait for MTVU to complete vu1 program
+-						vu1Thread.semaXGkick.Wait();
++						if (!taken)
++							vu1Thread.semaXGkick.Wait();
+ 						mtvu_lock.lock();
+ 					}
+ 					Gif_Path& path = gifUnit.gifPath[GIF_PATH_1];

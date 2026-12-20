@@ -201,11 +201,12 @@ namespace
 				continue;
 			std::fprintf(stderr,
 				"ps2n-host: VU%d's blocks of micro code: %llu different ones as they are carried out (%llu steps); %llu of them compiled "
-				"ahead of time (this host has %zu), which ran %llu times; %llu interpreted, which ran %llu times\n",
+				"ahead of time (this host has %zu), which ran %llu times; %llu interpreted, which ran %llu times, %llu of their "
+				"steps by the function made for those that write x, y and z and update no flag\n",
 				vu, static_cast<unsigned long long>(st.plans), static_cast<unsigned long long>(st.steps),
 				static_cast<unsigned long long>(st.compiled), ps2n::vu::CompiledBlockCount(vu),
 				static_cast<unsigned long long>(st.compiledRuns), static_cast<unsigned long long>(st.interpreted),
-				static_cast<unsigned long long>(st.interpretedRuns));
+				static_cast<unsigned long long>(st.interpretedRuns), static_cast<unsigned long long>(st.xyzSteps));
 		}
 	}
 

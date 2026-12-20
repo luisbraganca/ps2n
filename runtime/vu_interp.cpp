@@ -119,6 +119,7 @@ struct PlanRecord
 	uint32_t at = 0;
 	std::vector<uint64_t> words;
 	bool captured = false; // written to the capture file already
+	uint32_t xyz = 0; // of its IStep form's steps, those carried out by the function made for x, y and z (ForXyz)
 };
 
 struct PlanKeyHash
@@ -3035,7 +3036,7 @@ void FinishBlock(ShadowBlock& b)
 	}
 }
 
-void MakeISteps(PlanRecord& record);
+void MakeISteps(PlanRecord& record, int vu);
 
 // A block's plan, made when the block is compiled: its own record if no block
 // before it had the same, and the compiled function a build has for it.
@@ -3067,7 +3068,7 @@ void PlanBlock(Vu& V, ShadowBlock& b)
 		record->steps = std::move(steps);
 		record->at = b.a.startPC;
 		record->words = b.a.words;
-		MakeISteps(*record);
+		MakeISteps(*record, V.index);
 		if (s_useCompiled)
 		{
 			const auto compiled = s_compiled[V.index].find(key);
@@ -3294,10 +3295,12 @@ namespace istep
 		return ModeOfForm<Op>(form) == (m & kFold<Op>) ? form : kForms<Op>;
 	}
 
-	template <StepOp Op, uint32_t Mode, bool Flags, bool AllFour>
+	// `Dest`: the components the step writes, made constant bits of its code
+	// (x 8, y 4, z 2, w 1), or 0 where the code says which.
+	template <StepOp Op, uint32_t Mode, bool Flags, uint32_t Dest>
 	PS2N_VU_ISTEP_PLACE uint32_t PS2N_VU_CC Fmac(step::Mem& a, const IStep* s)
 	{
-		const uint32_t code = AllFour ? (s->o[0] | (0xFu << 21)) : s->o[0];
+		const uint32_t code = Dest ? ((s->o[0] & ~(0xFu << 21)) | (Dest << 21)) : s->o[0];
 		const uint32_t m = (s->o[1] & ~kFold<Op>) | Mode;
 		const uint32_t fl = Flags ? s->o[2] : 0u;
 		if constexpr (Op == StepOp::FMACa)
@@ -3315,32 +3318,56 @@ namespace istep
 	template <StepOp Op, size_t... I>
 	constexpr std::array<IStepFn, sizeof...(I)> FmacFns(std::index_sequence<I...>)
 	{
-		return {{&Fmac<Op, ModeOfForm<Op>(static_cast<uint32_t>(I / 4)), ((I / 2) % 2) != 0, (I % 2) != 0>...}};
+		return {{&Fmac<Op, ModeOfForm<Op>(static_cast<uint32_t>(I / 4)), ((I / 2) % 2) != 0, (I % 2) != 0 ? 0xFu : 0u>...}};
 	}
 	template <StepOp Op>
 	inline constexpr auto kFmacFns = FmacFns<Op>(std::make_index_sequence<kForms<Op> * 4>{});
 
-	// The function made for this upper instruction's step, or null.
+	// By form: for a step that writes x, y and z and updates no flag, the
+	// commonest kind of VU1's steps in Killzone's first fight (docs/adr/0095).
+	template <StepOp Op, size_t... I>
+	constexpr std::array<IStepFn, sizeof...(I)> FmacXyzFns(std::index_sequence<I...>)
+	{
+		return {{&Fmac<Op, ModeOfForm<Op>(static_cast<uint32_t>(I)), false, 0xEu>...}};
+	}
 	template <StepOp Op>
-	IStepFn FmacFnOf(const Step& s)
+	inline constexpr auto kFmacXyzFns = FmacXyzFns<Op>(std::make_index_sequence<kForms<Op>>{});
+
+	// The function made for this upper instruction's step, or null. `xyz`: the
+	// step writes x, y and z and updates no flag, and takes the one made for
+	// that (ForXyz).
+	template <StepOp Op>
+	IStepFn FmacFnOf(const Step& s, bool xyz)
 	{
 		const uint32_t form = FormOfMode<Op>(s.o[1]);
 		if (form >= kForms<Op>)
 			return nullptr;
+		if (xyz)
+			return kFmacXyzFns<Op>[form];
 		const bool flags = s.o[2] != 0, allFour = ((s.o[0] >> 21) & 0xF) == 0xF;
 		return kFmacFns<Op>[form * 4 + (flags ? 2 : 0) + (allFour ? 1 : 0)];
 	}
 } // namespace istep
 
-// The function made for step `s`'s modes, or null where it has none.
-IStepFn MadeForModes(const Step& s)
+// Whether step `s` of VU `vu` takes the function made for an upper
+// instruction that writes x, y and z and updates no flag, where its modes
+// have one: VU1's only, as the maintainer asked (docs/adr/0095).
+bool ForXyz(const Step& s, int vu)
+{
+	const bool upper = s.op == StepOp::FMACa || s.op == StepOp::FMACb || s.op == StepOp::FMACc || s.op == StepOp::FMACd;
+	return vu == 1 && upper && ((s.o[0] >> 21) & 0xF) == 0xE && s.o[2] == 0;
+}
+
+// The function made for step `s`'s modes, or null where it has none. `xyz`:
+// ForXyz.
+IStepFn MadeForModes(const Step& s, bool xyz)
 {
 	switch (s.op)
 	{
-		case StepOp::FMACa: return istep::FmacFnOf<StepOp::FMACa>(s);
-		case StepOp::FMACb: return istep::FmacFnOf<StepOp::FMACb>(s);
-		case StepOp::FMACc: return istep::FmacFnOf<StepOp::FMACc>(s);
-		case StepOp::FMACd: return istep::FmacFnOf<StepOp::FMACd>(s);
+		case StepOp::FMACa: return istep::FmacFnOf<StepOp::FMACa>(s, xyz);
+		case StepOp::FMACb: return istep::FmacFnOf<StepOp::FMACb>(s, xyz);
+		case StepOp::FMACc: return istep::FmacFnOf<StepOp::FMACc>(s, xyz);
+		case StepOp::FMACd: return istep::FmacFnOf<StepOp::FMACd>(s, xyz);
 		default: return nullptr;
 	}
 }
@@ -3403,9 +3430,10 @@ constexpr IStepFn kIStepFns[] = {
 };
 static_assert(sizeof(kIStepFns) / sizeof(kIStepFns[0]) == static_cast<size_t>(StepOp::Count), "a function for every kind of step");
 
-void MakeISteps(PlanRecord& record)
+void MakeISteps(PlanRecord& record, int vu)
 {
 	record.isteps.clear();
+	record.xyz = 0;
 	record.isteps.reserve(record.steps.size() + 1);
 	for (size_t i = 0; i < record.steps.size(); i++)
 	{
@@ -3429,8 +3457,12 @@ void MakeISteps(PlanRecord& record)
 		is.fn = s.op < StepOp::Count ? kIStepFns[static_cast<size_t>(s.op)] : &istep::Leave;
 		if (s_madeForModes)
 		{
-			if (const IStepFn made = MadeForModes(s))
+			const bool xyz = ForXyz(s, vu);
+			if (const IStepFn made = MadeForModes(s, xyz))
+			{
 				is.fn = made;
+				record.xyz += xyz ? 1 : 0;
+			}
 		}
 		std::memcpy(is.o, s.o, sizeof(s.o));
 		record.isteps.push_back(is);
@@ -3443,7 +3475,7 @@ void MakeISteps(PlanRecord& record)
 #else
 // Without clang, no function goes on to the next in the place of returning:
 // a plan is carried out by Exec's loop.
-void MakeISteps(PlanRecord&)
+void MakeISteps(PlanRecord&, int)
 {
 }
 #endif
@@ -4389,7 +4421,10 @@ PlanStats Plans(int vu)
 		if (record->fn)
 			st.compiled++;
 		else if (record->runs)
+		{
 			st.interpreted++;
+			st.xyzSteps += record->xyz;
+		}
 	}
 	const InterpreterStats& run = s_vu[vu ? 1 : 0].stats;
 	st.interpretedRuns = run.interpreted;

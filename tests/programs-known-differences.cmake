@@ -25,4 +25,11 @@ set(PROGRAMS_DIFFERS_stock-interp
 	# flags. Of the program's 25 instructions and chains of them 17 print another checksum: all that add, multiply, divide
 	# or take a root (2026-11-30).
 	fpufull
+	# PCSX2's VU interpreter makes every operand of an ADD with an exponent of 255 the largest number of its sign before it
+	# adds (_vuOpADD and vuDouble, VUops.cpp), where VU overflow clamping is on; its recompiler, which PS2Native follows,
+	# leaves an ADD's operands as they are (mVU_ADD, clamp type 0, microVU_Upper.inl) and adds them as the x86's NaN and
+	# infinity. Two of the program's lines on each VU print another word: 0x7FFFFFFF plus itself and plus 0.25 give
+	# 0x7F7FFFFF there, not 0x7FFFFFFF, and 0xFF800000 plus 100 gives 0xFF7FFFFE (the largest negative number plus 100,
+	# rounded toward zero), not 0xFF800000 (2026-12-20).
+	vuxyz
 )

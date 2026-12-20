@@ -1367,3 +1367,27 @@ rule is inconclusive. The options and the check's records were committed
 and pushed at the maintainer's word; the one frame the new runtime handed
 on late in every round was left as it is. docs/app-log.md, "First visits
 smoother, compiled play lighter, in five games".
+
+**2026-12-20 (ADR 0095).** The maintainer sent two blocks of text and
+nothing else. They asked for less processor time interpreting VU1 in
+Killzone's opening fight on a first visit, even where it keeps 50 frames a
+second, and for the delay at the level's first right turn, if it came at the
+console's pace too, to be traced and addressed wherever it starts. On
+copies, this session measured the fight at both paces and profiled PCSX2's
+VU thread. Three changes to the VU interpreter were tried, each switched off
+in the same build, and one was kept: VU1's steps that write x, y and z and
+update no flag, the commonest kind there, take a function made for them.
+With a test program of its own, every test passed on both systems (1,741 in
+each development tree, 1,822 and 1,821 in a release's), none skipped. At
+the console's pace the VU thread used 1.5% less, settled; uncapped, less in
+all six rounds but inconclusive by the request's rule; no game slower. The
+delay at the turn came in every run: the VU thread was busy for all of every
+frame, and 7% of its time went to waking the GS thread after each of VU1's
+programs, in PCSX2's code. A trial change to PCSX2's code, the GS thread
+spinning a while before it sleeps for VU1's packet as PCSX2 does for its
+own queue, cleared the delay in every round and made the first visit 13.8%
+shorter uncapped, with no game slower. It more than doubled the GS thread's
+processor time in that fight. A change to PCSX2's code is the maintainer's
+to carry, and they carried it, as PS2Native's seventh, and asked for 0.13
+with both changes. docs/app-log.md, "Less processor time for VU1's
+interpreter in Killzone's first fight".

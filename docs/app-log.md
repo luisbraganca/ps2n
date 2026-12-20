@@ -15405,3 +15405,345 @@ committed and pushed; the frame late near 59,745 left as it is, its cause
 not looked into; C4's two count copies (`build\measure\g94\games\jak2-count`,
 `jak3-count`) deleted, 2.3 GB given back, and the rest of
 `build\measure\g94` (12.7 GB) kept until the next release.
+
+## Less processor time for VU1's interpreter in Killzone's first fight (ADR 0095)
+
+The maintainer sent this session a request of their own (ADR 0095, quoted
+there whole). It asks for less processor time spent interpreting VU1 in
+Killzone's opening fight on a first visit, even where the game keeps 50 frames
+a second. It also asks that the delay at the level's first right turn, if it
+comes at the console's pace too, be traced and addressed on its own, wherever
+it starts. It sets out how: a baseline at both paces, a profile of the VU
+thread, a first candidate, checks, and paired rounds, each runtime with a
+profile of its own. Everything below ran on copies in `build\measure\k95`.
+Its scripts:
+
+- `setup95.ps1` makes the copies;
+- `runs95.ps1` runs scenes in turns and writes `results95.txt` (uncapped)
+  and `paced95.txt` (at the console's pace);
+- `build95.ps1` builds a runtime of the working tree;
+- `table95.ps1` pairs the rounds;
+- `batch-*.ps1` are the batches.
+
+Its notes are `notes95.md`.
+
+### The scene and the starting point (2026-12-19)
+
+The starting point is `d1ce2d0`, the working tree clean. The scene is
+Killzone's session `20261117-221825` run again from boot to frame 9,300 and
+timed over frames 6,700 to 9,300, with the session's own settings (the
+widescreen and 50/60 FPS patches, the EE cycle rate 1) and VU1 on PCSX2's VU
+thread, in two copies:
+
+- `kz-first`: ADR 0094's new player's folder, made by 0.12's wizard from the
+  disc with its opening, without its toolchain, captures and work;
+- `kz-comp`: ADR 0094's copy of the maintainer's Killzone folder, the fight
+  compiled.
+
+`modules95.txt` holds their modules' SHA-256, checked after every batch.
+
+Each run had a work folder of its own, made anew and deleted after it, so
+every run started without PCSX2's shader cache; the graphics driver's cache,
+outside it, was warm for all. Every run of either scene, on every side, had
+the same EE cycles to frame 9,300, 54,847,762,075, and was the session at all
+186 fingerprints.
+
+The baseline (`batch-b.ps1`), uncapped, Vulkan at 1x:
+
+| Run | Scene s | CPU s | VU s | GS s | 1% low | Longest ms (at) |
+|---|---:|---:|---:|---:|---:|---|
+| First visit, 1 | 29.36 | 15.88 | 28.99 | 10.89 | 39.2 | 32.09 (7,062) |
+| First visit, 2 | 30.07 | 15.83 | 29.46 | 10.88 | 38.2 | 33.15 (7,062) |
+| Compiled, 1 | 14.91 | 14.55 | 9.48 | 8.28 | 104.8 | 15.50 (7,076) |
+| Compiled, 2 | 14.90 | 14.54 | 9.47 | 8.15 | 102.6 | 15.48 (7,076) |
+
+At the console's pace (Vulkan at 3x, the limiter from frame 6,600, every
+interval from 6,700 kept, an interval over 20.5 ms late), the first visit's
+turn (frames 7,050 to 7,090) came late in each of three runs: every interval
+was 20.0 ms until frame 7,080, frames 7,081 to 7,086 came 21.3 to 28.1 ms
+each (six late intervals, 20.5 to 28.8 ms over 20), and 7,087 to 7,091 early
+as the limiter caught up. Compiled, one interval of 0.8 ms in one run of
+three. The first visit's other late intervals moved from run to run.
+
+### Where the time went (2026-12-19)
+
+The diagnostic runtimes (`batch-d.ps1`, none timed) were built from
+`d1ce2d0` with main's profile:
+
+- **`diag-prof`:** its profiler samples PCSX2's VU thread in the place of
+  the CPU thread, and it writes every frame's interval with the three
+  threads' processor time in it.
+- **`diag-count`:** counts every step the VU interpreter carries out, from
+  a frame on.
+- **`batch-s.ps1`:** counts the program searches, the indirect jumps and
+  the uploads into VU1's micro memory.
+
+- **The VU thread over the scene** (20,127 samples): PS2Native's runtime
+  84.7%, the system 9.7%, PCSX2's core 2.4%, compiled micro code 2.1%.
+  - `InterpretBlock`, a block's entry and exit with the first steps put into
+    it, 16.7%. Its hottest instruction is the profile's: `Setup`'s 16-byte
+    load of the four status flag instances, which the steps store 4 bytes at
+    a time just before (1.55%).
+  - The memory steps: `Ea_StoreQ` 4.2%, `EaH_ViAddK` 4.1%, `Ea` 3.8%,
+    `Ea_LoadQ` 2.8%. The upper instructions' functions about 17% among the
+    25 most sampled.
+  - `SearchProg` 2.6%, its comparison of micro memory 1.2%, and `JumpTo`
+    1.7%.
+  - The system's `ZwReleaseSemaphore` 7.1%. It returns to `MTVU.cpp`, the
+    line after `semaXGkick.Post()`: the VU thread waking the GS thread,
+    asleep in `MTGS.cpp`'s wait for VU1's packet (a user-space semaphore,
+    which calls the system only where a thread sleeps on it).
+- **The steps carried out from frame 6,700:** VU1 20.24 billion in 587.6
+  million blocks. Upper instructions that write x, y and z and update no
+  flag are the largest group, 8.31% (1.68 billion); those that write all
+  four and update none 4.09%; x, y and z with flags 2.22%.
+- **The turn:** at the console's pace, the VU thread used 19.4 to 20.0 ms of
+  every 20 ms interval from frame 7,065 to 7,080, and 20.8 to 25.4 ms in
+  7,081 to 7,086, the late ones; the CPU thread 6 to 9 ms and the GS thread
+  5 to 13 ms of each. From 7,065 the VU thread never waits, and the frames
+  come late once what it has still to do is more than the queues hold: some
+  22 ms over 22 frames, so the VU thread about 5% faster there would absorb
+  it. Compiled, the VU thread used 4.5 to 12.9 ms in the same intervals. In
+  7,040 to 7,100, 30 of the VU thread's 693 samples (4.3%) were the wake.
+- **The program search:** of 3,459,017 searches for VU1's program, 1,537,547
+  were spared by the last program found; in the 1,921,470 others, the program
+  found last was first in the list 1,921,350 times. Comparing only the
+  chunks written since a program was found would spare about 6% of the bytes
+  compared. Of 44,719,482 indirect jumps, 76% went to the block's own last
+  target. Of the 288 MB written into VU1's micro memory, 2.3% were the bytes
+  already there.
+
+### What was tried (2026-12-19 and 20)
+
+Each candidate was screened in one runtime with main's profile, switched off
+by `PS2N_TRIAL_OFF`, which is read before the scene, on the first visit
+uncapped in rounds in turns. The two trials of VU1's interpreter were first
+held, VU1 on the CPU thread, to `d1ce2d0` with its reference VU interpreter
+at every one of the run's 91,565,734 event tests (its fingerprint
+`5F90D1A482F2F254`), and in their pictures and sounds every 300 frames, with
+every candidate on and with none: the same. The spin acts only with the VU
+thread on. Its screening runtime was not held so, but each of its runs was
+the session at all 186 fingerprints with the same EE cycles; the runtimes
+timed with it were gated (below).
+
+**The first trial** (`batch-x.ps1`, `runtimes\trial`), the VU thread's
+seconds over three rounds:
+
+| Side | Rounds | Mean | Against all three |
+|---|---|---:|---|
+| All three | 30.052, 29.707, 29.954 | 29.904 | |
+| Without the flags read 4 bytes at a time | 30.026, 29.876, 29.986 | 29.963 | +0.058 (1.0 SE) |
+| Without the plan beside the link | 29.913, 30.038, 30.252 | 30.068 | +0.163 (1.1 SE) |
+| Without x, y and z | 30.392, 30.627, 30.318 | 30.446 | +0.541 (2.9 SE) |
+| None | 30.160, 30.376, 30.417 | 30.318 | +0.413 |
+
+The CPU and GS threads were alike on every side. The steps for x, y and z
+were kept (1.8%), and the other two dropped.
+
+**The second trial** (`batch-y.ps1`, `batch-z.ps1`, `runtimes\trial2`) had
+the steps for x, y and z and the last target of a block's indirect jump
+remembered (`JumpTo` answered from the block before the jump cache, within
+the time round the block was made in). The x, y and z steps saved 0.40 to
+0.47 s in every round, whether the memo was on or off. The memo on top of
+them:
+
+- **First visit:** 0.116 s of 29.1 (0.4%), 1.8 standard errors over six
+  rounds.
+- **Compiled:** 0.080 s of 9.5 (0.8%), 3.0 standard errors, but within how
+  far one runtime's own runs were apart (1.9%).
+
+The memo was inconclusive in both, and dropped.
+
+**The spin** (`batch-g.ps1`, `runtimes\trial-spin`) was step 4's targeted
+change, in PCSX2's code (`build\measure\pcsx2-trial\gs-spin`, the switch in
+it; `gs-spin-final` without). Before it sleeps on `semaXGkick`, the GS thread
+tries it again every `ShortSpin` for up to `SPIN_TIME_NS`, the lock let go,
+as `WorkSema::WaitForWorkWithSpin` does. It was screened in one runtime, the
+kept change with it on the kept change's profile, six rounds at the
+console's pace:
+
+- **The turn:** 25.98 ms over 20 a run without the spin, 0.52 with it;
+  paired −25.5 ± 2.4 ms; late intervals 6.3 → 0.3.
+- **The rest of the fight:** 9.0 → 11.2 late intervals and 28.8 → 42.8 ms
+  over 20, within two standard errors.
+- **The threads:** the VU thread 29.29 → 25.83 s; the GS thread 11.3-11.7 →
+  25.7-26.2 s.
+
+Uncapped, three rounds:
+
+| Scene | Scene s | CPU | VU | GS | 1% low |
+|---|---|---|---|---|---|
+| Killzone, first visit | 29.75 → 25.71, −13.6% | −1.3% | 29.19 → 25.43, −12.9% | 11.22 → 25.03, +123% | 38.2 → 44.0, +15.1% |
+| Killzone, compiled | 15.02 → 14.84, −1.2% | −0.8% | −8.1% | 8.21 → 9.60, +16.9% | inconclusive |
+| Jak II, compiled | inconclusive | inconclusive | inconclusive | inconclusive | inconclusive |
+| Gran Turismo 3, compiled | 14.03 → 13.89, −1.0% | −0.6% | −1.4% | +0.9% | 162.4 → 169.9, +4.6% |
+
+So the wake costs the VU thread more than its samples showed: 12.9% of its
+time, where `ZwReleaseSemaphore` had 7.1% of its samples. That is the call
+and what follows it on the thread.
+
+The spin's length (`batch-l.ps1`, PCSX2's `WAIT_SPIN_MICROSECONDS`) was
+screened over three rounds at the console's pace and two uncapped:
+
+| Spin | The turn's late intervals in three rounds | VU s | GS s |
+|---|---|---:|---:|
+| 50 µs | none | 25.4 | 25.1 |
+| 20 µs | one, in one round | 25.8 | 24.4 |
+| 10 µs | one, in one round | 27.1 | 22.0 |
+| none | 6 to 7 in each | 29.3 | 11.2 |
+
+A shorter spin gives up more of the VU thread's gain than it saves of the GS
+thread's time, so PCSX2's own 50 µs was kept.
+
+### The checks (2026-12-20)
+
+The change kept is the x, y and z steps alone, without a switch
+(`final-src`, `final95.diff`). The checks, as ADR 0095 lists them:
+
+- **The test program:** `tests/programs/vuxyz.s` and its 46 tests, and the
+  four `xyz-steps` tests (27, 27, 10 and 0 steps).
+- **The known difference:** `programs/stock-interp/vuxyz`, with its cause.
+- **The request's VU tests and the self-test:** 899 steps by the function
+  on VU1, none on VU0.
+- **Every test on both systems** (`batch-f.ps1`): 1,741 in each
+  development tree, 1,822 and 1,821 in a release's, none skipped.
+- **The gate** (`batch-p.ps1`): the first visit the same as `d1ce2d0` with
+  its reference VU interpreter at every event test; the compiled scene the
+  same as the starting point's runtime's; with the VU thread on, both
+  scenes' pictures and sounds the same.
+
+The runtimes timed:
+
+| Runtime | What it is | Profile | Bytes | SHA-256, first 16 |
+|---|---|---|---:|---|
+| `base95` | `d1ce2d0` | its own | 18,690,560 | C0C378EBBA38D6A2 |
+| `cand95` | the kept change | its own | 18,714,624 | 948BC98FD06575BA |
+| `spin95` | `d1ce2d0` with the spin | its own, counted with the trial | 18,639,360 | 584EE39B9E3AD260 |
+| `both95` | both changes | its own, counted with the trial | 18,714,624 | AED62B1F8F76D66B |
+
+Each was built as a release's, with link-time optimization, and with a
+profile of its own counted over the seven training runs, every training
+session held at every fingerprint compared. Each build had one function's
+counts out of date, `GSTextureCache::Move`.
+
+The spin's gate (`batch-sf.ps1`): `both95`, VU1 on the CPU thread, the same
+as `d1ce2d0`'s reference interpreter at every event test. With the VU thread
+on, both scenes' pictures and sounds with `spin95` and `both95` were the same
+as `base95`'s.
+
+The module tree was given back to the kept change with main's profile, no
+trial ("trial changes: none"), and the count tree without the trial.
+
+### Timed (2026-12-20)
+
+The kept change alone (`batch-c.ps1`, `batch-r.ps1`; `table-pc.md`,
+`table-cr.md`), as ADR 0095 has it:
+
+- **At the console's pace,** six rounds: the VU thread −1.52% ± 0.18 (8.4
+  standard errors, runs 1.3% apart), settled.
+- **The turn:** 25.8 → 22.7 ms over 20, shorter in five rounds of six; six
+  late intervals a run on each side.
+- **Uncapped,** six rounds, three in turns and three reversed: the first
+  visit's VU thread −1.55% ± 0.33, less in all six rounds, but the change's
+  own runs were 2.0% apart: inconclusive. Over the first three rounds it was
+  settled (−1.59%, 6.0 standard errors, runs 1.1% apart).
+- **Elsewhere:** every difference was inconclusive. Gran Turismo 3's first
+  visit's CPU thread was +0.63% ± 0.15, more in all six rounds, within its
+  runs' 1.5%.
+
+The spin alone and both changes together (`batch-sf.ps1`;
+`table-ps-spin.md`, `table-ps-both.md`, `table-ssr-*.md`):
+
+At the console's pace, six rounds (`ps1` to `ps6`), the starting point →
+the spin alone / both:
+
+- **The turn:** 30.30 ms over 20 a run (36.0, 29.0, 29.2, 32.0, 28.5, 27.1)
+  → 0.62 (0, 0, 0, 0, 0.7, 3.0) / 0.33 (0, 0, 0, 1.1, 0, 0.9). Late
+  intervals 7.0 → 0.5 / 0.3.
+- **Frames 7,000 to 7,140:** 27.1 to 40.0 ms over 20 → 0 to 9.1 (one late
+  interval of 27.5 ms at 7,039 in one run, 26.2 at 7,008 in another) / 0 to
+  1.2.
+- **The rest of the fight:** 32.0 → 47.7 / 37.7 ms over 20, within two
+  standard errors. The longest of a run 26.4-34.6 → 25.7-35.3 / 25.1-33.7
+  ms.
+- **The threads:**
+
+  | Thread | Starting point, s | Spin alone | Both |
+  |---|---:|---|---|
+  | VU | 29.85 | 26.19, −12.3% | 25.84, −13.4% |
+  | CPU | 20.0 | −1.45% ± 0.17 | −1.27% ± 0.15 |
+  | GS | 11.6 | 26.1, +126% | 25.7, +122% |
+  | All three, over the 52 s fight | 61.4 | +10.58 ± 0.18 | +9.84 ± 0.08 |
+
+Uncapped, six rounds (`s1` to `s3` in turns, `sr1` to `sr3` reversed), the
+starting point → the spin alone / both:
+
+| Scene | Scene s | VU s | GS s | 1% low |
+|---|---|---|---|---|
+| Killzone, first visit | 30.27 → 26.11 / 25.62 | 29.65 → 25.80 / 25.33 | 11.31 → 25.42 / 24.88 | 37.5 → 43.5 / 44.3 |
+| Killzone, compiled | 14.71 → 14.62 / 14.61 | 9.43 → 8.63 / 8.67 | 8.19 → 9.43 / 9.50 | 104.2 → 106.9 / 106.5 |
+| Ratchet & Clank 2, first visit | 50.95 → 50.61 / 50.17 | 8.74 → 8.74 / 8.71 | 14.54 → 14.61 / 14.51 | 65.0 → 64.7 / 66.1 |
+| Ratchet & Clank 2, compiled | 19.58 → 19.53 / 19.49 | 7.33 → 7.38 / 7.35 | 13.29 → 13.38 / 13.32 | 157.9 → 155.4 / 158.4 |
+| Jak II, first visit | 11.66 → 11.64 / 11.66 | 4.12 → 4.10 / 4.12 | 9.49 → 9.56 / 9.53 | 142.8 → 144.2 / 146.1 |
+| Jak II, compiled | 11.17 → 11.10 / 11.12 | 4.06 → 4.03 / 4.10 | 9.47 → 9.48 / 9.51 | 143.2 → 143.8 / 148.4 |
+| Jak 3, first visit | 82.78 → 82.44 / 82.49 | 36.86 → 36.49 / 36.53 | 78.62 → 78.50 / 78.54 | 73.2 → 73.8 / 74.0 |
+| Jak 3, compiled | 80.17 → 80.45 / 79.87 | 36.45 → 36.29 / 36.23 | 78.67 → 79.32 / 78.68 | 72.9 → 73.1 / 72.8 |
+| Gran Turismo 3, first visit | 14.84 → 14.84 / 14.80 | 7.04 → 6.94 / 6.94 | 9.59 → 9.61 / 9.61 | 164.2 → 165.9 / 165.4 |
+| Gran Turismo 3, compiled | 13.80 → 13.72 / 13.72 | 6.79 → 6.68 / 6.72 | 9.32 → 9.40 / 9.44 | 174.4 → 173.8 / 172.9 |
+
+**Settled, with the spin alone and with both:**
+
+- Killzone's first visit: the scene, the VU thread, the GS thread (+125% and
+  +120%), the 1% low (+16.0% and +18.2%) and the 99th percentile (−10.6% and
+  −11.9%).
+- Compiled Killzone: the VU thread (−8.5% and −8.1%) and the GS thread
+  (+15.2% and +16.0%).
+- With the spin alone, Gran Turismo 3's VU thread, −1.4% (first visit) and
+  −1.7% (compiled).
+
+**Inconclusive:** everything else, every scene of Ratchet & Clank 2, Jak II
+and Jak 3 among them. Every run was the session, with the same EE cycles.
+The kept change on top of the spin: Killzone's first visit's VU thread
+−1.82% (6.3 standard errors, runs 2.6% apart), inconclusive.
+
+Over the first three rounds alone, Ratchet & Clank 2's first visit with the
+spin alone had its GS thread 0.74% busier, settled (18.3 standard errors,
+runs 0.5% apart); over six it was +0.47%, inconclusive.
+
+### What is left (2026-12-20)
+
+As ADR 0095 lists it:
+
+- **The spin's cost:** the GS thread's processor time, measured only on
+  this 14-core computer.
+- **The interpreter's own:** its block entry and exit, its memory steps and
+  its program search.
+- **Gran Turismo 3's first visit:** its CPU thread 0.6% busier with the kept
+  change, not looked into.
+- **A window:** no check in a window, and so no claim about stutter a player
+  sees.
+
+The copies are kept: `build\measure\k95`, its runtimes, logs and tables,
+and the trial patches in `build\measure\pcsx2-trial\gs-spin` and
+`gs-spin-final`.
+
+### The maintainer's answers, and the spin carried (2026-12-20)
+
+To six questions with these results, the maintainer answered "1. Yes
+2. Yes 3. Yes 4. Yes 5. Yes, then delete it after the release 6. No"
+(ADR 0095 has the questions and how the answers are read):
+
+- **The x, y and z steps are kept.**
+- **The spin is carried** as PS2Native's change number 7 to PCSX2's code,
+  `patches/pcsx2/0007-the-gs-thread-spins-before-it-sleeps-for-vu1s-packet.patch`:
+  the same lines as the trial patch the last runtimes were timed with,
+  `gs-spin-final`, with a header of its own and its row in
+  `patches/pcsx2/README.md`. It alters no result of a run. Stock PCSX2's
+  tree, which the timings compare with, is built without it, as without
+  the other six.
+- **Every test on both systems with it** (2026-12-20): 1,741 in each
+  development tree, 1,822 (Windows) and 1,821 (Linux, under WSL 2) in the
+  trees a release is made from, every one passed, none skipped.
+- **Committed and pushed,** and **0.13 made with it** (ADR 0096).
+- **`build\measure\k95` kept until 0.13 is released,** then deleted.
+- **Gran Turismo 3's 0.6% not looked into.**

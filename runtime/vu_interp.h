@@ -103,6 +103,7 @@ struct PlanStats
 	uint64_t interpreted = 0; // those it had not, and that ran
 	uint64_t compiledRuns = 0; // how often a block ran compiled
 	uint64_t interpretedRuns = 0; // and interpreted
+	uint64_t xyzSteps = 0; // of the interpreted ones' steps, those the function made for x, y and z carries out (docs/adr/0095)
 };
 PlanStats Plans(int vu);
 
