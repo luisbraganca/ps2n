@@ -129,6 +129,8 @@
 		if (!nav) return;
 		const toggle = $('.nav__toggle', nav);
 		const links = $$('.nav__links a', nav);
+		const sections = $$('main > section');
+		let active;
 
 		let queued = false;
 		function update() {
@@ -137,6 +139,23 @@
 			nav.classList.toggle('is-stuck', y > 12);
 			const max = root.scrollHeight - window.innerHeight;
 			if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? clamp(y / max, 0, 1) : 0).toFixed(4) + ')';
+
+			// Section heights change when a search narrows the list or a
+			// reader opens a technical note.
+			const marker = Math.min(window.innerHeight * .4, 240);
+			let id = '';
+			for (const section of sections) {
+				if (section.getBoundingClientRect().top > marker) break;
+				id = section.dataset.nav || section.id;
+			}
+			if (id === active) return;
+			active = id;
+			links.forEach((a) => {
+				const current = a.hash === '#' + id;
+				a.classList.toggle('is-active', current);
+				if (current) a.setAttribute('aria-current', 'location');
+				else a.removeAttribute('aria-current');
+			});
 		}
 		function request() {
 			if (queued) return;
@@ -145,6 +164,7 @@
 		}
 		window.addEventListener('scroll', request, { passive: true });
 		onResize(update);
+		if ('ResizeObserver' in window) new ResizeObserver(request).observe(doc.body);
 		update();
 
 		function close() {
@@ -154,31 +174,117 @@
 		if (toggle) {
 			toggle.addEventListener('click', () => {
 				const open = nav.classList.toggle('is-open');
-				toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+				toggle.setAttribute('aria-expanded', String(open));
+				if (open && links.length) links[0].focus({ preventScroll: true });
 			});
 			doc.addEventListener('keydown', (e) => {
 				if (e.key === 'Escape' && nav.classList.contains('is-open')) { close(); toggle.focus(); }
 			});
 		}
-		links.forEach((a) => a.addEventListener('click', close));
+		doc.addEventListener('click', (event) => {
+			if (nav.classList.contains('is-open') && (!nav.contains(event.target) || event.target.closest('a'))) close();
+		});
+		nav.addEventListener('focusout', (event) => {
+			if (event.relatedTarget && !nav.contains(event.relatedTarget)) close();
+		});
+	}
 
-		// Which section is being read. A section without a link of its own lights
-		// the link named in its data-nav, or none.
-		if (!hasIO) return;
-		const byId = {};
-		links.forEach((a) => { byId[a.getAttribute('href').slice(1)] = a; });
-		const io = new IntersectionObserver((entries) => {
-			entries.forEach((entry) => {
-				if (!entry.isIntersecting) return;
-				const id = entry.target.getAttribute('data-nav') || entry.target.id;
-				links.forEach((a) => {
-					const active = a === byId[id];
-					a.classList.toggle('is-active', active);
-					if (active) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
-				});
+	// Keep links to technical sections usable even when the reader starts
+	// at a bookmark in a closed disclosure.
+	function initDetails() {
+		function reveal(hash) {
+			const target = doc.getElementById(hash.slice(1));
+			if (!target) return;
+			let changed = false;
+			for (let el = target.closest('details'); el; el = el.parentElement.closest('details')) {
+				if (!el.open) { el.open = true; changed = true; }
+			}
+			if (changed) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+		}
+		window.addEventListener('hashchange', () => reveal(location.hash));
+		doc.addEventListener('click', (event) => {
+			const link = event.target.closest('a[href^="#"]');
+			if (link && link.hash === location.hash) reveal(location.hash);
+		});
+		reveal(location.hash);
+	}
+
+	// ---- Product walkthrough --------------------------------------------------
+
+	function initTour() {
+		const tour = $('[data-tour]');
+		if (!tour) return;
+		const media = doc.createElement('div');
+		media.className = 'tour__media';
+		const steps = $$('.tour__steps > li', tour).map((item) => {
+			const title = $('h4', item);
+			const figure = $('figure', item);
+			const button = doc.createElement('button');
+			button.type = 'button';
+			const description = $('p', item);
+			description.id = figure.id + '-description';
+			button.setAttribute('aria-controls', description.id + ' ' + figure.id);
+			const label = doc.createElement('span');
+			label.className = 'long';
+			label.textContent = title.textContent;
+			const short = doc.createElement('span');
+			short.className = 'short';
+			short.textContent = title.dataset.short;
+			button.append(label, short);
+			title.replaceChildren(button);
+			media.append(figure);
+			button.addEventListener('click', () => select(item));
+			return { item, button, figure, description };
+		});
+		function select(current) {
+			steps.forEach(({ item, button, figure, description }) => {
+				const active = item === current;
+				item.classList.toggle('is-active', active);
+				button.setAttribute('aria-pressed', String(active));
+				description.hidden = figure.hidden = !active;
 			});
-		}, { rootMargin: '-46% 0px -52% 0px' });
-		$$('main > section').forEach((section) => io.observe(section));
+		}
+		tour.append(media);
+		tour.classList.add('is-ready');
+		select(steps[0].item);
+	}
+
+	// ---- Games tested on Windows -----------------------------------------------
+
+	function initGames() {
+		const filters = $('.filters');
+		if (!filters) return;
+		const query = $('input', filters);
+		const stage = $('select', filters);
+		const count = $('[role="status"]', filters);
+		const empty = $('.library .empty');
+		// Treat punctuation, ampersands and "and" alike in titles.
+		const normalize = (s) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+		const games = $$('#games tbody tr').map((row) => ({
+			row,
+			title: normalize(row.cells[0].textContent + ' ' + row.cells[1].textContent),
+		}));
+		function filter() {
+			const words = normalize(query.value).split(' ');
+			let shown = 0;
+			games.forEach(({ row, title }) => {
+				const matches = !stage.value || stage.value === row.dataset.stage;
+				row.hidden = !matches || !words.every((word) => title.includes(word));
+				if (!row.hidden) shown++;
+			});
+			empty.hidden = shown !== 0;
+			count.textContent = shown + ' of ' + games.length + ' games';
+		}
+		query.addEventListener('input', filter);
+		stage.addEventListener('change', filter);
+		$('button', empty).addEventListener('click', () => {
+			query.value = '';
+			stage.value = '';
+			filter();
+			query.focus();
+		});
+		filters.hidden = false;
+		filter();
 	}
 
 	// ---- Things that come in when they are scrolled to --------------------------
@@ -858,7 +964,7 @@
 
 		resize();
 		onResize(resize);
-		watch(fig, (v) => { visible = v; sync(); });
+		watch(fig, (v) => { visible = v; if (v) resize(); sync(); });
 		Motion.sub(sync);
 	}
 
@@ -885,6 +991,9 @@
 	}
 
 	[
+		initTour,
+		initGames,
+		initDetails,
 		initNav,
 		initReveal,
 		initScramble,

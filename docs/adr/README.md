@@ -23,7 +23,7 @@ The numbers are the records' own; each is in the list below.
 | What PS2Native is, and on what | 0001 (the platforms), 0002 (the game's code compiled, PCSX2's core the machine), 0003 and 0006 (no recompiler for PS2 code in a game), 0007 (the BIOS's code compiled too), 0028 (Phase 4's design) |
 | What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected), 0087 (a defect of PCSX2's corrected in PS2Native after 30 days without a reply) |
 | PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run), 0088 (PCSX2's own correction of their report, from a version not followed, carried), 0095 (the GS thread spins before it sleeps for VU1's packet, PS2Native's seventh change to PCSX2's code) |
-| Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon) |
+| Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon), 0098 (tested games and setup) |
 | Commits, and sessions at work at once | 0018, 0020, 0021, 0086 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
@@ -1806,3 +1806,8 @@ The numbers are the records' own; each is in the list below.
     sleeps at once, and only its software renderer's job queue spins.
     Corrected in the records, and in the published notes with a sentence
     on Jak and Daxter added, at their "Yes to all".
+- [ADR 0098](0098-the-website-shows-tested-games-and-setup.md) · On 2026-12-21
+  the maintainer asked for the website changes from the review. The page
+  now leads with setup, a searchable list of tested games and the downloads.
+  Current replay times and their limits are visible together. The older
+  charts and technical explanations remain available on the same page.
