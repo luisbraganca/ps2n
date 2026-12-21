@@ -12,8 +12,10 @@ What it changes.
   it lets go of the lock as before and tries the semaphore again every
   ShortSpin (about 500 ns) for up to SPIN_TIME_NS, PCSX2's spin time (50 us,
   which the environment variable WAIT_SPIN_MICROSECONDS sets), as
-  WorkSema::WaitForWorkWithSpin does where the GS thread waits for work. Only
-  then does it sleep on the semaphore, as before.
+  WorkSema::WaitForWorkWithSpin does where the software renderer's threads
+  wait for their jobs (GSJobQueue); the GS thread's own wait for work,
+  WorkSema::WaitForWork, does not spin. Only then does it sleep on the
+  semaphore, as before.
 
 Why. After each VU1 program the VU thread posts that semaphore
 (vu1Thread.semaXGkick, pcsx2/MTVU.cpp). Where the GS thread sleeps on it, the

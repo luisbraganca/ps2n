@@ -1384,10 +1384,34 @@ all six rounds but inconclusive by the request's rule; no game slower. The
 delay at the turn came in every run: the VU thread was busy for all of every
 frame, and 7% of its time went to waking the GS thread after each of VU1's
 programs, in PCSX2's code. A trial change to PCSX2's code, the GS thread
-spinning a while before it sleeps for VU1's packet as PCSX2 does for its
-own queue, cleared the delay in every round and made the first visit 13.8%
-shorter uncapped, with no game slower. It more than doubled the GS thread's
+spinning a while before it sleeps for VU1's packet, cleared the delay in
+every round and made the first visit 13.8% shorter uncapped, with no scene
+of the five games timed longer. It more than doubled the GS thread's
 processor time in that fight. A change to PCSX2's code is the maintainer's
 to carry, and they carried it, as PS2Native's seventh, and asked for 0.13
 with both changes. docs/app-log.md, "Less processor time for VU1's
 interpreter in Killzone's first fight".
+
+**2026-12-21 (ADR 0096).** At the maintainer's word on ADR 0095's results,
+0.13 was made as 0.12 was, its version committed first: ADR 0093's, ADR
+0094's and ADR 0095's work for users, with PS2Native's seventh change to
+PCSX2's code. Nothing a game's compiled code is made from had changed, so
+the training folders and the timed copies kept what 0.12's release made.
+Every test passed in the trees the downloads were made from, none skipped
+(1,822 and 1,821), and each download's wizard made Jak and Daxter and the
+session ran whole from it as itself. Against stock PCSX2 with its VU thread
+on, Jak and Daxter took 0.92 of its time, Gran Turismo 3 0.97, Agent Under
+Fire 0.76 and Killzone 0.93, and Jak and Daxter 0.94 under WSL 2. It was
+published from its draft at the maintainer's word; their eleven game
+folders took it with nothing to compile, and 0.12's release files and the
+copies of ADR 0093 to ADR 0095 were deleted, their logs kept. Jak and
+Daxter's ratio, 0.91 at every timing since 0.11, was checked in turns at
+their word: with nothing drawn, as it is timed, 0.13 took 3.2% longer than
+0.12, most of it the GS thread's new spin; drawn with Vulkan, the spin cost
+nothing that could be measured, and the maintainer kept it as it is. ADR
+0095's records, the patch's header and
+two sentences of the notes had said that PCSX2 spins so for its own queue,
+which it does not, and which this session had not checked against PCSX2's
+code. They were corrected, the notes on GitHub at the maintainer's word,
+with a sentence on Jak and Daxter added. docs/app-log.md, "0.13 (ADR
+0096)".

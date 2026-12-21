@@ -1763,8 +1763,10 @@ The numbers are the records' own; each is in the list below.
   pace in every run: the VU thread busy for all of every frame, 7% of its
   time spent waking the GS thread after VU1's programs (PCSX2's code). A
   trial patch to PCSX2's code, the GS thread spinning up to 50 µs before it
-  sleeps for VU1's packet as PCSX2 does for its own queue, clears it in
-  every round (30 ms over 20 a run to under 1) and makes the first visit
+  sleeps for VU1's packet (PCSX2 spins so only where its software
+  renderer's threads wait, not for the GS thread's own queue, as this said
+  until 2026-12-21), clears it in every round (30 ms over 20 a run to
+  under 1) and makes the first visit
   13.8% shorter uncapped, no game slower; the GS thread's processor time
   more than doubles in that fight. The maintainer's answers of 2026-12-20,
   "1. Yes 2. Yes 3. Yes 4. Yes 5. Yes, then delete it after the release
@@ -1781,3 +1783,26 @@ The numbers are the records' own; each is in the list below.
   - **Made as 0.12 was,** as far as a draft whose notes the maintainer
     reads first; published only at their word. The timed copies keep the
     captures and counts 0.12's release made.
+  - **Made, timed and published:** every test passing in both release
+    trees, none skipped or disabled (1,822 and 1,821); each download's
+    wizard made Jak and Daxter and the session ran whole from it as the
+    session; against stock PCSX2 v2.9.198 with its VU thread on, Jak and
+    Daxter 0.92, Gran Turismo 3 0.97, Agent Under Fire 0.76, Killzone 0.93,
+    under WSL 2 Jak and Daxter 0.94. Published on 2026-12-21 at the
+    maintainer's "1. Yes", the tag `v0.13` on `f81a51c`; their folders
+    given it, with nothing to compile, and 0.12's release files and the
+    copies of ADR 0093 to ADR 0095 deleted ("2. Yes", "3. Yes"); the
+    website and the README moved to it.
+  - **Jak and Daxter's 0.92, checked in turns** at their "4. Yes": with
+    nothing drawn, 0.13 took 3.2% longer than 0.12, settled; with patch
+    0007's spin off (PCSX2's `WAIT_SPIN_MICROSECONDS=0`), 2.05% less than
+    with it in all ten rounds, and 1.1% longer than 0.12, both
+    inconclusive by ADR 0095's rule. Drawn with Vulkan, the spin cost
+    nothing that could be measured (0.7% less time with it,
+    inconclusive); kept as it is, at their "Keep it as it is
+    (Recommended)".
+  - **A wrong statement corrected:** the records and the notes said the
+    GS thread spins as PCSX2's does for its own queue; PCSX2's GS thread
+    sleeps at once, and only its software renderer's job queue spins.
+    Corrected in the records, and in the published notes with a sentence
+    on Jak and Daxter added, at their "Yes to all".

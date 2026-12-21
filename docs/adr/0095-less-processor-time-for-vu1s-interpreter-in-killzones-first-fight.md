@@ -220,8 +220,11 @@ cause lies outside VU1".
   packet first, the GS thread tries the semaphore again every `ShortSpin`
   (about 500 ns) for up to PCSX2's `SPIN_TIME_NS` (50 µs, which PCSX2's
   `WAIT_SPIN_MICROSECONDS` sets) before it sleeps on it, as PCSX2's own
-  `WorkSema::WaitForWorkWithSpin` does for the GS thread's queue; the lock
-  it lets go before it sleeps it lets go before it spins. A post that comes
+  `WorkSema::WaitForWorkWithSpin` does where the software renderer's
+  threads wait for their jobs (`GSJobQueue`). (Corrected on 2026-12-21,
+  where it said "for the GS thread's queue": the GS thread waits for its
+  work with `WorkSema::WaitForWork`, which does not spin; ADR 0096.) The
+  lock it lets go before it sleeps it lets go before it spins. A post that comes
   while the GS thread spins finds no thread asleep and makes no call. What
   the GS thread does with the packet, and in what order, is as it was, and
   the emulated machine with it.

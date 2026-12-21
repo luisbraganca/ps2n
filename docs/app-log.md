@@ -15760,3 +15760,301 @@ What differs from 0.12's making: nothing a game's compiled code is made from
 or includes changed since 0.12, so the timed copies keep the captures and
 counts 0.12's release made, as for 0.11, and Ratchet & Clank 2's recording
 is not timed whole again: its copy was deleted after 0.12.
+
+### Made and tried (2026-12-20)
+
+From `f81a51c`, committed and pushed, both systems at once on the hidden
+desktop (`build\measure\release-13-a.ps1`, `release-13-linux.ps1`), then the
+timing alone (`release-13-time.ps1`), which waited for both.
+
+**Windows** (`build\release\release-0.13a.log`, 22:35 to 23:13 UTC):
+
+- **The training folders,** the seven of `build\pgo\training.txt`, brought
+  up to date with this tree's wizard: each found nothing new to compile, the
+  modules 0.12's release made.
+- **The runtime's profile of play** made again in 382 s, 5,693 functions
+  (0.12's: 5,649), the one before kept as
+  `build\pgo\runtime-windows-before-0.13.profdata`; the tree built with it
+  in 99 s, one function without its counts (`GSTextureCache::Move`, as in
+  every build since ADR 0091).
+- **Every test:** 1,822 passed, none failed, none skipped, none disabled
+  (1,225 s); the tools' unit tests, 4.
+- **The download:** `PS2Native-0.13-windows-x64.zip`, 117,148,567 bytes,
+  SHA-256 `cec388c38665508b2f7d9f45fa954e909c87c455eda2b33b22555fe3c85d547c`.
+- **Unpacked** with nothing but Windows on PATH, 497 files: its runtime read
+  Primal's `.chd`; its wizard made Jak and Daxter's folder from its disc
+  image with every default in 343 s, the opening played, and found it up to
+  date when asked again; the session `20261119-110909` run again whole from
+  that folder in 89 s, the session at all 167 fingerprints.
+- **A folder 0.12's download made,** brought up to date by this download's
+  wizard: nothing to compile (its `ps2n-remake --before-play`, 1 s, no new
+  modules); 900 frames of the session run again, the session at all 18
+  fingerprints compared; up to date when asked again.
+
+**Linux, inside WSL 2** (`build\wsl\release-0.13.log`, 22:35 to 23:21 UTC):
+
+- **The clone given back to its commit** first
+  (`build\measure\wsl-clone-clean-13.sh`): 39 changes the test batches of
+  ADR 0093 to ADR 0095 had carried over, 14 files not in git among them,
+  each in `f81a51c`.
+- **The training folders,** seven, brought up to date: nothing to compile.
+- **The profile** made again in 712 s, 5,345 functions (0.12's: 5,301), the
+  one before kept as `build/pgo/runtime-linux-before-0.13.profdata`; the
+  tree built in 124 s, one function without its counts
+  (`GSTextureCache::Move`), none of PS2Native's. Built as it stood before
+  that, with 0.12's profile (`first-build.log`), the tree had lost the
+  counts of 16 of PS2Native's functions, those ADR 0093 to ADR 0095
+  changed.
+- **Every test:** 1,821 passed in the tree the download is made from (826
+  s), 1,741 in the development tree (554 s), none failed, none skipped, none
+  disabled; the tools' unit tests, 4.
+- **The download:** `PS2Native-0.13-linux-x64.tar.xz`, 146,718,872 bytes,
+  SHA-256 `9c2be166dd4f22e3eb7a7962971e1eb0790e37321290ba5a8254fe891424cd7f`;
+  the folder 602 files.
+- **Unpacked,** 602 files: its runtime read the disc; its wizard made Jak
+  and Daxter's folder in 315 s and found it up to date when asked again;
+  the session run again whole in 61 s, the session at all 167 fingerprints.
+- **A folder 0.12's download made,** brought up to date: nothing to compile;
+  600 frames, the session at all 12 fingerprints compared.
+
+### Timed (2026-12-20)
+
+Alone on the computer (`build\measure\release-13-time.ps1`, 23:22 UTC to
+00:14), ten rounds in turns, against stock PCSX2 v2.9.198 built as its
+releases are, with its VU thread on, the compiled games with VU1 on PCSX2's
+VU thread (`time-games.ps1 -Rounds 10 -Mark R13`;
+`build\release\release-0.13-time.log`). The measurement folders are the
+copies whose captures and counts 0.12's release made, each run by the
+release's runtime and by stock PCSX2's:
+
+| Game | Stock PCSX2 (s) | Compiled (s) | Ratio | 0.12's | The session at every fingerprint |
+|---|---:|---:|---:|---:|---|
+| Jak and Daxter | 34.03 | 31.30 | 0.92 | 0.91 | in 20 of 20 runs |
+| Gran Turismo 3 | 18.56 | 18.06 | 0.97 | 0.99 | in 20 of 20 |
+| Agent Under Fire | 26.93 | 20.54 | 0.76 | 0.77 | in 0 of 20, as with 0.12: its runs with the VU thread on part from the session |
+| Killzone | 33.33 | 31.06 | 0.93 | 0.94 | in 20 of 20 |
+
+- **Next to nothing ran interpreted** in the forty compiled runs: of the
+  EE's cycles 1,063 of Jak and Daxter's 41,554,654,904, as in 0.12's
+  timing, 111 of Gran Turismo 3's and of Killzone's, 123 of Agent Under
+  Fire's.
+- **Both sides took 3 to 8% less time than in 0.12's timing** (stock
+  PCSX2's Jak and Daxter 34.03 s where 35.27 s): only runs made in turns
+  are compared.
+- **Inside WSL** (`release.sh --parts stock,time --rounds 10`,
+  `build\wsl\release-0.13-time.log`, to 00:14 UTC): Jak and Daxter 34.05 s
+  where stock PCSX2 took 36.26 s, 0.94 (0.12's: 0.97), every run the
+  session at every one of its 167 fingerprints.
+- **Jak and Daxter's on Windows is the one ratio that went up,** by a
+  hundredth, where it had been 0.91 at every timing since 0.11. It was put
+  to the maintainer with the draft, and checked after the publication
+  (below).
+
+### The notes, the draft, and published (2026-12-21)
+
+- **The notes,** `build\release\notes-0.13.md`, were written from 0.12's and
+  these records: a level's first visit faster, with Ratchet & Clank 2's
+  figures held to 0.12's runtime and then to ADR 0093's; Killzone's first
+  fight, where its vector code is not compiled yet, with the GS thread's
+  new wait; compiled games about as with 0.12, with the four ratios; a game
+  made with 0.12 taking 0.13's programs without compiling anything; seven
+  changes to PCSX2's code in the licences.
+- **The draft,** a pre-release on `f81a51c`, was made by `release.ps1 -Parts
+  draft` (00:16 UTC), the tree differing from the commit in no file.
+- **Put to the maintainer** with the draft: publishing it, their folders,
+  the leftovers, and a check of Jak and Daxter's 0.92 (ADR 0096 has the
+  questions). Their answer: "1. Yes 2. Yes 3. Yes 4. Yes".
+- **Published** at 07:32:51 UTC by the session (`gh release edit v0.13
+  --draft=false`), a pre-release, the tag `v0.13` on `f81a51c`. Both files
+  were fetched without signing in: 117,148,567 and 146,718,872 bytes;
+  GitHub gives them as 112 MB and 140 MB.
+
+### Their folders given 0.13, and what was deleted (2026-12-21)
+
+Done from 07:34 to 07:57 UTC, no game running, the tree differing from
+`f81a51c` in no file but these records:
+
+- **Their PS2Native folders** made again from `f81a51c`
+  (`build\measure\release-13-theirs.ps1`, its log
+  `build\release\0.13\theirs-all.log`; `release.ps1 -Parts theirs`, 4 s;
+  `release.sh --parts theirs`, 4 s), their game folders as they were. Each
+  was then compared with its download file for file, its games and PCSX2's
+  patches aside: `build\kit` holds the zip's 497 files and `build/PS2Native`
+  inside WSL the tarball's 602 (`build\measure\compare-13-linux.sh`), the
+  same bytes (and modes, on Linux), and no other file.
+- **Their eleven game folders** given its programs by that folder's wizard
+  and checked (`update-games.ps1 -Parts saves,update,remake,check,again`,
+  97 s; `build\measure\update-games-0.13.log`). They had 0.12's programs.
+  None had anything to compile: each folder's own `ps2n-remake
+  --before-play` took 1 to 2 s and said "no new modules: nothing was left to
+  compile". The start of a session of each of the ten that have one, run
+  again with the new programs, was the session at 18 of 18 fingerprints;
+  Resident Evil – Code: Veronica X has no session. No memory card changed,
+  and every session is there. Gran Turismo 3, Jak 3, Jak II, Primal, Ratchet
+  & Clank 2 and SSX Tricky still count once more after their next session
+  of 3 minutes (0.12's update). 007 – Agent Under Fire's check interpreted
+  1.01% of the EE's cycles, 54,009,560, as at 0.12's update.
+- **0.12's release files deleted** on both systems after Jak and Daxter's
+  check, which ran 0.12's runtime from them, and after a look at what they
+  held (`build\measure\jak96\delete-13.ps1`, `delete-13-linux.sh`): no
+  memory card and no session on either system. Inside WSL eight links to
+  the maintainer's BIOS dumps, removed as links first, the dumps looked at
+  after and as they were; on Windows no link or other reparse point.
+  Deleted: the PS2Native folder, the downloads, the `check`, `first-kit` and
+  `from-earlier` folders, and on Windows the wizard's pictures (`shots`):
+  2,054,321,986 bytes on Windows and 3,381,983,593 inside WSL. Kept: the
+  logs, and inside WSL the pace record (`check-pace.txt`).
+- **The copies of ADR 0093, ADR 0094 and ADR 0095 deleted:** in
+  `build\measure\g94` the games' copies, the kit, the PS2Native folder, the
+  runs, the runtimes put aside and the update's trial (`games`, `kit`,
+  `PS2Native`, `runs`, `runtimes`, `upgrade`, `upgrade-work`), 13.2 GB; in
+  `play93` the runtimes and copies of its rounds (`base`, `baseline`,
+  `first`, `tested`, `warm`), 0.7 GB; in `k95` the games' copies, the runs
+  and the runtimes (`games`, `runs`, `runtimes`), 4.0 GB. No link or other
+  reparse point among them; the memory cards and sessions they held were
+  copies of the maintainer's. Kept: their scripts, logs and notes at their
+  tops and in `logs`, `g94\shots`, and `k95`'s trial patch and sources
+  (`carry`, `final-src`): 69.5 MB with 0.12's logs. The maintainer's 74
+  memory cards in `build\kit\games`, hashed before and after, were the same
+  bytes. 20,048,465,920 bytes of C: were freed in all.
+- **Left in place:** the three twins Jak and Daxter's check made beside the
+  timed copy (`build\measure\kit75\games\jak-asis-t-r12`, `-t-r13`,
+  `-t-nospin`: hard links of the copy, and each side's runtime), as the
+  timings' twins before them.
+
+### The website and the README (2026-12-21)
+
+- **The page** (`docs/index.html`) and **the README** moved to 0.13: the
+  download section's title, date, lead (Ratchet & Clank 2's first visit,
+  0.81 times 0.12's time, then 12.7% less again; Killzone's first fight
+  15.4% less), files, SHA-256 and notes; a game made with 0.12 taking
+  0.13's programs without compiling; the speed chart's bars of 0.12 made
+  0.13's (0.92, 0.97, 0.76, 0.93; 0.94 under WSL 2) with their seconds and
+  its note; PS2Native's changes to PCSX2's code, seven, the seventh for
+  speed; the closing words. `docs/site/README.md` says where each comes
+  from.
+
+### Jak and Daxter's 0.92, checked in turns (2026-12-21)
+
+At the maintainer's fourth answer, after the publication
+(`build\measure\jak96\check-jak.ps1`, 07:39 to 07:56 UTC, its log
+`check-jak.log`, the runs in `results.txt` beside it, mark `J96`): Jak and
+Daxter's timed session on the copy 0.13's timing used
+(`build\measure\kit75\games\jak-asis`, the session `20261119-110909`),
+nothing drawn (PCSX2's null renderer, as `build\measure\timed.txt` has it),
+VU1 on PCSX2's VU thread, ten rounds in turns, the order turned by one every
+round, three runtimes on the same modules:
+
+- `r12`: 0.12's release runtime (`ps2n-host.exe` 16,022,528 bytes), from
+  `build\release\0.12\PS2Native\runtime` before its deletion;
+- `r13`: 0.13's (18,714,112 bytes), from `build\release\0.13\PS2Native\runtime`;
+- `nospin`: 0.13's with `WAIT_SPIN_MICROSECONDS=0` in its environment.
+
+The 22 DLLs of the two runtime folders are the same bytes; PCSX2's core is in
+`ps2n-host.exe`. The threads' columns are processor time, the means of the
+ten runs:
+
+| Side | Mean (s) | Least | Most | CPU thread | VU thread | GS thread |
+|---|---:|---:|---:|---:|---:|---:|
+| `r12` | 30.27 | 30.01 | 30.52 | 29.65 | 23.77 | 17.54 |
+| `r13` | 31.25 | 30.93 | 31.70 | 30.60 | 21.85 | 21.99 |
+| `nospin` | 30.60 | 30.16 | 30.94 | 29.90 | 23.93 | 17.60 |
+
+- **`r13` against `r12`:** +3.22%, standard error 0.26%, 12.6 standard
+  errors; longer in all ten rounds (+0.56 to +1.49 s), more than either
+  side's runs were apart (2.5% and 1.7%). Settled.
+- **`nospin` against `r13`:** −2.05%, standard error 0.36%, 5.7 standard
+  errors; shorter in all ten rounds (−0.24 to −1.32 s), but no more than
+  `r13`'s own runs were apart (2.5%): inconclusive by ADR 0095's rule.
+- **`nospin` against `r12`:** +1.10%, standard error 0.33%, 3.3 standard
+  errors; longer in nine rounds, shorter in one; within the runs' spread:
+  inconclusive.
+- **The threads:** with the spin, the GS thread 4.39 s more processor time,
+  the CPU thread 0.70 s more, the VU thread 2.08 s less, against `nospin`.
+  `nospin`'s three are within a few tenths of `r12`'s.
+- **Every run** was the session at every one of its 167 fingerprints, and
+  interpreted 1,063 of the EE's cycles.
+- **The setting:** PCSX2 reads `WAIT_SPIN_MICROSECONDS` once at its start
+  (`common/HostSys.cpp`, `GetSpinTime`, into `SPIN_TIME_NS`; 50 µs without
+  it). At 0, patch 0007's loop never runs and the GS thread sleeps at once,
+  as without the patch. Of PCSX2's own code, only the software renderer's
+  job queue (`GS/GSJobQueue.h`) reads it besides, which a run with nothing
+  drawn does not use. `build\measure\jak96\time-turns-env.ps1` is
+  `scripts\windows\time-turns.ps1` as of `f81a51c` with a side option that
+  sets an environment variable for that side's runs (`+env:NAME=value`).
+- **Not looked into:** why the spin costs the CPU thread time with nothing
+  drawn. The GS thread, which has nothing else to do there, spins after
+  each of VU1's packets where it slept. Two possible causes, neither
+  measured: the spinning thread on the other half of the CPU thread's core,
+  or the processor's power shared with it, so that the cores run slower.
+  Nor why 0.13 without the spin may take 1.1% longer than 0.12.
+
+### What PCSX2 itself does where it waits (2026-12-21)
+
+- **Found** while these records were written: ADR 0095's records, patch
+  0007's header and the question the maintainer answered when they decided
+  to carry it said that the GS thread now spins before it sleeps for VU1's
+  packet as PCSX2 does for its own queue, and 0.13's notes said so twice.
+  In PCSX2 v2.9.198 the GS thread waits for its work with
+  `WorkSema::WaitForWork` (`pcsx2/MTGS.cpp`, lines 168 and 338), as the VU
+  thread does (`pcsx2/MTVU.cpp`, line 134): `m_sema.Wait()`, a kernel
+  semaphore, at once. Only `WaitForWorkWithSpin` and `WaitForEmptyWithSpin`
+  spin, used by `GS/GSJobQueue.h` alone (the software renderer's threads,
+  and the PNG writer's). This log's own sentence of 2026-12-20 on the patch
+  ("as `WorkSema::WaitForWorkWithSpin` does") and the patch's code comment
+  were right.
+- **Corrected** in ADR 0095, its entry in the index (each marked), in
+  `docs/history.md`, the patch's header and its row in
+  `patches/pcsx2/README.md`; `git apply --check` of the patch on the
+  submodule passed after. The downloads keep the old header in
+  `licences\PCSX2-changes`.
+- **Nothing measured changes:** ADR 0095's timings and checks are as they
+  were.
+
+### The notes corrected (2026-12-21)
+
+- **Put to the maintainer** with Jak and Daxter's check and the wrong
+  statement: correcting the notes' two sentences, adding one on Jak and
+  Daxter, timing Jak and Daxter again drawn with Vulkan, and committing
+  these records (ADR 0096 has the questions). Their answer: "Yes to all".
+- **Corrected** at 08:07:44 UTC (`gh release edit v0.13 --notes-file`),
+  read back after; the tag still on `f81a51c`, the two files at their sizes.
+  Three lines changed, each marked: "…before it goes to sleep (corrected on
+  2026-12-21: this said "as PCSX2 already does where it waits for its own
+  work", which PCSX2's GS thread does not do); …"; "…before it sleeps
+  (corrected on 2026-12-21: this went on "as PCSX2 does where it waits for
+  its own", which it does not)."; and after the four ratios, "(Added on
+  2026-12-21: timed in turns against 0.12, Jak and Daxter's session, with
+  nothing drawn, takes 3.2% longer with 0.13, and 1.1% longer with the GS
+  thread's new wait switched off.)" The notes as first published:
+  `build\release\notes-0.13-as-published.md`.
+
+### Jak and Daxter drawn with Vulkan (2026-12-21)
+
+At the maintainer's "Yes to all" (`build\measure\jak96\check-jak-vulkan.ps1`,
+08:08 to 08:21 UTC, its log `check-jak-vulkan.log`, mark `J96V`, the runs in
+`jak96\results.txt`): the same session on the same copy, drawn with Vulkan
+at the console's resolution (`-Renderer vulkan -Upscale 1`), as the other
+three timed games are (`jak96\timed-vulkan.txt` is
+`build\measure\timed.txt`'s row for Jak and Daxter with `vulkan` for
+`null`), VU1 on PCSX2's VU thread, ten rounds in turns, the sides `r13` and
+`nospin` of the first check. 0.12's runtime had been deleted by then.
+
+| Side | Mean (s) | Least | Most | CPU thread | VU thread | GS thread |
+|---|---:|---:|---:|---:|---:|---:|
+| `r13` | 34.48 | 34.26 | 34.82 | 30.67 | 21.27 | 31.81 |
+| `nospin` | 34.73 | 34.47 | 34.98 | 30.83 | 21.28 | 31.73 |
+
+- **`nospin` against `r13`:** +0.73%, standard error 0.24%, 3.0 standard
+  errors; longer in eight rounds, shorter in two (−0.29 and −0.03 s); no
+  more than either side's runs were apart (1.6% and 1.5%): inconclusive.
+  With a picture drawn, the spin cost nothing that could be measured.
+- **The threads:** within 0.16 s of each other, all three. The GS thread,
+  drawing, was busy for 31.8 s of the run's 34.5, the same with and without
+  the spin, where with nothing drawn the spin had added 4.4 s: it can
+  seldom have come to VU1's packet before the packet was ready.
+- **Every run** was the session at every one of its 167 fingerprints, and
+  interpreted 1,063 of the EE's cycles.
+- **The spin kept as it is,** at the maintainer's word, put to them with
+  this result (ADR 0096 has the question and its options): "Keep it as it
+  is (Recommended)". No step is made to narrow it.
