@@ -1851,3 +1851,19 @@ The numbers are the records' own; each is in the list below.
   - **Made as 0.13 was,** as far as a draft whose notes the maintainer
     reads first; published only at their word. The timed copies counted
     again and given the IOP's order from a session of their own.
+  - **Made, timed and published:** every test passing in both release
+    trees, none skipped or disabled (1,884 and 1,883); each download's
+    wizard made Jak and Daxter, and the maintainer's session ran whole from
+    that folder as itself; against stock PCSX2 v2.9.198 with its VU thread
+    on, Jak and Daxter 0.91, Gran Turismo 3 0.97, Agent Under Fire 0.76,
+    Killzone 0.92, under WSL 2 Jak and Daxter 0.92. Published on 2026-12-23
+    at the maintainer's "1. Yes", the tag `v0.14` on `ccda2ad`; their
+    PS2Native folders made again from it and their eleven game folders given
+    it, each compiling its EE code again; 0.13's release files and ADR
+    0097's copies deleted, their logs kept ("2. Yes"); the records, the
+    website and the README committed and pushed ("3. Yes").
+  - **Found while it was made:** a new game's opening gives the IOP no
+    order, its IOP code being interpreted then (the notes corrected before
+    the draft); Agent Under Fire, like Killzone, boots in PCSX2's default
+    VU0 mode, its boot's 102 blocks holding a VU0 instruction run
+    interpreted until its executable starts.

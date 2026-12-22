@@ -1440,3 +1440,21 @@ inconclusive. On the last morning the rounds were cut to about three hours
 at the maintainer's word; they kept both changes and asked for 0.14 with
 them. docs/app-log.md, "Less processor time for VU0 and the IOP during
 compiled play, in five games".
+
+**2026-12-23 (ADR 0099).** At the maintainer's word on ADR 0097's results,
+0.14 was made as 0.13 was, its version committed first: ADR 0097's work for
+users. What a game's compiled code is made from had changed, so every
+folder compiled its EE code again at its update, and the timed copies were
+counted again and given the IOP's order from a session of their own. Every
+test passed in the trees the downloads were made from, none skipped (1,884
+and 1,883), and each download's wizard made Jak and Daxter and the session
+ran whole from it as itself. Against stock PCSX2 with its VU thread on, Jak
+and Daxter took 0.91 of its time, Gran Turismo 3 0.97, Agent Under Fire
+0.76 and Killzone 0.92, and Jak and Daxter 0.92 under WSL 2. Reading the
+logs showed that a new game's opening gives the IOP no order, its IOP code
+being interpreted then; the notes, which said it did, were corrected before
+the draft was made. It was published from its draft at the maintainer's
+word; their eleven game folders took it, each compiling its EE code again
+in 25 to 332 s and running as its session, and 0.13's release files and
+ADR 0097's copies, 65 GB, were deleted, their logs kept. docs/app-log.md,
+"0.14 (ADR 0099)".

@@ -47,44 +47,48 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 as on stock
   PCSX2, and 1.06 times on 0.12 (ADR 0091, ADR 0092). See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for ADR 0090's profile of `blockStart` and the blocks crossing functions.
-- **Released:** 0.13, a pre-release, on 2026-12-21: the tag `v0.13` on
-  `f81a51c` (ADR 0096), with PCSX2 v2.9.198 and PS2Native's seven changes to
-  its code, the seventh, ADR 0095's, new in it. Published from its draft at
-  the maintainer's word; two sentences of its notes corrected and one added
-  the same day, at their word. It brought three steps, each held on copies
-  to its own starting point:
-  - **ADR 0093,** made by another session at the maintainer's word: where no
-    image holds a block a compiled label asks about, the answer that the
-    interpreter carries it out is kept with the block too; the transfers
-    between the EE and VU0 take a short path, in the interpreter
-    (`TransferStep`) and in compiled code (`Cop2Move`); `-pace` reports
-    frame times (`host/frame_pacing.h`). Ratchet & Clank 2's first visit to
-    a level 0.81 times 0.12's time.
-  - **ADR 0094,** the maintainer's request: where a compiled label would
-    only hand its block to the interpreter, the dispatcher carries the block
-    out itself; a branch that ends a block, and a step that only takes its
-    time, have functions of their own (`runtime/ee_provider.cpp`). The test
-    programs `branches` and `entries`, `game.ps1 -Trace`, and the host's
-    `-console-pace-from` and `-pace-intervals`. Ratchet & Clank 2's first
-    visit 12.7% less time, its slowest 1% of frames 13% faster; Jak 3's
-    first visit's CPU thread 4.0% less.
-  - **ADR 0095,** the maintainer's request: VU1's steps that write x, y and
-    z and update no flag take a function made for them
-    (`runtime/vu_interp.cpp`, `ForXyz`; the test program `vuxyz`, the
-    `xyz-steps` tests); and PCSX2 change 0007: the GS thread spins up to
-    50 µs before it sleeps for VU1's packet, so that the VU thread's post
-    after each program makes no call into the system. PCSX2's own GS thread
-    sleeps at once; only its software renderer's job queue spins (the
-    records and the notes said otherwise until 2026-12-21). Killzone's
-    first visit 15.4% shorter uncapped, its slowest 1% of frames 18%
-    faster, the first right turn's late frames from seven a run to under
-    one at the console's pace; the GS thread more than twice as busy there.
+- **Released:** 0.14, a pre-release, on 2026-12-23: the tag `v0.14` on
+  `ccda2ad` (ADR 0099), with PCSX2 v2.9.198 and PS2Native's seven changes to
+  its code, as 0.13. Published from its draft at the maintainer's word. It
+  brought ADR 0097, the maintainer's request: less processor time running
+  VU0 and the IOP during compiled play in Ratchet & Clank 2, Jak II, Jak 3,
+  Gran Turismo 3 and Killzone, even at the console's pace.
+  - **VU0's clamp mode compiled into a folder's code** (make.txt's
+    `vu0-clamp=`, `ps2n-recomp --vu0-clamp`, `kVu0ClampFixed` in the image's
+    settings): a block made for another mode than the machine's runs
+    interpreted. Agent Under Fire (`extra`) and Killzone (`none`) boot in
+    PCSX2's default mode, and the boot's 102 blocks holding a VU0
+    instruction run so, 942 EE cycles, until their executable starts.
+  - **The IOP's module linked in the order a folder's sessions ran its
+    blocks,** most first (`iop-functions-ran.txt`, written at a session's
+    end and merged by the compile after it). A new game's opening writes
+    none, its IOP code being interpreted then: a folder takes the order from
+    its first session.
+  - **Timed on copies in turns against 0.13:** 1.0 to 2.7% less of the CPU
+    thread in every game at its pace, no more late frames, Killzone's
+    turn's gain kept; uncapped, 2.75 to 4.0% less in four games, Gran
+    Turismo 3 inconclusive.
 
-  The module version stays 9, and nothing a game's compiled code is made
-  from changed since 0.12: a folder made with 0.12 takes 0.13's programs
-  without compiling anything. A runtime's profile of play drops the counts
-  of every function a change touches: count it again before timing a change
-  to the runtime.
+  The module version stays 9, but what a game's compiled code is made from
+  changed: a folder brought up to date compiles its EE code again, and the
+  functions holding VU0 instructions lose their counts until it counts
+  again after its next session. A runtime's profile of play drops the
+  counts of every function a change touches: count it again before timing
+  a change to the runtime.
+- **0.13** (2026-12-21, the tag `v0.13` on `f81a51c`, ADR 0096) brought ADR
+  0093 (where no image holds a block a compiled label asks about, the
+  interpreter's answer kept with the block; the transfers between the EE
+  and VU0 by a short path; `-pace`), ADR 0094 (the dispatcher carries out
+  the blocks a compiled label would only hand on; a branch ending a block,
+  and a step that only takes its time, with functions of their own;
+  `-console-pace-from`, `-pace-intervals`) and ADR 0095 (VU1's steps that
+  write x, y and z and update no flag by a function of their own,
+  `ForXyz`; PCSX2 change 0007, the GS thread spinning up to 50 µs before it
+  sleeps for VU1's packet, where PCSX2's own GS thread sleeps at once).
+  Ratchet & Clank 2's first visit to a level 0.81 times 0.12's time, then
+  12.7% less again; Killzone's first fight 15.4% shorter uncapped. Two
+  sentences of its notes were corrected and one added the same day, at the
+  maintainer's word.
 - **The spin's cost** (ADR 0096): Jak and Daxter's timed session, nothing
   drawn, took 3.2% longer with 0.13 than with 0.12 in turns, settled; with
   the spin switched off by PCSX2's own setting (`WAIT_SPIN_MICROSECONDS=0`),
@@ -94,34 +98,6 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   the GS thread as busy either way. Kept as it is, at the maintainer's word
   (2026-12-21). A copy of `time-turns.ps1` that sets an environment
   variable for one side is in `build\measure\jak96`.
-- **On `main`, not released: ADR 0097** (2026-12-23), the maintainer's
-  request: less processor time running VU0 and the IOP during compiled play
-  in Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and Killzone, even at
-  the console's pace. Kept, at their word: VU0's clamp mode compiled into a
-  folder's code (make.txt's `vu0-clamp=`, `ps2n-recomp --vu0-clamp`,
-  `kVu0ClampFixed` in the image's settings; a block made for another mode
-  than the machine's runs interpreted), and the IOP's module linked in the
-  order a folder's sessions ran its blocks, most first
-  (`iop-functions-ran.txt`, written at a session's end and merged by the
-  compile after it). The module version stays 9, but what a game's compiled
-  code is made from changed: a folder brought up to date compiles all its EE
-  code again, and the functions holding VU0 instructions lose their counts
-  until it counts again after its next session; its IOP module is linked in
-  order after its first session with the new runtime. Every test passing on
-  both systems, none skipped. Timed on copies in turns, ten rounds at each
-  game's pace: both changes 1.0 to 2.7% less of the CPU thread in every
-  game, no more late frames, Killzone's turn's gain kept; uncapped, 2.75 to
-  4.0% less in four games, Gran Turismo 3 inconclusive. Committed and pushed
-  at their word; 0.14 to be made with it ("6. Yes"), their game folders
-  given it with the release, and the copies (`build\measure\vi97`, 56 GB)
-  deleted after it.
-- **0.14 in the making** (ADR 0099), at the maintainer's "6. Yes" of
-  2026-12-23: ADR 0097 for users, made as 0.13 was as far as a draft whose
-  notes they read first, published at their word. The timed copies are
-  counted again and given the IOP's order from a session of their own
-  between the `training` and `profile` parts. Their PS2Native folders and
-  eleven game folders are given it once it is published ("7. With the
-  release").
 - **0.12** (2026-12-18, the tag `v0.12` on `93dc9d6`, ADR 0092) brought ADR
   0091, both of ADR 0090's targets: code a program loads is captured as what
   was in memory together (`[[overlay]]`, `runtime/overlays.cpp`,
@@ -198,12 +174,12 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   and stays off. Changes to PCSX2's code are tried from a folder of their own
   (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`; docs/development.md,
   "Build") and held to the tree without them by `build\measure\same-78.ps1`.
-- **Release files:** only 0.13's are kept (`build\release\0.13`, and inside
+- **Release files:** only 0.14's are kept (`build\release\0.14`, and inside
   WSL); the next release's `-Earlier` is the game in its `check` folder.
-  0.12's were deleted on 2026-12-21 at the maintainer's word, their logs kept
-  (ADR 0096), as 0.11's were on 2026-12-18 (ADR 0092). The copies of ADR
-  0093 to ADR 0095 (`build\measure\play93`, `g94`, `k95`) were deleted the
-  same day, their scripts, logs and notes kept.
+  0.13's were deleted on 2026-12-23 at the maintainer's word, their logs kept
+  (ADR 0099), as 0.12's were on 2026-12-21 (ADR 0096). The copies of ADR
+  0097 (`build\measure\vi97`) were deleted the same day, their scripts, logs
+  and notes kept.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -214,14 +190,17 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eleven game folders have 0.13's programs since 2026-12-21, at the
+  their eleven game folders have 0.14's programs since 2026-12-23, at the
   maintainer's word; the PS2Native folders are made from its commit,
-  `f81a51c`, and hold the downloads' files. No game folder had anything to
-  compile. Gran Turismo 3, Jak 3, Jak II, Primal, Ratchet & Clank 2 and SSX
-  Tricky count once more after their next session of 3 minutes (since
-  0.12); Jak 3, Jak II and Ratchet & Clank 2 capture again in it the code
-  they load that 0.11 compiled from single blocks, running it compiled, and
-  compile it as overlays at its end.
+  `ccda2ad`, and hold the downloads' files. Each game folder compiled its EE
+  code again at the update, 25 to 332 s, its `make.txt` given its VU0 clamp
+  mode (`extra` for both of Agent Under Fire's, `none` for Killzone's), and
+  links its IOP module in the order of its next session, at that session's
+  end. Gran Turismo 3, Jak 3, Jak II, Primal, Ratchet & Clank 2 and SSX
+  Tricky count once more after their next session of 3 minutes (pending
+  since 0.12); Jak 3, Jak II and Ratchet & Clank 2 capture again in it the
+  code they load that 0.11 compiled from single blocks, running it
+  compiled, and compile it as overlays at its end.
 - **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with seven
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
@@ -255,17 +234,18 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   described so.
 - **Tests:** 1,802 in the development trees on both systems; 1,884 (Windows)
   and 1,883 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-22, with ADR 0097's `vu0clamp`; 1,741, 1,822 and 1,821
-  in the trees 0.13 was made from; 1,569, 1,646 and 1,645 in those of
-  0.12). Since ADR 0082 the trees a release is made from
-  have the `modules-swapped` kind, a test for each program; since ADR 0084
+  disabled (2026-12-22, with ADR 0097's `vu0clamp`; again in the trees 0.14
+  was made from, 2026-12-23; 1,741, 1,822 and 1,821 in those of 0.13;
+  1,569, 1,646 and 1,645 in those of 0.12). Since ADR 0082 the trees a
+  release is made from have the `modules-swapped` kind, a test for each
+  program; since ADR 0084
   `unit/host` holds the notice's rule.
-- **Speed, as 0.13 has it,** on the maintainer's sessions, against stock PCSX2
+- **Speed, as 0.14 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
-  compiled with counts of play: Jak and Daxter 0.92 times its time, Gran
-  Turismo 3 0.97, Agent Under Fire 0.76, Killzone 0.93, every game less than
-  stock PCSX2's time; under WSL 2, Jak and Daxter 0.94 (0.12: 0.91, 0.99,
-  0.77, 0.94; 0.97). Jak and Daxter's timing draws nothing (the null
+  compiled with counts of play: Jak and Daxter 0.91 times its time, Gran
+  Turismo 3 0.97, Agent Under Fire 0.76, Killzone 0.92, every game less than
+  stock PCSX2's time; under WSL 2, Jak and Daxter 0.92 (0.13: 0.92, 0.97,
+  0.76, 0.93; 0.94). Jak and Daxter's timing draws nothing (the null
   renderer), the other three draw with Vulkan. Ratchet & Clank 2's
   recording 1.06 with 0.12, over two rounds in turns (0.11: 2.86); runs of
   it differ by up to 5% from one to the next, so one pair is not enough. A
@@ -285,7 +265,7 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   with 0.4 is not known, and at the maintainer's word it is not looked into
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), used for 0.5 to 0.13; this file cut.
+  (`b542370`), used for 0.5 to 0.14; this file cut.
 - **Dates:** from 2027-01-05, read whether PCSX2's issue 15292, opened on
   2026-12-06, has a reply, and tell the maintainer (ADR 0010). Issue 15185 had
   none in its 30 days, and its correction is carried (ADR 0087); PCSX2
