@@ -84,6 +84,10 @@ void usage() {
         "                         FPU's clamping mode Full, which the game is played\n"
         "                         with: likewise (default off; docs/adr/0069). Also\n"
         "                         for bios\n"
+        "      --vu0-clamp none|normal|extra|extra-sign  VU0's instructions made for\n"
+        "                         the VU clamp mode the game is played in, likewise,\n"
+        "                         where they otherwise read the mode as they run\n"
+        "                         (docs/adr/0097). Also for bios\n"
         "\n"
         "  ps2n-recomp info <elf> [--capture <file>] [--no-symbols]\n"
         "      Prints what the analysis finds, without writing anything.\n"
@@ -182,6 +186,7 @@ struct Args {
     bool cop2FullSync = false;
     bool cop2FlagHack = true;
     bool fpuFull = false;
+    std::optional<unsigned> vu0Clamp;
     unsigned parts = 1;
     bool outsideApart = false;
     std::optional<uint32_t> at, base;
@@ -216,6 +221,13 @@ Args parse(int argc, char** argv) {
              : arg == "--cop2-full-sync" ? a.cop2FullSync
              : arg == "--cop2-flag-hack" ? a.cop2FlagHack
                                          : a.fpuFull) = text == "on";
+        }
+        else if (arg == "--vu0-clamp") {
+            const std::string text = value();
+            static const char* const kModes[] = {"none", "normal", "extra", "extra-sign"};
+            const auto mode = std::find(std::begin(kModes), std::end(kModes), text);
+            if (mode == std::end(kModes)) throw Error(arg + " takes none, normal, extra or extra-sign, not '" + text + "'");
+            a.vu0Clamp = static_cast<unsigned>(mode - std::begin(kModes));
         }
         else if (arg == "--parts") {
             const std::string text = value();
@@ -303,6 +315,7 @@ int compile(const Args& a) {
     go.cop2FullSync = a.cop2FullSync;
     go.cop2FlagHack = a.cop2FlagHack;
     go.fpuFull = a.fpuFull;
+    go.vu0Clamp = a.vu0Clamp;
     go.parts = a.parts;
     if (!a.loadedBy.empty()) {
         // Tied to the executable that loads it, which the runtime knows by
@@ -405,6 +418,7 @@ int compile(const Args& a) {
             og.cop2FullSync = a.cop2FullSync;
             og.cop2FlagHack = a.cop2FlagHack;
             og.fpuFull = a.fpuFull;
+            og.vu0Clamp = a.vu0Clamp;
             og.kind = 2;
             og.name = images[k].image.name();
             og.crc = pcsx2Crc(elf);
@@ -558,6 +572,7 @@ int bios(const Args& a) {
         go.cop2FullSync = a.cop2FullSync;
         go.cop2FlagHack = a.cop2FlagHack;
         go.fpuFull = a.fpuFull;
+        go.vu0Clamp = a.vu0Clamp;
         go.kind = 1;
         go.name = b.name + ", " + image.what;
         go.crc = b.crc;

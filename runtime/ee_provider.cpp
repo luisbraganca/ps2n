@@ -520,10 +520,14 @@ namespace
 		}
 
 		Use(*s_image);
-		Console.WriteLn(Color_StrongGreen, "ps2n: %s compiled code of %s (CRC %08X): %u functions at %08X-%08X, by %s%s",
+		static constexpr const char* kVu0Clamp[] = {"None", "Normal", "Extra", "Extra + Preserve Sign"};
+		const bool vu0_clamp = (s_image->settings & ps2n::ee::kVu0ClampFixed) != 0;
+		Console.WriteLn(Color_StrongGreen, "ps2n: %s compiled code of %s (CRC %08X): %u functions at %08X-%08X, by %s%s%s%s",
 			s_dispatching ? "using" : "NOT using (switched off)", s_image->name, crc, s_image->function_count, s_image->text_start,
 			s_image->text_end, s_image->generator,
-			(s_image->settings & ps2n::ee::kFpuFull) ? ", its FPU instructions those of the clamping mode Full" : "");
+			(s_image->settings & ps2n::ee::kFpuFull) ? ", its FPU instructions those of the clamping mode Full" : "",
+			vu0_clamp ? ", its VU0 instructions those of the clamp mode " : "",
+			vu0_clamp ? kVu0Clamp[ps2n::ee::Vu0ClampOf(s_image->settings)] : "");
 		if (outside && (outside->function_count || outside->layer_count))
 		{
 			const u32 other_functions = UseOutside(*outside);
@@ -1095,6 +1099,19 @@ namespace
 	__fi bool FullFpuClampMode()
 	{
 		return EmuConfig.Cpu.Recompiler.fpuFullMode;
+	}
+
+	// VU0's clamp mode, by PCSX2's numbers (0 None, 1 Normal, 2 Extra, 3 Extra
+	// + Preserve Sign), or -1 where its three settings are none of the four
+	// together (nothing in PCSX2 makes them agree: RecompilerOptions::
+	// ApplySanityCheck is called nowhere). Code a game's own compile made for
+	// one has it built in (ImageInfo::settings, kVu0ClampFixed; docs/adr/0097):
+	// CompiledCodeCanRun().
+	int Vu0ClampMode()
+	{
+		const auto& r = EmuConfig.Cpu.Recompiler;
+		const int mode = r.vu0SignOverflow ? 3 : r.vu0ExtraOverflow ? 2 : r.vu0Overflow ? 1 : 0;
+		return r.vu0Overflow == (mode >= 1) && r.vu0ExtraOverflow == (mode >= 2) ? mode : -1;
 	}
 
 	bool ExecuteFpuFull(const Insn& in);
@@ -2466,6 +2483,20 @@ namespace
 				if (ps2n::r5900::fpuFullChanges(step.insn.op))
 				{
 					s_stats.fpu_mode_differs[(image.settings & ps2n::ee::kFpuFull) ? 1 : 0]++;
+					return false;
+				}
+			}
+		}
+		// VU0's instructions are those of the clamp mode the image's code was
+		// made for, where it was made for one (ImageInfo::settings; ADR 0097).
+		// Where the machine is in another, a block that holds one is not for it.
+		if ((image.settings & ps2n::ee::kVu0ClampFixed) && ps2n::ee::Vu0ClampOf(image.settings) != Vu0ClampMode()) [[unlikely]]
+		{
+			for (const Step& step : block.steps)
+			{
+				if (ps2n::r5900::cop2::clampMatters(step.insn.raw))
+				{
+					s_stats.vu0_mode_differs++;
 					return false;
 				}
 			}

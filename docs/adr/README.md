@@ -28,8 +28,8 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation) |
@@ -1806,6 +1806,35 @@ The numbers are the records' own; each is in the list below.
     sleeps at once, and only its software renderer's job queue spins.
     Corrected in the records, and in the published notes with a sentence
     on Jak and Daxter added, at their "Yes to all".
+- [ADR 0097](0097-less-processor-time-for-vu0-and-the-iop-during-compiled-play-in-five-games.md):
+  the maintainer's request, two blocks of text sent as they were: "Reduce
+  the processor time PS2Native spends running the PS2's first vector unit
+  (VU0) and I/O processor (IOP) during compiled gameplay. Pursue savings
+  even when the game already keeps the console's pace", in Ratchet & Clank
+  2, Jak II, Jak 3, Gran Turismo 3 and Killzone, each reported on its own,
+  each change checked on its own and together, Killzone's first right turn
+  before its fight is compiled to keep 0.13's gains. Profiles grouped over
+  every block; six candidates made, two kept: VU0's clamp mode compiled
+  into a folder's code (`vu0-clamp=` in make.txt, `ps2n-recomp
+  --vu0-clamp`, each mode's code in an inline namespace of its own in
+  `ops_vu0.h`; a block made for another mode than the machine's runs
+  interpreted; the module version stays 9), and the IOP's module linked in
+  the order a folder's sessions ran its blocks, most first
+  (`iop-functions-ran.txt`). Dropped: VU0's provider made shorter, the
+  flags' closed form, VU0's flags and P and Q read and written whole, and
+  the IOP's guess. Every test on both systems passing (1,802 in each
+  development tree, 1,884 and 1,883 in a release's), none skipped; with
+  both, all six scenes the same at every event test. Timed in turns, the
+  four builds on one runtime: at each game's pace, ten rounds, both 1.0 to
+  2.7% less of the CPU thread in every game, no more late frames, the
+  turn's gain kept; uncapped, 2.75 to 4.0% less in four games, Gran Turismo
+  3 inconclusive. At the maintainer's "Trim to ~3 hours (Recommended)" of
+  2026-12-23, Ratchet & Clank 2's and Jak 3's uncapped rounds left at four.
+  Their answers the same day, "1. Yes 2. Yes 3. Not now 4. Yes 5. Yes
+  6. Yes 7. With the release 8. After the release": both changes kept; the
+  VU thread's savings found along the way not taken up now; committed and
+  pushed; 0.14 made with them (ADR 0099); their game folders given it with
+  the release; the copies deleted after it.
 - [ADR 0098](0098-the-website-shows-tested-games-and-setup.md) · On 2026-12-21
   the maintainer asked for the website changes from the review. The page
   now leads with setup, a searchable list of tested games and the downloads.

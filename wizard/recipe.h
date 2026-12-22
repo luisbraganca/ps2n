@@ -18,7 +18,8 @@ namespace ps2n::wizard
 	/// compiled, the one the disc boots first; whether the game is played with
 	/// FullVU0SyncHack (ADR 0046), with the mVU flag hack off, and with the EE
 	/// FPU's clamping mode Full (ADR 0069), its own settings or PCSX2's GameDB
-	/// over them saying so.
+	/// over them saying so; and VU0's clamp mode, where make.txt names one (ADR
+	/// 0097; -1: none).
 	struct Recipe
 	{
 		QString title;
@@ -28,6 +29,7 @@ namespace ps2n::wizard
 		bool cop2FullSync = false;
 		bool cop2FlagHack = true;
 		bool fpuFull = false;
+		int vu0Clamp = -1;
 	};
 
 	/// False, with why, when the folder does not say how its modules are made.

@@ -185,6 +185,10 @@ param(
     # Also write functions-ran.txt among the run's files: the compiled functions whose code ran, in the order they first
     # did, by the names the linker knows them by (ps2n-host -functions-ran), which a module's functions can be placed by.
     [switch]$FunctionsRan,
+    # Also write iop-functions-ran.txt among the run's files: the compiled blocks of IOP code the run ran, those it ran
+    # most first, by the names the linker knows them by (ps2n-host -iop-functions-ran; docs/adr/0097), the order a
+    # game's folder places its IOP module's functions in.
+    [switch]$IopFunctionsRan,
     # Also write sample-profile.txt among the run's files: where the CPU thread was, about a thousand times a
     # second, as a sampled profile of the modules of compiled code for clang's -fprofile-sample-use (ps2n-host
     # -sample-profile). The modules need line tables (make-game.ps1 -LineTables).
@@ -420,6 +424,7 @@ if ($SwapModules) {
 if ($CompileAt) { $arguments += "-DCOMPILE_AT=$CompileAt" }
 if ($TimeProfile) { $arguments += '-DPROFILE=1' }
 if ($FunctionsRan) { $arguments += '-DFUNCTIONS_RAN=1' }
+if ($IopFunctionsRan) { $arguments += '-DIOP_FUNCTIONS_RAN=1' }
 if ($SampleProfile) { $arguments += '-DSAMPLE_PROFILE=1' }
 if ($TimeProfile -and $ProfileFrom -gt 0) { $arguments += "-DPROFILE_FROM=$ProfileFrom" }
 if ($VuReport) { $arguments += '-DVU_REPORT=1' }

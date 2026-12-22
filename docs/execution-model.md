@@ -550,7 +550,10 @@ record has it (rule 16); and one that holds an FPU instruction the clamping
 mode Full changes (`fpuFullChanges` in
 [rec_rules.h](../core/include/ps2n/rec_rules.h)), where the image was
 compiled for that mode and the machine is in another, or the reverse
-(`ImageInfo::settings`, `kFpuFull`). A block without one runs compiled in
+(`ImageInfo::settings`, `kFpuFull`); and one that holds a VU0 instruction
+(`clampMatters` in [rec_cop2.h](../core/include/ps2n/rec_cop2.h)), where
+the image was compiled for one of VU0's clamp modes and the machine is in
+another (`kVu0ClampFixed`). A block without one runs compiled in
 every mode. The analysis makes leaders of page boundaries and
 of the instruction after a load that may be a timer read so that the last
 two are rare; the host reports how often and where it happened ("times the
@@ -1111,6 +1114,21 @@ played in (`ps2n-recomp --fpu-full`: a game's folder has it in `make.txt`,
 from the game's own settings and PCSX2's GameDB over them); what is not
 changed by it (the conversions, the moves, the transfers, the loads and
 stores) is the other modes'.
+
+**VU0's clamp mode** is what microVU reads when it compiles a VU0
+instruction, and builds into its code; PS2Native's
+([ops_vu0.h](../runtime/include/ps2n/ops_vu0.h)) read it as they run, at each
+addition, multiplication, division and square root. A game's compile makes its code for the
+mode the game is played in (ADR 0097; `ps2n-recomp --vu0-clamp`: a game's
+folder has it in `make.txt`, from the game's own settings and PCSX2's GameDB
+over them), which has the mode as a constant (`PS2N_VU0_CLAMP`). The header's functions are then in a
+namespace of the mode's own, inline, so that one program can hold code made
+for several modes beside the runtime's own, which reads the mode, without any
+of them being taken for another; the seven functions of the runtime's it
+calls are declared outside it. A block of such code that holds a VU0
+instruction runs compiled only where the machine is in that mode
+(`ImageInfo::settings`, `kVu0ClampFixed`); elsewhere the interpreter carries
+it out, and the host says how often.
 
 ## Comparing two runs
 

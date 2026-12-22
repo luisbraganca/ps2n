@@ -51,7 +51,8 @@ set(ps2n_bios_ids "")
 set(ps2n_vu_sources "")
 set(ps2n_iop_sources "")
 
-# ps2n_add_image(<id> <elf> [CAPTURE <file>] [COMMENT <text>] [PARTS <n>] [LOADED_BY <elf>] [FPU_FULL])
+# ps2n_add_image(<id> <elf> [CAPTURE <file>] [COMMENT <text>] [PARTS <n>] [LOADED_BY <elf>] [FPU_FULL]
+#                [VU0_CLAMP <mode>])
 # CAPTURE: what an earlier run of the program reported (ps2n-host -capture).
 # With it, the code the program ran outside its executable (code it copied
 # into kernel memory, for one) becomes an image of its own, <id>_outside
@@ -64,11 +65,17 @@ set(ps2n_iop_sources "")
 # (ps2n-recomp compile --loaded-by). It has no outside image of its own.
 # FPU_FULL: its FPU instructions as the EE FPU's clamping mode Full has them
 # (ps2n-recomp compile --fpu-full).
+# VU0_CLAMP: its VU0 instructions made for that clamp mode of VU0's: none,
+# normal, extra or extra-sign (ps2n-recomp compile --vu0-clamp; docs/adr/0097).
 macro(ps2n_add_image id elf)
-	cmake_parse_arguments(image "FPU_FULL" "CAPTURE;COMMENT;PARTS;LOADED_BY" "" ${ARGN})
+	cmake_parse_arguments(image "FPU_FULL" "CAPTURE;COMMENT;PARTS;LOADED_BY;VU0_CLAMP" "" ${ARGN})
 	set(image_fpu "")
 	if(image_FPU_FULL)
 		set(image_fpu --fpu-full on)
+	endif()
+	set(image_vu0 "")
+	if(image_VU0_CLAMP)
+		set(image_vu0 --vu0-clamp ${image_VU0_CLAMP})
 	endif()
 	set(image_capture "")
 	set(image_outside "")
@@ -100,7 +107,7 @@ macro(ps2n_add_image id elf)
 
 	add_custom_command(
 		OUTPUT ${image_outputs}
-		COMMAND "${PS2N_RECOMP}" compile "${elf}" --id "${id}" --out "${PS2N_GENERATED}/${id}.cpp" ${image_capture} ${image_parts} ${image_loaded} ${image_fpu}
+		COMMAND "${PS2N_RECOMP}" compile "${elf}" --id "${id}" --out "${PS2N_GENERATED}/${id}.cpp" ${image_capture} ${image_parts} ${image_loaded} ${image_fpu} ${image_vu0}
 		DEPENDS "${elf}" "${PS2N_RECOMP}" ${image_CAPTURE} ${image_LOADED_BY}
 		COMMENT "Recompiling ${image_COMMENT}"
 		VERBATIM
@@ -768,6 +775,62 @@ ps2n_add_guest_test("programs/fpu-full/in-the-default-mode" 120 "programs;fpu-fu
 	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=fpufull_fpu_full
 	"-DREQUIRE_REPORT=compiled for the EE FPU's clamping mode Full, which the machine was not in \\(they were interpreted\\): [1-9]")
 
+# tests/programs/vu0clamp.s in each of VU0's clamp modes (docs/adr/0097), in
+# each of which it prints something else: what stock PCSX2 prints is recorded
+# (vu0clamp.expected in Normal, the default; vu0clamp.<mode>.expected in the
+# others). The program is compiled a second time for each mode, as an image of
+# its own, vu0clamp_vu0_<mode>: what a game played in the mode has. In each
+# mode PS2Native prints what stock PCSX2 does, and its run is stock's sync
+# point by sync point, with the program compiled for the mode, where nothing
+# of it is interpreted; and prints the same with it compiled for another mode,
+# where the interpreter stands in for the blocks that hold VU0's instructions
+# and the host says how often, and in the program's ordinary image, whose VU0
+# instructions read the mode as they run (as the programs' tests have it in
+# Normal).
+set(vu0_clamp_ids none normal extra extrasign)
+set(vu0_clamp_name_none none)
+set(vu0_clamp_name_normal normal)
+set(vu0_clamp_name_extra extra)
+set(vu0_clamp_name_extrasign extra-sign)
+set(vu0_clamp_other extrasign)
+foreach(vu0_id IN LISTS vu0_clamp_ids)
+	ps2n_add_image("vu0clamp_vu0_${vu0_id}" "${PS2N_PROGRAMS_BUILT}/vu0clamp.elf" VU0_CLAMP ${vu0_clamp_name_${vu0_id}}
+		COMMENT "tests/programs/vu0clamp for VU0's clamp mode ${vu0_clamp_name_${vu0_id}}")
+	set(vu0_setting "")
+	set(vu0_run "-DELF=${PS2N_PROGRAMS_BUILT}/vu0clamp.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/vu0clamp.expected")
+	if(NOT vu0_id STREQUAL "normal")
+		foreach(hack_entry IN LISTS PS2N_SETTING_COMPARISONS)
+			if(hack_entry MATCHES "^clamp-${vu0_id}\\|")
+				ps2n_setting_list("${hack_entry}" vu0_setting)
+			endif()
+		endforeach()
+		if(vu0_setting STREQUAL "")
+			message(FATAL_ERROR "No setting named clamp-${vu0_id} in PS2N_SETTING_COMPARISONS")
+		endif()
+		set(vu0_run "-DELF=${PS2N_PROGRAMS_BUILT}/vu0clamp.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/vu0clamp.${vu0_id}.expected"
+			"-DPCSX2_SETTINGS=${vu0_setting}")
+		ps2n_add_guest_test("programs/vu0-clamp/${vu0_id}/stock-jit" 120 "programs;vu0-clamp" ${vu0_run} -DEE=jit -DIOP=jit -DVU=jit)
+		ps2n_add_guest_test("programs/vu0-clamp/${vu0_id}/read-as-it-runs" 120 "programs;vu0-clamp" ${vu0_run}
+			-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=vu0clamp
+			"-DREQUIRE_REPORT=instructions \\(0 inside the executable's code\\)")
+	endif()
+	ps2n_add_guest_test("programs/vu0-clamp/${vu0_id}/compiled-for-it" 120 "programs;vu0-clamp" ${vu0_run}
+		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=vu0clamp_vu0_${vu0_id}
+		"-DREQUIRE_REPORT=instructions \\(0 inside the executable's code\\)")
+	ps2n_add_guest_test("programs/vu0-clamp/${vu0_id}/compiled-for-${vu0_clamp_other}" 120 "programs;vu0-clamp" ${vu0_run}
+		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=vu0clamp_vu0_${vu0_clamp_other}
+		"-DREQUIRE_REPORT=compiled for another clamp mode than the machine was in \\(they were interpreted\\): [1-9]")
+	if(vu0_setting STREQUAL "")
+		ps2n_add_guest_test("programs/vu0-clamp/${vu0_id}/same-as-stock" 240 "programs;vu0-clamp;same-as-stock"
+			"-DELF=${PS2N_PROGRAMS_BUILT}/vu0clamp.elf" -DIOP=ps2n -DVU=ps2n -DIMAGE=vu0clamp_vu0_${vu0_id} -DSAME_AS_STOCK=1)
+	else()
+		ps2n_add_guest_test("programs/vu0-clamp/${vu0_id}/same-as-stock" 240 "programs;vu0-clamp;same-as-stock"
+			"-DELF=${PS2N_PROGRAMS_BUILT}/vu0clamp.elf" -DIOP=ps2n -DVU=ps2n -DIMAGE=vu0clamp_vu0_${vu0_id} -DSAME_AS_STOCK=1
+			"-DPCSX2_SETTINGS=${vu0_setting}")
+	endif()
+	set(vu0_clamp_other ${vu0_id})
+endforeach()
+
 # tests/programs/vuxyz.s with every block of micro code interpreted
 # (docs/adr/0095): of VU1's steps that write x, y and z and update no flag, as
 # many carried out by the function made for them as the program says, and of
@@ -831,6 +894,18 @@ foreach(entry IN LISTS PS2N_SDK_PROGRAMS)
 	ps2n_add_program_tests(sdk "${name}" "${elf}" "${PS2N_SDK_ROOT}/${name}.expected" "sdk_${name}"
 		"-DUNTIL=${until}" -DWHOLE=1 "-DHOSTFS=${hostfs}" -DFRAMES=900)
 endforeach()
+
+# The IOP's compiled blocks that ran, written as a game's folder places its IOP
+# module by (ps2n-host -iop-functions-ran, docs/adr/0097): iop_rpc, whose run
+# has the BIOS's modules on the IOP compiled where the build was given their
+# capture (build.ps1 -IopCapture), and none where it was not.
+set(iop_rpc_elf "${PS2N_SDK_ROOT}/bin/iop_rpc.elf")
+if(EXISTS "${iop_rpc_elf}")
+	ps2n_add_guest_test("sdk/ps2n-static/iop_rpc-iop-functions-ran" 120 "sdk;ps2n-static"
+		"-DELF=${iop_rpc_elf}" "-DEXPECTED=${PS2N_SDK_ROOT}/iop_rpc.expected"
+		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=sdk_iop_rpc
+		"-DUNTIL=ee: nowait sum" -DWHOLE=1 -DHOSTFS=1 -DFRAMES=900 -DIOP_FUNCTIONS_RAN=1)
+endif()
 
 # ---- frames (step P3) --------------------------------------------------------------------
 # The picture a program draws, through PCSX2's GS. With PCSX2's software

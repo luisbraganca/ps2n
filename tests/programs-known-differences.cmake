@@ -32,4 +32,12 @@ set(PROGRAMS_DIFFERS_stock-interp
 	# 0x7F7FFFFF there, not 0x7FFFFFFF, and 0xFF800000 plus 100 gives 0xFF7FFFFE (the largest negative number plus 100,
 	# rounded toward zero), not 0xFF800000 (2026-12-20).
 	vuxyz
+	# PCSX2's VU interpreter computes VU0's arithmetic otherwise than its recompiler, which PS2Native follows: it sets the
+	# MAC and status flags' overflow and underflow bits, which the recompiler never sets (VU_MAC_UPDATE, VUflags.cpp,
+	# against mVUupdateFlags, microVU_Upper.inl: the sign and zero flags only), it makes a result with an exponent of 0
+	# zero, and where VU0's overflow clamping is on, every operand and result with an exponent of 255 the largest number
+	# of its sign (vuDouble, VUops.cpp). Of the program's 17 lines 13 print another checksum, in the default mode,
+	# Normal, and in None alike: all that add, subtract, multiply, divide or take a root; the maximum, the minimum, the
+	# conversion to integers and the clip flags print the same (2026-12-22).
+	vu0clamp
 )

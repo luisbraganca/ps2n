@@ -211,6 +211,10 @@ namespace ps2n::ee
 		/// ([0]), or for Full where it is in another ([1]) (ImageInfo::settings;
 		/// docs/adr/0069).
 		uint64_t fpu_mode_differs[2] = {};
+		/// The same because the block holds one of VU0's instructions, and the
+		/// image's code was made for another of VU0's clamp modes than the
+		/// machine is in (ImageInfo::settings, kVu0ClampFixed; docs/adr/0097).
+		uint64_t vu0_mode_differs = 0;
 		/// Times a function was entered while one of its variants was the code
 		/// in RAM (or the reverse), and that ran in its place.
 		uint64_t redirected = 0;

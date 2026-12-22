@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-21. This section is replaced when it changes, never added to.
+As of 2026-12-23. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -94,6 +94,27 @@ As of 2026-12-21. This section is replaced when it changes, never added to.
   the GS thread as busy either way. Kept as it is, at the maintainer's word
   (2026-12-21). A copy of `time-turns.ps1` that sets an environment
   variable for one side is in `build\measure\jak96`.
+- **On `main`, not released: ADR 0097** (2026-12-23), the maintainer's
+  request: less processor time running VU0 and the IOP during compiled play
+  in Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and Killzone, even at
+  the console's pace. Kept, at their word: VU0's clamp mode compiled into a
+  folder's code (make.txt's `vu0-clamp=`, `ps2n-recomp --vu0-clamp`,
+  `kVu0ClampFixed` in the image's settings; a block made for another mode
+  than the machine's runs interpreted), and the IOP's module linked in the
+  order a folder's sessions ran its blocks, most first
+  (`iop-functions-ran.txt`, written at a session's end and merged by the
+  compile after it). The module version stays 9, but what a game's compiled
+  code is made from changed: a folder brought up to date compiles all its EE
+  code again, and the functions holding VU0 instructions lose their counts
+  until it counts again after its next session; its IOP module is linked in
+  order after its first session with the new runtime. Every test passing on
+  both systems, none skipped. Timed on copies in turns, ten rounds at each
+  game's pace: both changes 1.0 to 2.7% less of the CPU thread in every
+  game, no more late frames, Killzone's turn's gain kept; uncapped, 2.75 to
+  4.0% less in four games, Gran Turismo 3 inconclusive. Committed and pushed
+  at their word; 0.14 to be made with it ("6. Yes"), their game folders
+  given it with the release, and the copies (`build\measure\vi97`, 56 GB)
+  deleted after it.
 - **0.12** (2026-12-18, the tag `v0.12` on `93dc9d6`, ADR 0092) brought ADR
   0091, both of ADR 0090's targets: code a program loads is captured as what
   was in memory together (`[[overlay]]`, `runtime/overlays.cpp`,
@@ -225,10 +246,11 @@ As of 2026-12-21. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,741 in the development trees on both systems; 1,822 (Windows)
-  and 1,821 (Linux) in the trees a release is made from; none skipped, none
-  disabled, in the trees 0.13 was made from (2026-12-20; 1,569, 1,646 and
-  1,645 in those of 0.12). Since ADR 0082 the trees a release is made from
+- **Tests:** 1,802 in the development trees on both systems; 1,884 (Windows)
+  and 1,883 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-22, with ADR 0097's `vu0clamp`; 1,741, 1,822 and 1,821
+  in the trees 0.13 was made from; 1,569, 1,646 and 1,645 in those of
+  0.12). Since ADR 0082 the trees a release is made from
   have the `modules-swapped` kind, a test for each program; since ADR 0084
   `unit/host` holds the notice's rule.
 - **Speed, as 0.13 has it,** on the maintainer's sessions, against stock PCSX2

@@ -16058,3 +16058,293 @@ three timed games are (`jak96\timed-vulkan.txt` is
 - **The spin kept as it is,** at the maintainer's word, put to them with
   this result (ADR 0096 has the question and its options): "Keep it as it
   is (Recommended)". No step is made to narrow it.
+
+## Less processor time for VU0 and the IOP during compiled play, in five games (ADR 0097)
+
+The maintainer sent this session a request of their own (ADR 0097, quoted
+there whole). It asks for less processor time spent running VU0 and the IOP
+during compiled play in five games, Ratchet & Clank 2, Jak II, Jak 3, Gran
+Turismo 3 and Killzone, each reported on its own, even where a game keeps
+the console's pace; for each change to VU0 and to the IOP to be checked on
+its own, and together where both help; and for Killzone's first right turn,
+before its fight is compiled, to keep 0.13's gains. It sets out how: a
+baseline, profiles grouped over every block, candidates one by one,
+correctness first, then four builds timed in turns, uncapped and at each
+game's pace, with a rule for what counts. Everything below ran on copies in
+`build\measure\vi97`. Its scripts:
+
+- `setup97.ps1` makes the copies, and `remap97.ps1` renames their counts of
+  play for their place;
+- `pgo97.ps1` counts and builds a runtime as a release's; `trial97.ps1`
+  compiles a copy again with one header of its toolchain edited;
+  `relink97.ps1` links a copy's IOP module again in another order;
+- `runs97.ps1` runs scenes in turns and writes `results97.txt` (uncapped)
+  and `paced97.txt` (at the console's pace);
+- `batch97*.ps1`, `chain97.ps1`, `ext97.ps1` and `cut97.ps1` are the
+  batches;
+- `pairs97.pl`, `late97.pl` and `spread97.pl` pair the rounds and give each
+  build's spread, and `final97.sh` writes them all into `final97.txt`;
+- `group97.pl` groups a profile's samples over every block.
+
+Its notes are `notes97.md`.
+
+### The scenes and the starting point (2026-12-21)
+
+The starting point is 0.13 (`f81a51c`): its release runtime, and the five
+games' folders as 0.13 left them, copied (the maintainer's own folders were
+read and copied, never run). Each scene is a recording run again from boot
+with its own settings, patches, BIOS, cards and controller input, VU1 on
+PCSX2's VU thread, and timed over its frames:
+
+| Game | Recording | Timed frames | Fingerprints to its end | Rate |
+|---|---|---|---:|---|
+| Ratchet & Clank 2 | `20261217-111918` | 59,700 to 64,500 | 1,290 | 59.94 Hz |
+| Jak II | `20261214-224855` | 19,500 to 22,500 | 450 | 50 Hz |
+| Jak 3 | `20261214-214206` | 90,000 to 102,000 | 2,040 | 59.94 Hz |
+| Gran Turismo 3 | `20261215-093955` | 9,600 to 14,400 | 288 | 60 Hz |
+| Killzone | `20261117-221825` | 6,700 to 9,300 | 186 | 50 Hz |
+
+A sixth, Killzone's first visit (`kz-first`): 0.13's wizard made Killzone
+from the disc with every default, its opening played and compiled, and the
+same session runs on it held to 50 Hz from frame 6,600, the turn at frames
+7,050 to 7,090.
+
+The controls of "rebuild unchanged code": 0.13's code built again and
+counted here on the seven training runs (`a1`), against 0.13's own runtime;
+and a copy's modules compiled again from the same captures with a comment
+changed (`j2-pk`). A copy elsewhere compiles every function only its own
+file sees without its counts, silently: clang names such a function in a
+profile by its source file's whole path. The copies' counts were renamed
+for their place first, after which the control's four modules were the
+folder's to the byte but for the time stamp.
+
+0.13's runtime with the copies, one run of each scene uncapped (seconds of
+each thread over the scene):
+
+| | Scene s | CPU | VU | GS | Interpreted |
+|---|---:|---:|---:|---:|---:|
+| Ratchet & Clank 2 | 48.961 | 47.779 | 8.394 | 14.786 | 3.73% |
+| Jak II | 11.411 | 10.187 | 4.230 | 9.655 | 0.00% |
+| Jak 3 | 79.397 | 59.601 | 36.460 | 78.772 | 0.04% |
+| Gran Turismo 3 | 13.748 | 10.809 | 6.775 | 9.533 | 0.00% |
+| Killzone | 14.497 | 14.323 | 8.670 | 9.329 | 0.00% |
+
+- **Every run was the session** at every fingerprint, the request's 4,254,
+  and every IOP and VU block that ran ran compiled.
+- **Ratchet & Clank 2's copy interprets 3.73%** of the EE's cycles: the
+  maintainer's folder has had 0.12's and 0.13's programs since its last
+  session, and captures and counts again after its next. Left as it is, the
+  same on every side.
+- **How runs vary:** the same runtime against itself in turns, Jak II's CPU
+  thread 0.54% (standard deviation) over six rounds, Killzone's 2.44%: runs
+  fall into a fast and a slow kind, 5 to 8% apart, for stretches of seconds.
+
+### Where the time went (2026-12-21)
+
+Profiles of the CPU thread over each scene, on copies compiled with line
+tables, grouped over every block by the kind of generated line
+(`group97.pl`), and counts of what VU0's provider did; none of it timed.
+Share of the CPU thread's samples:
+
+| | RC2 | J2 | J3 | GT3 | KZ |
+|---|---:|---:|---:|---:|---:|
+| The IOP's compiled code | 3.45% | 11.41% | 8.92% | 8.51% | 9.82% |
+| of it, at a block's first instruction | 54% | 44% | 49% | 39% | 44% |
+| VU0's micro code, compiled | 5.49% | 4.67% | 1.24% | 0.09% | 2.21% |
+| VU0's instructions in compiled EE code | 6.55% | 3.72% | 7.07% | 0.99% | 0.45% |
+| Transfers between the EE and VU0 | 2.83% | 1.49% | 2.23% | 0.06% | 0.85% |
+| VU0's provider (`Provider::Execute`) | 6.07% | 3.91% | 0.90% | 0.16% | 2.74% |
+
+- **The IOP's time is in arriving at a block:** its first instruction, where
+  a jump lands, has 39 to 54% of the IOP's samples. The ways out through a
+  register are 0.2 to 0.9% of a run, the short return sequence the request
+  names 0.07 to 0.27%.
+- **VU0's provider in Ratchet & Clank 2** was entered 246.7 million times in
+  the scene, most runs given fewer than 32 cycles.
+- **Jak II's shared block** (`b0_2623641b`) was 3.57% of the run, 1.59% on
+  the one instruction after a 16-byte read that spans two groups of VU0's
+  context the stores just before had written in smaller pieces.
+- **VU0's instructions in compiled EE code** test the clamp mode, read from
+  PCSX2's settings, three times before each operand's clamp, and store each
+  result to VU0's register in memory for the next to load again.
+
+### What was tried (2026-12-21 and 22)
+
+Each candidate was made on its own and timed against 0.13's code in turns,
+every run the session at every fingerprint.
+
+**Kept, B: VU0's clamp mode compiled into the game's code.** First as a
+trial, the mode a constant: Jak 3's CPU thread 3.26% less over eight rounds
+(21.9 standard errors), every round lower; Jak II 1.13% less, inconclusive.
+As a folder has it:
+
+- the wizard writes the mode the game is played in (PCSX2's GameDB, else
+  the game's own settings file, else PCSX2's default) into make.txt
+  (`vu0-clamp=`), and gives a folder brought up to date the line;
+- `ps2n-recomp --vu0-clamp` defines `PS2N_VU0_CLAMP` in every file of the
+  game's, the code outside it and the BIOS's, and writes the mode into the
+  image's settings (`kVu0ClampFixed`, bits 5 and 6); `ops_vu0.h` puts each
+  mode's code in an inline namespace of its own;
+- the runtime gives a block with a VU0 macro instruction to the interpreter
+  where the machine is in another mode than the image was made for, counts
+  it and reports it: Killzone's 102 blocks of the boot, 942 EE cycles, run
+  before PCSX2 applies its GameDB mode;
+- the module version stays 9: a module made before has the bits clear and
+  reads the mode as it runs.
+
+At the update a folder compiles every file of its EE code again (Killzone
+101 of 122 files in 193 s), and the functions holding VU0 instructions lose
+their counts until the folder counts again (41 to 593 a game).
+
+**Kept, C: the IOP's module linked in the order its sessions run it.** The
+module's functions placed most run first (lld-link `/ORDER`). Each game's
+order from another recording than the one timed, ten rounds in turns: the
+CPU thread 2.03% less in Jak II, 2.21% in Killzone, 1.03% in Gran Turismo
+3, every round lower, the VU and GS threads not up. As a folder has it: the
+runtime writes the compiled IOP blocks a session ran, most first
+(`iop-functions-ran.txt`, `-iop-functions-ran`, `game.ps1
+-IopFunctionsRan`); the compile after a session merges it into the folder's
+list (the first session's order, each later session's new blocks after it)
+and links the IOP module in that order, a relink of a second.
+
+**Tried and dropped:**
+
+- **VU0's provider made shorter** (`b1`, `b3`): nothing measurable saved of
+  the CPU thread in any game timed; its saving was VU1's, on the VU thread.
+- **f, the flags' closed form:** Jak II 1.31% slower (2.6 standard errors),
+  a reproducible slowdown.
+- **v, VU0's flags and P and Q read and written whole:** no saving of the
+  CPU thread; the VU thread 1.18% less in Killzone and 1.44% in Jak II.
+- **g, the IOP's guess:** Jak II 1.05% slower (2.6 standard errors).
+
+**Not tried,** by the request's own rules: a lookup of RAM for the IOP's
+jumps through a register (they cost little: arriving at a block is what
+costs), and `Runner::Run` out of line (about 0.2% to gain at most).
+
+### The checks (2026-12-22)
+
+The working tree with both changes, built in every tree:
+
+- **Every test:** 1,802 of 1,802 in the development trees on Windows and
+  inside WSL, 1,884 of 1,884 (Windows) and 1,883 of 1,883 (Linux) in the
+  trees a release is made from, the tools' unit suites 4 of 4; none
+  skipped. New: the test program `vu0clamp`, in every kind of the programs'
+  tests, and in 18 more that run it in each clamp mode compiled for that
+  mode and for another (`programs/vu0-clamp`); the IOP's list
+  (`iop_rpc-iop-functions-ran`); three unit tests.
+- **A difference listed with its cause:**
+  `programs/stock-interp/vu0clamp`: stock PCSX2's VU interpreter sets
+  overflow and underflow bits its recompiler never sets, and clamps
+  otherwise; PS2Native follows the recompiler.
+- **The compiled self-tests:** 150 programs in each of VU0's 17 settings
+  and VU1's 17, every line "0 differ from PCSX2's VU recompiler"; the IOP's
+  6,368 blocks all compiled ahead of time.
+- **The game state, both changes against 0.13's,** in all six scenes, VU1
+  on the CPU thread: the same fingerprint of every event test, the same
+  pictures and sounds every 300 frames, the same EE cycles. With the VU
+  thread on: the same pictures, sounds and EE cycles. Every IOP and VU block
+  that ran ran compiled.
+- **0.13's modules on the new runtime:** Killzone's and Gran Turismo 3's,
+  the same files as with 0.13's runtime.
+- **A folder brought up to date** (copies of Killzone's and Gran Turismo
+  3's): make.txt given its mode, the compile before play, a session of 900
+  frames at every fingerprint, the IOP list written and the module linked
+  again in a second.
+
+### Timed (2026-12-22 and 23)
+
+The four builds, A 0.13's code, B VU0's change, C the IOP's, D both, on one
+runtime (`a1`, 0.13's code counted here), so that they differ only in their
+modules; the request's four orders, one to a round. Every run of every
+timing was the session at every fingerprint (532 runs, the gates among
+them). Each comparison is the mean of the per-round ratios with its standard
+error; inconclusive is within two standard errors of zero, or within the
+larger of the two builds' standard deviations in their rounds (each run as
+a share of its round's mean), the session's reading, chosen once rounds run
+by day were seen to drift 7 to 10% from those of the night. The plain
+standard deviation is given beside it.
+
+The CPU thread against A, uncapped (`batch97k.ps1`, `ext97.ps1`,
+`cut97.ps1`):
+
+| Uncapped | Rounds | A | B | C | D |
+|---|---:|---:|---:|---:|---:|
+| Ratchet & Clank 2 | 4 | 46.13 s | −1.85% ± 0.12 | −0.69% ± 0.11 | −2.81% ± 0.21 |
+| Jak II | 10 | 10.30 s | −1.13% ± 0.29 | −2.09% ± 0.36 | −3.39% ± 0.38 |
+| Jak 3 | 4 | 58.91 s | −2.89% ± 0.22 | −0.75% ± 0.21 | −4.04% ± 0.32 |
+| Gran Turismo 3 | 10 | 11.25 s | −0.83% | −0.84% | −2.13%, inconclusive |
+| Killzone | 10 | 15.01 s | −0.47% | −2.71% ± 0.35 | −2.75% ± 0.31 |
+
+At each game's pace, ten rounds (Jak 3's round 4, disturbed by an
+application started during it, replaced by an eleventh):
+
+| At the pace | A | B | C | D | Late frames a run, A / D |
+|---|---:|---:|---:|---:|---|
+| Ratchet & Clank 2 | 53.65 s | −1.99% ± 0.42 | −0.67% | −1.99% ± 0.05 | 1.5 / 1.3 |
+| Jak II | 16.32 s | −0.20% | −0.30% | −1.11% ± 0.16 | 5.5 / 3.1 |
+| Jak 3 | 88.11 s | −2.19% ± 0.13 | −0.75% ± 0.13 | −2.72% ± 0.18 | 22.9 / 21.4 |
+| Gran Turismo 3 | 17.94 s | −0.28% | −0.80% ± 0.21 | −0.97% ± 0.24 | 2.3 / 2.6 |
+| Killzone | 19.30 s | −0.03% | −1.44% ± 0.20 | −1.60% ± 0.20 | 4.9 / 4.5 |
+
+Killzone's first visit at 50 Hz, ten rounds: C −0.94% ± 0.08, D −1.07% ±
+0.14, B inconclusive; the turn's late frames 0.1 to 0.3 a run on all four,
+where there were seven before ADR 0095.
+
+- **Fewer CPU seconds:** D in every game at its pace, and uncapped in all
+  but Gran Turismo 3. The combination loses no gain: D saves more than B
+  wherever C saves on its own, and more than C wherever B does.
+- **Frames:** at the pace every build kept the console's rate in every game,
+  and every build's late frames lie within two standard errors of A's.
+  Uncapped, the scene came shorter with D in Ratchet & Clank 2 (2.75%), Jak
+  II (1.12%) and Killzone (2.63%); Jak 3's scene is its GS thread's.
+- **The other threads:** none took more time than A's beyond the rule but
+  C's GS thread in Jak 3 uncapped, 0.65% over four rounds, which D does not
+  show, nor C at the pace.
+- **Gran Turismo 3 uncapped is inconclusive:** in rounds 5 to 10, run by
+  day, the first Gran Turismo 3 run of a round, right after Killzone's,
+  took 6 to 8% longer whatever its build. Without those runs C −1.19%, D
+  −1.09%, as at the pace.
+- **The working tree's runtime** (`f1`) against `a1`, with D's modules on
+  both: Killzone's first visit −0.72% ± 0.11 (ten rounds); uncapped, four
+  rounds, less in four games, Gran Turismo 3 the same, and Jak 3's GS thread
+  0.59% more, not known why.
+- **Counted anew** (A' and B', each game's counts of play made again with
+  its code): B' against A' −2.46% in Ratchet & Clank 2, −1.22% in Jak II,
+  −2.14% in Jak 3 (four rounds), Gran Turismo 3 inconclusive.
+
+### The rounds cut, at the maintainer's word (2026-12-23)
+
+At about 09:43, while the rounds were extended, the maintainer asked: "Can
+we try to skip some unnecessary tests and do this faster?" Offered three
+cuts, they chose "Trim to ~3 hours (Recommended)": ten rounds at each
+game's pace in all five, and uncapped in Killzone, Gran Turismo 3 and Jak
+II; four uncapped in Ratchet & Clank 2 and Jak 3, four of `f1` against `a1`
+uncapped, and four of Jak 3 counted anew. ADR 0097 has their words and how
+they were read.
+
+### What is left (2026-12-23)
+
+- **Jak 3's slowest frames uncapped with B,** 1.06% slower in each of four
+  rounds; not with D, at the pace or counted anew.
+- **Jak 3's GS thread uncapped** with C (+0.65%) and with `f1` (+0.59%),
+  over four rounds.
+- **Jak II's slower kind of run:** six runs with B's modules on 2026-12-22
+  had a slower GS thread over the whole scene, none of the eighteen since;
+  the cause is not known.
+- **Gran Turismo 3's first run of a round,** slower by day, not known why.
+- **Two dropped candidates** were not timed in Jak 3 or in Ratchet & Clank
+  2's scene.
+- **A window:** nobody played the builds, so no claim of visible smoothness.
+
+### The maintainer's answers (2026-12-23)
+
+To eight questions with these results, the maintainer answered "1. Yes
+2. Yes 3. Not now 4. Yes 5. Yes 6. Yes 7. With the release 8. After the
+release" (ADR 0097 has the questions and how the answers are read):
+
+- **B and C are kept.**
+- **The VU thread's savings of `b3` and v are not taken up now.**
+- **Committed and pushed,** and **0.14 made with them** (ADR 0099).
+- **Their game folders are given 0.14 once it is published.**
+- **`build\measure\vi97`'s copies are deleted after the release,** its
+  scripts, logs and notes kept.

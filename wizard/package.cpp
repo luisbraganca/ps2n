@@ -386,6 +386,9 @@ namespace ps2n::wizard
 		// instructions are compiled as.
 		if (input.fpu_full)
 			make.push_back(QStringLiteral("fpu-full=on"));
+		// And VU0's clamp mode: what its VU0 instructions are made for (ADR 0097).
+		if (input.vu0_clamp >= 0)
+			make.push_back(QStringLiteral("vu0-clamp=") + QLatin1String(kVu0ClampNames[input.vu0_clamp]));
 		if (!WriteText(folder.filePath(QStringLiteral("make.txt")), make))
 		{
 			*error = QObject::tr("Cannot write %1.").arg(QDir::toNativeSeparators(folder.filePath(QStringLiteral("make.txt"))));
@@ -445,6 +448,8 @@ namespace ps2n::wizard
 				game.cop2_flag_hack_off = value == QStringLiteral("off");
 			else if (key == QStringLiteral("fpu-full"))
 				game.fpu_full = value == QStringLiteral("on");
+			else if (key == QStringLiteral("vu0-clamp"))
+				game.vu0_clamp = Vu0ClampFromName(value);
 		}
 		QString programs;
 		for (const auto& [key, value] : KeyLines(dir.filePath(QStringLiteral("programs.txt"))))
@@ -530,7 +535,9 @@ namespace ps2n::wizard
 		// (ADR 0046) does not say, or with the mVU flag hack off or the EE FPU's
 		// clamping mode Full, which one made before the recompiler made code for
 		// those (ADR 0069) does not: one line more for each, the rest of make.txt
-		// as it is. (A game's own settings could set neither then.)
+		// as it is. (A game's own settings could set neither then.) And VU0's
+		// clamp mode, which every game is played in one of, and which one made
+		// before the recompiler made code for it (ADR 0097) does not say.
 		QStringList more;
 		if (input.cop2_full_sync && !game.cop2_full_sync)
 			more.push_back(QStringLiteral("cop2-full-sync=on"));
@@ -538,6 +545,8 @@ namespace ps2n::wizard
 			more.push_back(QStringLiteral("cop2-flag-hack=off"));
 		if (input.fpu_full && !game.fpu_full)
 			more.push_back(QStringLiteral("fpu-full=on"));
+		if (input.vu0_clamp >= 0 && game.vu0_clamp < 0)
+			more.push_back(QStringLiteral("vu0-clamp=") + QLatin1String(kVu0ClampNames[input.vu0_clamp]));
 		if (!more.isEmpty())
 		{
 			// (Its code is then made otherwise than it was.)

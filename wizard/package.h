@@ -38,6 +38,7 @@ namespace ps2n::wizard
 		bool cop2_full_sync = false; // the game is played with FullVU0SyncHack (PipelineInput), for make.txt
 		bool cop2_flag_hack = true; // the game is played with PCSX2's mVU flag hack (PipelineInput), for make.txt
 		bool fpu_full = false; // and with the EE FPU's clamping mode Full (PipelineInput), for make.txt
+		int vu0_clamp = -1; // and VU0's clamp mode, 0 to 3, or -1 for none of the four (PipelineInput), for make.txt
 	};
 
 	// A name Windows takes for a file or a folder: the title without what it
@@ -73,6 +74,7 @@ namespace ps2n::wizard
 		bool cop2_full_sync = false; // its make.txt says so already
 		bool cop2_flag_hack_off = false; // likewise
 		bool fpu_full = false; // likewise
+		int vu0_clamp = -1; // the clamp mode of VU0's its make.txt names; -1: none
 	};
 
 	// Whether `folder` is a game's folder as the wizard makes them: it says how
@@ -97,6 +99,7 @@ namespace ps2n::wizard
 		bool cop2_full_sync = false; // PCSX2's GameDB sets FullVU0SyncHack for the game: make.txt is given the line where it has none
 		bool cop2_flag_hack = true; // false: PCSX2's GameDB switches the mVU flag hack off for the game; likewise
 		bool fpu_full = false; // PCSX2's GameDB gives the game the EE FPU's clamping mode Full; likewise
+		int vu0_clamp = -1; // VU0's clamp mode, 0 to 3, the game is played in (PlayedVu0Clamp): likewise; -1: none
 	};
 
 	// Gives the game's folder this PS2Native's programs: every file of the

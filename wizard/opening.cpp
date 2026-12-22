@@ -179,7 +179,8 @@ namespace ps2n::wizard
 			Native(r.filePath(QStringLiteral("stop"))), QStringLiteral("-pad"), Native(r.filePath(QStringLiteral("press.pad"))), QStringLiteral("-capture"),
 			Native(out.filePath(QStringLiteral("capture.toml"))), QStringLiteral("-bios-capture"), Native(out.filePath(QStringLiteral("bios-capture.toml"))),
 			QStringLiteral("-vu-capture"), Native(out.filePath(QStringLiteral("vu-capture.toml"))), QStringLiteral("-iop-capture"),
-			Native(out.filePath(QStringLiteral("iop-capture.toml"))), QStringLiteral("-functions-ran"), Native(out.filePath(QStringLiteral("functions-ran.txt")))};
+			Native(out.filePath(QStringLiteral("iop-capture.toml"))), QStringLiteral("-functions-ran"), Native(out.filePath(QStringLiteral("functions-ran.txt"))),
+			QStringLiteral("-iop-functions-ran"), Native(out.filePath(QStringLiteral("iop-functions-ran.txt")))};
 #if defined(_WIN32)
 		// On a processor with fast and slow cores, the fast ones.
 		arguments += QStringLiteral("-fast-cores");

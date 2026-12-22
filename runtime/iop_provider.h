@@ -27,6 +27,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 struct R3000Acpu;
 
@@ -83,6 +84,20 @@ namespace ps2n::iop
 	/// Writes the blocks that ran interpreted to `path`, for the recompiler
 	/// (ps2n-recomp iop). With `all`, every block formed.
 	bool WriteCapture(const char* path, bool all = false);
+
+	/// The compiled blocks whose code ran, by image (its id) and key, those
+	/// that ran most first: what the IOP module's functions are placed by, the
+	/// code that runs most together (ps2n-host -iop-functions-ran; ADR 0097),
+	/// as the game's are by the order they first ran (ADR 0044). A block's runs
+	/// are counted where it begins (PS2N_IOP_ENTER), not when it first ran.
+	struct FunctionRan
+	{
+		const char* image;
+		uint64_t key_a;
+		uint64_t key_b;
+		uint64_t runs;
+	};
+	std::vector<FunctionRan> GetFunctionsRan();
 
 	/// The addresses from `from` up to `to` at which the record holds a block
 	/// now, in order: what PCSX2's recompiler's own table shows of its blocks,

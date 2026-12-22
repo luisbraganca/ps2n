@@ -1,0 +1,19 @@
+-- TEST BEGIN
+vadd     1CF18D85
+vsub     CE555BCD
+vmul     A45E7B37
+vaddx    C08FBFA3
+vmulw    B06346D4
+vmadd    E1239D3E
+vmsub    F9325C3A
+vmula, vmadda, vmaddx   34ADB5D4
+vopmula, vopmsub   5FDD67CA
+vdiv     6A0E2380
+vsqrt    54D6DE59
+vrsqrt   5DF2D8A0
+vdiv, vmulq   18B15C4D
+vmax     9C1A5078
+vmini    0EA1B0B2
+vftoi0   2F71216D
+vclipw   BF3BC192
+-- TEST END

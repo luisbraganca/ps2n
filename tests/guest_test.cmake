@@ -57,6 +57,9 @@
 #              (ps2n-host -iop-static off)
 #   IOP_CAPTURE with IOP=ps2n: a file to write the blocks of IOP code that
 #              were interpreted to, for the recompiler (ps2n-host -iop-capture)
+#   IOP_FUNCTIONS_RAN  with IOP=ps2n: write the compiled blocks of IOP code
+#              that ran, as a game's folder places its IOP module by
+#              (ps2n-host -iop-functions-ran, docs/adr/0097), and check the list
 #   VU         jit, interp or ps2n (default jit). ps2n: both VUs' micro programs
 #              on PS2Native's VU provider, as VU_PS2N=both, in the runs PS2Native
 #              makes; a stock run they are compared with has PCSX2's recompiler
@@ -592,11 +595,16 @@ endif()
 # core's recompiler underneath for the stock run it is compared with.
 set(iop_ps2n "")
 set(iop_interpreted "")
+set(iop_functions_ran "")
 if(IOP STREQUAL "ps2n")
 	set(IOP jit)
 	set(iop_ps2n -iop-ps2n)
 	if(DEFINED IOP_CAPTURE AND NOT "${IOP_CAPTURE}" STREQUAL "")
 		list(APPEND iop_ps2n -iop-capture "${IOP_CAPTURE}")
+	endif()
+	# Of the run below only, not of the comparisons above.
+	if(DEFINED IOP_FUNCTIONS_RAN AND IOP_FUNCTIONS_RAN)
+		set(iop_functions_ran -iop-functions-ran "${WORK_DIR}/iop-functions-ran.txt")
 	endif()
 	set(iop_interpreted -iop-static off)
 	if((DEFINED IOP_STATIC AND IOP_STATIC STREQUAL "off") OR STATIC STREQUAL "off")
@@ -872,7 +880,7 @@ endif()
 
 ps2n_run(""
 	-out "${WORK_DIR}/guest.txt"
-	-ee ${EE} -iop ${IOP} -vu ${VU} ${static} ${vu_ps2n} ${iop_ps2n}
+	-ee ${EE} -iop ${IOP} -vu ${VU} ${static} ${vu_ps2n} ${iop_ps2n} ${iop_functions_ran}
 	${limits} "${ELF}")
 
 if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
@@ -884,6 +892,45 @@ foreach(requirement IN ITEMS REQUIRE_REPORT REQUIRE_REPORT_2)
 		message(FATAL_ERROR "What the host reported about the run does not match: ${${requirement}}")
 	endif()
 endforeach()
+
+# The IOP's compiled blocks that ran (IOP_FUNCTIONS_RAN): as many names as the
+# host says it wrote, none where no compiled block ran and at least one where
+# one did, no more than the compiled blocks formed, each the name the linker
+# knows a block's function by on this system (ps2n-recomp iop: iopb_ and the
+# key's two halves, in ps2n_iop_image_<id>).
+if(NOT "${iop_functions_ran}" STREQUAL "")
+	if(NOT host_report MATCHES "ps2n-host: the ([0-9]+) compiled blocks of IOP code that ran: ")
+		message(FATAL_ERROR "The host wrote no list of the IOP's compiled blocks that ran. Log: ${WORK_DIR}/core.log")
+	endif()
+	set(listed "${CMAKE_MATCH_1}")
+	if(NOT host_report MATCHES "([0-9]+) of them compiled ahead of time \\(this host has [0-9]+\\), which ran ([0-9]+) times")
+		message(FATAL_ERROR "The host's report of the IOP's blocks is missing. Log: ${WORK_DIR}/core.log")
+	endif()
+	set(compiled "${CMAKE_MATCH_1}")
+	set(compiled_runs "${CMAKE_MATCH_2}")
+	file(STRINGS "${WORK_DIR}/iop-functions-ran.txt" names)
+	list(LENGTH names count)
+	if(NOT count EQUAL listed)
+		message(FATAL_ERROR "${WORK_DIR}/iop-functions-ran.txt has ${count} names; the host said ${listed}")
+	endif()
+	if(compiled_runs EQUAL 0 AND NOT count EQUAL 0)
+		message(FATAL_ERROR "No compiled block of IOP code ran, and the list has ${count}: ${WORK_DIR}/iop-functions-ran.txt")
+	endif()
+	if(NOT compiled_runs EQUAL 0 AND (count EQUAL 0 OR count GREATER compiled))
+		message(FATAL_ERROR "${compiled} compiled blocks of IOP code formed ran ${compiled_runs} times, and the list has ${count}: ${WORK_DIR}/iop-functions-ran.txt")
+	endif()
+	if(WIN32)
+		set(pattern "^\\?iopb_[0-9A-F]+@ps2n_iop_image_[A-Za-z0-9_]+@@YV_NPEAUBlock@iop@ps2n@@@Z$")
+	else()
+		set(pattern "^_ZN[0-9]+ps2n_iop_image_[A-Za-z0-9_]+37iopb_[0-9A-F]+EPN4ps2n3iop5BlockE$")
+	endif()
+	foreach(name IN LISTS names)
+		if(NOT name MATCHES "${pattern}")
+			message(FATAL_ERROR "Not the name of a compiled block's function: ${name}")
+		endif()
+	endforeach()
+	message("The list of the IOP's compiled blocks that ran: ${count} names, of the ${compiled} compiled blocks formed")
+endif()
 
 # The frame the run ended on.
 if(DEFINED FRAME_EXPECTED OR DEFINED FRAME_SIZE)

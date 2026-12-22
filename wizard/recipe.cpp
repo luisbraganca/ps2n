@@ -40,6 +40,8 @@ namespace ps2n::wizard
 				recipe->cop2FlagHack = value != QStringLiteral("off");
 			else if (key == QStringLiteral("fpu-full"))
 				recipe->fpuFull = value == QStringLiteral("on");
+			else if (key == QStringLiteral("vu0-clamp"))
+				recipe->vu0Clamp = Vu0ClampFromName(value);
 		}
 		if (recipe->image.isEmpty() || recipe->bios.isEmpty() || recipe->executables.isEmpty())
 		{
@@ -64,6 +66,7 @@ namespace ps2n::wizard
 		input.cop2_full_sync = recipe.cop2FullSync;
 		input.cop2_flag_hack = recipe.cop2FlagHack;
 		input.fpu_full = recipe.fpuFull;
+		input.vu0_clamp = recipe.vu0Clamp;
 		return input;
 	}
 } // namespace ps2n::wizard

@@ -1415,3 +1415,28 @@ which it does not, and which this session had not checked against PCSX2's
 code. They were corrected, the notes on GitHub at the maintainer's word,
 with a sentence on Jak and Daxter added. docs/app-log.md, "0.13 (ADR
 0096)".
+
+**2026-12-21 to 23 (ADR 0097).** The maintainer sent a request of their
+own: less processor time spent running VU0 and the IOP during compiled play
+in five games, Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and
+Killzone, each reported on its own, even where a game kept the console's
+pace, with Killzone's first right turn to keep 0.13's gain. Profiles of the
+CPU thread grouped over every block showed the IOP's time spent arriving at
+its blocks, and VU0's instructions in compiled code testing PCSX2's clamp
+mode before every operand. Two changes were kept: VU0's clamp mode compiled
+into a folder's code, the mode its game is played in, written into its
+make.txt; and the IOP's module linked in the order a folder's sessions ran
+its blocks, most first, as the game's functions are placed since ADR 0044.
+Four others were tried and dropped, two for a reproducible slowdown in a
+title and two that saved the VU thread's time, not the CPU thread's. Every
+test passed on both systems (1,802 in each development tree, 1,884 and
+1,883 in a release's), none skipped, and with both changes all six scenes
+were the same at every event test. Timed in turns, the four builds in the
+request's rotation: at each game's pace, ten rounds, both changes together
+took 1.0 to 2.7% less of the CPU thread in every game, with no more late
+frames, and Killzone's turn kept 0.13's gain; uncapped, 2.75 to 4.0% less
+in Ratchet & Clank 2, Jak II, Jak 3 and Killzone, Gran Turismo 3
+inconclusive. On the last morning the rounds were cut to about three hours
+at the maintainer's word; they kept both changes and asked for 0.14 with
+them. docs/app-log.md, "Less processor time for VU0 and the IOP during
+compiled play, in five games".

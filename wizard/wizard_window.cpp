@@ -677,6 +677,7 @@ namespace ps2n::wizard
 				m_input.cop2_full_sync = PlayedWithFullVu0Sync(s().entry.serial, settings);
 				m_input.cop2_flag_hack = PlayedWithFlagHack(s().entry.serial, settings);
 				m_input.fpu_full = PlayedWithFullFpu(s().entry.serial, settings);
+				m_input.vu0_clamp = PlayedVu0Clamp(s().entry.serial, settings);
 				m_pipeline->start(m_input);
 			}
 
@@ -717,8 +718,8 @@ namespace ps2n::wizard
 			QStringList Kept() const
 			{
 				return {QStringLiteral("captures/capture.toml"), QStringLiteral("captures/vu-capture.toml"), QStringLiteral("captures/iop-capture.toml"),
-					QStringLiteral("captures/bios-capture.toml"), QStringLiteral("captures/functions-ran.txt"), QStringLiteral("captures/merged.txt"),
-					QStringLiteral("work/compiled-from.txt")};
+					QStringLiteral("captures/bios-capture.toml"), QStringLiteral("captures/functions-ran.txt"),
+					QStringLiteral("captures/iop-functions-ran.txt"), QStringLiteral("captures/merged.txt"), QStringLiteral("work/compiled-from.txt")};
 			}
 			void KeepBefore()
 			{
@@ -887,7 +888,7 @@ namespace ps2n::wizard
 				const std::string settings = VMManager::GetGameSettingsPath(s().entry.serial, s().entry.crc);
 				PackageInput input{s().kit.runtime, s().folder, s().title, s().image, s().bios, s().kit.toolchain, s().executables,
 					PlayedWithFullVu0Sync(s().entry.serial, settings), PlayedWithFlagHack(s().entry.serial, settings),
-					PlayedWithFullFpu(s().entry.serial, settings)};
+					PlayedWithFullFpu(s().entry.serial, settings), PlayedVu0Clamp(s().entry.serial, settings)};
 				QString error;
 				m_ok = Package(input, &error);
 				m_launcher = LauncherPath(input);

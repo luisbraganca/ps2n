@@ -21,7 +21,7 @@ namespace ps2n::wizard::merge
 	inline const std::vector<std::string>& RecordFiles()
 	{
 		static const std::vector<std::string> files = {
-			"capture.toml", "vu-capture.toml", "iop-capture.toml", "bios-capture.toml", "functions-ran.txt"};
+			"capture.toml", "vu-capture.toml", "iop-capture.toml", "bios-capture.toml", "functions-ran.txt", "iop-functions-ran.txt"};
 		return files;
 	}
 

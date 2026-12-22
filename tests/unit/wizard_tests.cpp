@@ -222,7 +222,11 @@ TEST_CASE(the_openings_memory_card_is_formatted_for_pcsx2) {
 
 namespace {
 using Held = std::set<std::string>;
-const Held kWhole = {"capture.toml", "vu-capture.toml", "iop-capture.toml", "bios-capture.toml", "functions-ran.txt"};
+const Held kWhole = {"capture.toml", "vu-capture.toml", "iop-capture.toml", "bios-capture.toml", "functions-ran.txt",
+    "iop-functions-ran.txt"};
+// A record as the runtimes before ADR 0097 wrote it: no list of the IOP's
+// compiled blocks that ran.
+const Held kBefore97 = {"capture.toml", "vu-capture.toml", "iop-capture.toml", "bios-capture.toml", "functions-ran.txt"};
 } // namespace
 
 TEST_CASE(a_record_is_merged_once) {
@@ -234,6 +238,17 @@ TEST_CASE(a_record_is_merged_once) {
     CHECK(Takes(true, kWhole, Held({"capture.toml", "functions-ran.txt"})));
     CHECK(!Takes(true, Held({"capture.toml"}), Held({"capture.toml", "vu-capture.toml"})));
     CHECK(ps2n::wizard::merge::RecordFiles().size() == kWhole.size());
+}
+
+TEST_CASE(a_folder_made_before_the_iops_order_merges_no_session_again) {
+    using ps2n::wizard::merge::Takes;
+    // Its sessions, merged already, hold no iop-functions-ran.txt, nor do its
+    // captures: none is merged again, so that a folder made with 0.13 takes the
+    // newer programs without compiling anything. A session played with the
+    // newer runtime holds it and is merged; the captures hold it after.
+    CHECK(!Takes(true, kBefore97, kBefore97));
+    CHECK(Takes(false, kWhole, kBefore97));
+    CHECK(!Takes(true, kWhole, kWhole));
 }
 
 TEST_CASE(a_session_still_played_is_neither_merged_nor_named) {

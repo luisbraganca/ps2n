@@ -77,7 +77,27 @@ namespace ps2n::wizard
 		// setting with PCSX2's GameDB over it: what its FPU instructions are
 		// compiled as (ADR 0069).
 		bool fpu_full = false;
+		// VU0's clamp mode the game is played in, its own settings with PCSX2's
+		// GameDB over them, by PCSX2's numbers (0 None to 3 Extra + Preserve
+		// Sign): what its VU0 instructions are made for (ADR 0097). -1, as for a
+		// folder made before: none, and they read the mode as they run.
+		int vu0_clamp = -1;
 	};
+
+	/// VU0's clamp modes, 0 to 3, as make.txt and ps2n-recomp --vu0-clamp name
+	/// them (ADR 0097).
+	inline constexpr const char* kVu0ClampNames[] = {"none", "normal", "extra", "extra-sign"};
+
+	/// The mode `name` names; -1 for none of them.
+	inline int Vu0ClampFromName(const QString& name)
+	{
+		for (int mode = 0; mode < 4; mode++)
+		{
+			if (name == QLatin1String(kVu0ClampNames[mode]))
+				return mode;
+		}
+		return -1;
+	}
 
 	/// What the captures are, with the executables they are for and what they are
 	/// compiled with: what work/compiled-from.txt holds once they are compiled.

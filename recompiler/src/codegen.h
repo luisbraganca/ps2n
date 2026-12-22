@@ -66,6 +66,12 @@ struct GenerateOptions {
     // then those of ps2n/ops_fpu_full.h, and the image's table says so
     // (ImageInfo::settings).
     bool fpuFull = false;
+    // VU0's clamp mode, where the game the code is compiled for is played in
+    // one (--vu0-clamp; docs/adr/0097), by PCSX2's numbers (0 None to 3 Extra +
+    // Preserve Sign): ps2n/ops_vu0.h then has it as a constant (PS2N_VU0_CLAMP),
+    // and the image's table says so (ImageInfo::settings). Without it the VU0
+    // instructions read the mode as they run.
+    std::optional<unsigned> vu0Clamp;
     // For the first image of the code an executable ran outside its own
     // (kind 2): the ids of the images that hold other versions of that code
     // at the same addresses (ImageInfo::layers; ADR 0057), generated

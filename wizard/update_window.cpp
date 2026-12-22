@@ -4,6 +4,7 @@
 
 #include "game_settings.h"
 #include "package.h"
+#include "pipeline.h"
 
 // PS2Native's version: version.txt at the repository's root, which the build
 // writes into this header (cmake/ps2n-inject.cmake).
@@ -53,6 +54,16 @@ namespace ps2n::wizard
 			return QObject::tr("Made with PS2Native %1.").arg(game.version);
 		}
 
+		// The game's own settings file in its folder: the first by name of
+		// data/PCSX2/gamesettings/<serial>_*.ini, one for each CRC of the
+		// executable the disc boots; empty where there is none.
+		std::string GameSettingsIn(const GameFolder& game)
+		{
+			const QDir dir(QDir(game.folder).filePath(QStringLiteral("data/PCSX2/gamesettings")));
+			const QStringList files = dir.entryList({SerialOf(game.boot) + QStringLiteral("_*.ini")}, QDir::Files, QDir::Name);
+			return files.isEmpty() ? std::string() : QDir::toNativeSeparators(dir.filePath(files.front())).toStdString();
+		}
+
 		UpdateInput InputFor(const Kit& kit, const GameFolder& game)
 		{
 			UpdateInput input;
@@ -65,6 +76,9 @@ namespace ps2n::wizard
 			input.cop2_flag_hack = PlayedWithFlagHack(SerialOf(game.boot).toStdString());
 			// (Nor set the EE FPU's clamping mode: likewise.)
 			input.fpu_full = PlayedWithFullFpu(SerialOf(game.boot).toStdString());
+			// (A folder's own settings may have set VU0's clamp mode, which it
+			// could change before ADR 0097 too.)
+			input.vu0_clamp = PlayedVu0Clamp(SerialOf(game.boot).toStdString(), GameSettingsIn(game));
 			return input;
 		}
 	} // namespace
@@ -128,6 +142,30 @@ namespace ps2n::wizard
 		return false;
 	}
 
+	int PlayedVu0Clamp(const std::string& serial, const std::string& settings)
+	{
+		// PCSX2's GameDB over the game's own settings, where game fixes are
+		// enabled, which PS2Native fixes so (applyGameFixes).
+		const GameDatabaseSchema::GameEntry* game = GameDatabase::findGame(serial);
+		if (game && game->vu0ClampMode != GameDatabaseSchema::ClampMode::Undefined)
+			return static_cast<int>(game->vu0ClampMode);
+		Pcsx2Config::RecompilerOptions options;
+		if (!settings.empty() && FileSystem::FileExists(settings.c_str()))
+		{
+			INISettingsInterface ini(settings);
+			if (ini.Load())
+			{
+				options.vu0Overflow = ini.GetBoolValue("EmuCore/CPU/Recompiler", "vu0Overflow", options.vu0Overflow);
+				options.vu0ExtraOverflow = ini.GetBoolValue("EmuCore/CPU/Recompiler", "vu0ExtraOverflow", options.vu0ExtraOverflow);
+				options.vu0SignOverflow = ini.GetBoolValue("EmuCore/CPU/Recompiler", "vu0SignOverflow", options.vu0SignOverflow);
+			}
+		}
+		// As the runtime reads them (Vu0ClampMode()): nothing in PCSX2 makes
+		// the three agree.
+		const int mode = options.vu0SignOverflow ? 3 : options.vu0ExtraOverflow ? 2 : options.vu0Overflow ? 1 : 0;
+		return options.vu0Overflow == (mode >= 1) && options.vu0ExtraOverflow == (mode >= 2) ? mode : -1;
+	}
+
 	QString SerialOf(const QString& boot)
 	{
 		QString serial = boot.toUpper();
@@ -167,11 +205,13 @@ namespace ps2n::wizard
 			bool same = false;
 			if (BringUpToDate(input, &error, &same))
 			{
-				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s%s%s.\n", name.constData(),
+				std::fprintf(stderr, "ps2n-wizard: %s: %s Brought up to date (PS2Native %s)%s%s%s%s%s%s.\n", name.constData(),
 					Standing(game).toLocal8Bit().constData(), PS2N_VERSION,
 					input.cop2_full_sync && !game.cop2_full_sync ? ", its make.txt given cop2-full-sync" : "",
 					!input.cop2_flag_hack && !game.cop2_flag_hack_off ? ", its make.txt given cop2-flag-hack=off" : "",
 					input.fpu_full && !game.fpu_full ? ", its make.txt given fpu-full=on" : "",
+					input.vu0_clamp >= 0 && game.vu0_clamp < 0 ? ", its make.txt given vu0-clamp=" : "",
+					input.vu0_clamp >= 0 && game.vu0_clamp < 0 ? kVu0ClampNames[input.vu0_clamp] : "",
 					same ? ", what its game is made with as it was" : "");
 			}
 			else

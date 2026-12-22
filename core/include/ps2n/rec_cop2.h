@@ -240,6 +240,15 @@ inline bool decided(uint32_t code) {
     return (opcode == 022 && ((code >> 21) & 31) != 010) || opcode == 066 || opcode == 076;
 }
 
+// Whether VU0's clamp mode can change what `code` computes: a VU0 macro
+// instruction, a COP2 one with its CO bit. Of those, ps2n/ops_vu0.h's
+// arithmetic, OPMULA, OPMSUB, DIV and RSQRT read the mode, which code made for
+// one has as a constant (ps2n-recomp --vu0-clamp; docs/adr/0097); every one is
+// taken for such, to be sure.
+inline bool clampMatters(uint32_t code) {
+    return (code >> 26) == 022 && ((code >> 25) & 1) != 0;
+}
+
 // What the recompiler decides about the COP2 instruction `code` (decided()),
 // given what the passes said of it (`pass`): the kDecided bits of its record,
 // as runtime/rec_blocks.cpp's Former::Compile sets them. `flag_hack` is

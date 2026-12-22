@@ -82,8 +82,51 @@
 // numbers are known is a few host instructions.
 #define PS2N_VU0_INLINE [[gnu::always_inline]] inline
 
+// The clamp mode a game's own compile can make the game's code for
+// (ps2n-recomp --vu0-clamp; docs/adr/0097): PS2N_VU0_CLAMP, defined before
+// this, is then the mode the game is played in, by PCSX2's numbers (0 None,
+// 1 Normal, 2 Extra, 3 Extra + Preserve Sign), and Settings() gives it as a
+// constant, where it otherwise reads the machine's settings at every
+// instruction. The runtime runs that code only where the machine is in that
+// mode (ImageInfo::settings, ps2n/recomp.h). What follows is then in a
+// namespace of the mode's own, inline (clamp0 to clamp3): the names stay
+// ps2n::ee::vu0's, and no function of code made for one mode is the same
+// function as one of code made for another, or as the runtime's own, which
+// reads the settings.
+#if defined(PS2N_VU0_CLAMP)
+#define PS2N_VU0_CLAMP_SPACE_(mode) clamp##mode
+#define PS2N_VU0_CLAMP_SPACE(mode) PS2N_VU0_CLAMP_SPACE_(mode)
+#endif
+
 namespace ps2n::ee::vu0
 {
+	// What the runtime has out of line (runtime/ops_vu0.cpp), which a module
+	// finds by these names whatever mode its code was made for.
+	namespace detail
+	{
+		// The flags, as WriteFlags() below writes them: what a module compiled
+		// before that was inline calls, and still finds.
+		PS2N_API void Flags(__m128 result, uint32_t dest, uint32_t flags);
+	} // namespace detail
+	// The instructions that reach VU0's data memory, or from address 0x400 up
+	// VU1's registers, waiting for VU1's thread first.
+	PS2N_API void VLQI(uint32_t dest, uint32_t ft, uint32_t is);
+	PS2N_API void VLQD(uint32_t dest, uint32_t ft, uint32_t is);
+	PS2N_API void VSQI(uint32_t dest, uint32_t fs, uint32_t it);
+	PS2N_API void VSQD(uint32_t dest, uint32_t fs, uint32_t it);
+	PS2N_API void VILWR(uint32_t dest, uint32_t it, uint32_t is);
+	PS2N_API void VISWR(uint32_t dest, uint32_t it, uint32_t is);
+
+#if defined(PS2N_VU0_CLAMP)
+	static_assert(PS2N_VU0_CLAMP >= 0 && PS2N_VU0_CLAMP <= 3, "PS2N_VU0_CLAMP is one of PCSX2's four VU clamp modes");
+	// ps2n::ee::vu0::detail: the host's instructions (ps2n/asm.h) and the
+	// runtime's Flags() above, which the mode's own detail reaches by this
+	// name.
+	namespace host = detail;
+	inline namespace PS2N_VU0_CLAMP_SPACE(PS2N_VU0_CLAMP)
+	{
+#endif
+
 	// Where the flags an instruction computes go.
 	enum : uint32_t
 	{
@@ -95,6 +138,9 @@ namespace ps2n::ee::vu0
 	{
 		// (The host's floating-point instructions, as microVU emits them, are in
 		// ps2n/asm.h: ADDPS, CVTTPS2DQ and the others.)
+#if defined(PS2N_VU0_CLAMP)
+		using namespace host;
+#endif
 
 		// ---- registers ------------------------------------------------------------
 
@@ -144,11 +190,13 @@ namespace ps2n::ee::vu0
 		// ---- clamping (microVU_Clamp.inl) -----------------------------------------
 		// The VU clamp mode, read as the recompiler reads it when it compiles:
 		// CHECK_VU_OVERFLOW, clampE (CHECK_VU_EXTRA_OVERFLOW) and
-		// CHECK_VU_SIGN_OVERFLOW for VU0. The four modes PCSX2 offers are None
-		// (all off), Normal (overflow), Extra (and extra) and Extra + Preserve
-		// Sign (and sign). Whether a register may be clamped at all is
-		// checkVFClamp (microVU_IR.h): not when it was read from VF00, and that
-		// stays so for the result computed into it.
+		// CHECK_VU_SIGN_OVERFLOW for VU0; or, in code a game's own compile made
+		// for the mode the game is played in, that mode (PS2N_VU0_CLAMP, above).
+		// The four modes PCSX2 offers are None (all off), Normal (overflow),
+		// Extra (and extra) and Extra + Preserve Sign (and sign). Whether a
+		// register may be clamped at all is checkVFClamp (microVU_IR.h): not
+		// when it was read from VF00, and that stays so for the result computed
+		// into it.
 		struct Clamp
 		{
 			bool overflow;
@@ -158,8 +206,12 @@ namespace ps2n::ee::vu0
 
 		PS2N_VU0_INLINE Clamp Settings()
 		{
+#if defined(PS2N_VU0_CLAMP)
+			return {PS2N_VU0_CLAMP >= 1, PS2N_VU0_CLAMP >= 2, PS2N_VU0_CLAMP >= 3};
+#else
 			const auto& r = EmuConfig.Cpu.Recompiler;
 			return {r.vu0Overflow, r.vu0ExtraOverflow, r.vu0SignOverflow};
+#endif
 		}
 
 		// mVUclamp1: NaN and +Inf to the largest float, -Inf to the most
@@ -289,9 +341,7 @@ namespace ps2n::ee::vu0
 			}
 		}
 
-		// The same, a function of the runtime's: what a module compiled before
-		// WriteFlags() was inline calls, and still finds (runtime/ops_vu0.cpp).
-		PS2N_API void Flags(__m128 result, uint32_t dest, uint32_t flags);
+		// (The same as a function of the runtime's, Flags(), is declared above.)
 
 		PS2N_VU0_INLINE void UpdateFlags(__m128 result, uint32_t dest, uint32_t flags)
 		{
@@ -813,14 +863,8 @@ namespace ps2n::ee::vu0
 		WriteVF(ft, dest, Broadcast(static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(VI(is))))));
 	}
 
-	// The instructions that reach VU0's data memory, or from address 0x400 up
-	// VU1's registers, waiting for VU1's thread first (runtime/ops_vu0.cpp).
-	PS2N_API void VLQI(uint32_t dest, uint32_t ft, uint32_t is);
-	PS2N_API void VLQD(uint32_t dest, uint32_t ft, uint32_t is);
-	PS2N_API void VSQI(uint32_t dest, uint32_t fs, uint32_t it);
-	PS2N_API void VSQD(uint32_t dest, uint32_t fs, uint32_t it);
-	PS2N_API void VILWR(uint32_t dest, uint32_t it, uint32_t is);
-	PS2N_API void VISWR(uint32_t dest, uint32_t it, uint32_t is);
+	// (VLQI, VLQD, VSQI, VSQD, VILWR and VISWR, which reach VU0's data memory
+	// or VU1's registers, are the runtime's, declared above.)
 
 	// ---- R ----
 	// mVU_RINIT: R takes fs.fsf's 23 low bits under the exponent of 1.0.
@@ -847,6 +891,9 @@ namespace ps2n::ee::vu0
 		VU0.VI[REG_R].UL = r;
 		WriteVF(ft, dest, Broadcast(r));
 	}
+#if defined(PS2N_VU0_CLAMP)
+	} // inline namespace clamp0 to clamp3
+#endif
 } // namespace ps2n::ee::vu0
 
 // The functions of the semantic call table (ps2n/r5900_sem_cop2.inc), out of

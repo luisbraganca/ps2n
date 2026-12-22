@@ -242,6 +242,7 @@ namespace
 		bool iop_ps2n = false; // PS2Native's IOP provider in the place of the core's
 		bool iop_static = true; // whether it runs the blocks compiled ahead of time that the host has
 		std::string iop_capture_path; // where the blocks it had to interpret are written, for the recompiler
+		std::string iop_functions_ran_path; // where the compiled blocks that ran are written, as the linker names their functions
 		bool vu_jit = true;
 		// VU1 carried out on PCSX2's own VU thread, or on the CPU thread (-pcsx2-vu-thread [on|off]). Not given: as
 		// the settings have it where a game is played in a window, on the CPU thread in every other run.
@@ -587,8 +588,8 @@ namespace
 			"                     beside it, and what it had to interpret (-capture,\n"
 			"                     -bios-capture, -vu-capture, -iop-capture there, for the\n"
 			"                     providers that are PS2Native's) and the compiled\n"
-			"                     functions that ran (-functions-ran): what a game's\n"
-			"                     folder does.\n"
+			"                     functions that ran (-functions-ran, -iop-functions-ran):\n"
+			"                     what a game's folder does.\n"
 			"  -title <text>      With -window: the window's title, whatever the game is.\n"
 			"  -settings <file>   Read options from <file>, one to a line (a line beginning\n"
 			"                     with # is left out), in the place of this one; %GAME% in\n"
@@ -645,6 +646,10 @@ namespace
 			"  -iop-capture <file>  With -iop-ps2n: write what the recompiler needs to\n"
 			"                     compile the blocks of IOP code that had to be interpreted\n"
 			"                     (ps2n-recomp iop).\n"
+			"  -iop-functions-ran <file>  With -iop-ps2n: write the compiled blocks of IOP\n"
+			"                     code that ran, those that ran most first, one to a line\n"
+			"                     by the name the linker knows their functions by\n"
+			"                     (lld-link /order).\n"
 			"  -vu jit|interp     PCSX2's VU recompilers or interpreters (default jit).\n"
 			"  -pcsx2-vu-thread [on|off]  VU1 carried out on PCSX2's own VU thread (its\n"
 			"                     \"MTVU\" setting; on where nothing follows), or on the CPU\n"
@@ -1328,6 +1333,8 @@ namespace
 				o.iop_ps2n = true;
 			else if (is("-iop-capture") && has_value)
 				o.iop_capture_path = argv[++i];
+			else if (is("-iop-functions-ran") && has_value)
+				o.iop_functions_ran_path = argv[++i];
 			else if (is("-iop-static") && has_value)
 			{
 				const char* value = argv[++i];
@@ -1602,7 +1609,7 @@ namespace
 				 &o.bios_capture_path, &o.functions_ran_path, &o.trace_path, &o.trace_against_path, &o.sync_path, &o.sync_against_path,
 				 &o.frame_path, &o.pad_path, &o.pace_path, &o.pace_intervals_path, &o.stop_path, &o.swap_dir,
 				 &o.profile_path, &o.sample_profile_path, &o.vu_report_path, &o.iop_report_path, &o.vu_programs_path, &o.vu_capture_path,
-				 &o.vu_step_counts_path, &o.iop_capture_path,
+				 &o.vu_step_counts_path, &o.iop_capture_path, &o.iop_functions_ran_path,
 				 &o.record_dir, &o.sessions_dir, &o.input_path, &o.memcards_dir, &o.patch_archive})
 			Path::ToNativePath(path);
 
@@ -1765,6 +1772,10 @@ namespace
 			// in its modules (ADR 0044).
 			if (o.functions_ran_path.empty() && o.ee == EEProvider::Ps2n)
 				o.functions_ran_path = Path::Combine(o.record_dir, "functions-ran.txt");
+			// And the IOP's compiled blocks that ran, those that ran most first,
+			// by which it places the IOP's (ADR 0097).
+			if (o.iop_functions_ran_path.empty() && o.iop_ps2n)
+				o.iop_functions_ran_path = Path::Combine(o.record_dir, "iop-functions-ran.txt");
 		}
 		return true;
 	}
@@ -2703,6 +2714,8 @@ namespace
 			s_sound_line = fmt::format("ps2n-host: sound at the last frame: fingerprint {:016X}", hash);
 	}
 
+	bool WriteIopFunctionsRan(const char* path, size_t* count);
+
 	void ReportIop()
 	{
 		using ull = unsigned long long;
@@ -2742,6 +2755,15 @@ namespace
 					s_options.iop_capture_path.c_str());
 			else
 				std::fprintf(stderr, "ps2n-host: cannot write %s\n", s_options.iop_capture_path.c_str());
+		}
+		if (!s_options.iop_functions_ran_path.empty())
+		{
+			size_t ran = 0;
+			if (WriteIopFunctionsRan(s_options.iop_functions_ran_path.c_str(), &ran))
+				std::fprintf(stderr, "ps2n-host: the %zu compiled blocks of IOP code that ran: %s\n", ran,
+					s_options.iop_functions_ran_path.c_str());
+			else
+				std::fprintf(stderr, "ps2n-host: cannot write %s\n", s_options.iop_functions_ran_path.c_str());
 		}
 	}
 
@@ -2893,6 +2915,31 @@ namespace
 		return std::fclose(fp) == 0 && written;
 	}
 
+	// The compiled blocks of IOP code that ran, those that ran most first, by
+	// the names the linker knows their functions by (ps2n-recomp iop: iopb_ and
+	// the key's two halves, in ps2n_iop_image_<id>): what the IOP module's
+	// functions are placed by (ADR 0097). As WriteFunctionsRan().
+	bool WriteIopFunctionsRan(const char* path, size_t* count)
+	{
+		using ull = unsigned long long;
+		std::FILE* fp = FileSystem::OpenCFile(path, "wb");
+		if (!fp)
+			return false;
+		const std::vector<ps2n::iop::FunctionRan> ran = ps2n::iop::GetFunctionsRan();
+		for (const ps2n::iop::FunctionRan& f : ran)
+		{
+#if defined(_WIN32)
+			std::fprintf(fp, "?iopb_%016llX%016llX@ps2n_iop_image_%s@@YV_NPEAUBlock@iop@ps2n@@@Z\n", ull(f.key_a), ull(f.key_b), f.image);
+#else
+			const std::string space = std::string("ps2n_iop_image_") + f.image;
+			std::fprintf(fp, "_ZN%zu%s37iopb_%016llX%016llXEPN4ps2n3iop5BlockE\n", space.size(), space.c_str(), ull(f.key_a), ull(f.key_b));
+#endif
+		}
+		*count = ran.size();
+		const bool written = std::ferror(fp) == 0;
+		return std::fclose(fp) == 0 && written;
+	}
+
 #if defined(PS2N_GAME_MODULE)
 	// How much of what the session met runs interpreted, compiled by no module
 	// in use (compile_at_menu::Met). CPU thread, the machine held: VU1's thread
@@ -2932,7 +2979,11 @@ namespace
 		if (s_options.vu_ps2n)
 			written = ps2n::vu::WriteCapture(Path::Combine(folder, "vu-capture.toml").c_str()) && written;
 		if (s_options.iop_ps2n)
+		{
+			size_t ran = 0;
 			written = ps2n::iop::WriteCapture(Path::Combine(folder, "iop-capture.toml").c_str()) && written;
+			written = WriteIopFunctionsRan(Path::Combine(folder, "iop-functions-ran.txt").c_str(), &ran) && written;
+		}
 		return written;
 	}
 
@@ -2995,6 +3046,13 @@ namespace
 					" not in (they were interpreted): %llu times\n",
 					full ? "the EE FPU's clamping mode Full" : "the EE FPU's clamping modes but Full",
 					static_cast<ull>(stats.fpu_mode_differs[full]));
+			}
+			if (stats.vu0_mode_differs)
+			{
+				std::fprintf(stderr,
+					"ps2n-host: blocks compiled code could not run because their VU0 instructions were compiled for another clamp mode"
+					" than the machine was in (they were interpreted): %llu times\n",
+					static_cast<ull>(stats.vu0_mode_differs));
 			}
 
 			// Where compiled code handed over to the interpreter most often.

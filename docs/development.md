@@ -344,7 +344,8 @@ maintainer's run again from a copy with `game.ps1 -Runtime
 `results.txt`. Batches run on a desktop of their own
 (`build\measure\hidden.ps1`), one at a time. `game.ps1 -FunctionsRan`
 (`ps2n-host -functions-ran`) writes the compiled functions a run ran, for
-`lld-link /ORDER`; a module made to count what of its code runs (compiled
+`lld-link /ORDER`, and `ps2n-host -iop-functions-ran` the IOP's compiled
+blocks it ran, those it ran most first (ADR 0097); a module made to count what of its code runs (compiled
 with `-fprofile-generate`, linked with LLVM's profile runtime and
 `runtime/module_counts.cpp`, as a game's folder makes it: ADR 0045) has
 its counts written by the host at the run's end (`ps2n-host -module-counts
@@ -506,7 +507,10 @@ settings or PCSX2's GameDB over them switch the mVU flag hack off, and
 what the recompiler decides the game's COP2 instructions with and makes its
 FPU instructions for, as the runtime plays it; the wizard's update gives an
 older folder the line where
-PCSX2's GameDB has it): when a session ends, its launcher starts `ps2n-remake`, which
+PCSX2's GameDB has it; and `vu0-clamp=` and VU0's clamp mode, `none`,
+`normal`, `extra` or `extra-sign`, the one they play it in, which its VU0
+instructions are made for, ADR 0097: the wizard's update gives every older
+folder the line, from PCSX2's GameDB and the folder's own settings file): when a session ends, its launcher starts `ps2n-remake`, which
 merges what the sessions met into the folder's captures and, when that is
 more than the modules were compiled from (`work\compiled-from.txt`),
 compiles only what changed ("What an update compiles again" below) into
@@ -518,7 +522,11 @@ start. A session also writes the compiled functions it ran
 (`captures\functions-ran.txt`) and links the game's and the BIOS's
 modules in that order (ADR 0044: `/ORDER` on Windows,
 `--symbol-ordering-file` on Linux), a session that ran new ones having
-the modules linked again. Once for a game, after a session of at least
+the modules linked again; and the IOP's compiled blocks it ran, those it
+ran most first (`iop-functions-ran.txt`), added to the folder's likewise
+(`captures\iop-functions-ran.txt`: its first session's order, each later
+session's new blocks after it), by which the IOP's module is linked (ADR
+0097). Once for a game, after a session of at least
 3 minutes of the game's own time (9,000 frames where the console shows the
 game at 50 frames a second, 10,800 at 60: the runtime writes a session's
 `frames-a-second` down when it ends, ADR 0047; a session written down before
@@ -567,7 +575,7 @@ before the sessions. An incremental compile then links modules into
 `work\opening\modules`, which take the recompile's place. A watchdog ends a
 run silent for 90 s (150 before its first progress line) or past its time
 by 60 s. Where the run or that compile fails, the captures, `merged.txt`,
-`functions-ran.txt` and `work\compiled-from.txt` are put back from
+`functions-ran.txt`, `iop-functions-ran.txt` and `work\compiled-from.txt` are put back from
 `work\opening\before`, and the folder is as made from the disc alone. Only a
 folder no session has been merged into runs it. `ps2n-wizard --no-opening`
 leaves it out: for checks, and for a first session compared with a release
@@ -956,7 +964,12 @@ macro programs with `-no-flaghack`, the FPU's
 that compute (but `arithmetic`) with each `-round-` one and `-fix-fpumul`,
 the FPU's (but `branchdelay`) with `-fpu-full`,
 the DMA programs with each `-fix-` one of the DMA, GIF, VIF and timing, the
-VIF's with `-no-vu1instant` as well;
+VIF's with `-no-vu1instant` as well; and `programs/vu0-clamp/<mode>/`, our
+own `vu0clamp` in each of VU0's clamp modes (ADR 0097): compiled for it, the
+same as stock sync point by sync point and printing what stock prints
+(`vu0clamp.<mode>.expected`), compiled for another mode, whose blocks with
+VU0 instructions then run interpreted, and in its ordinary image, which
+reads the mode as it runs;
 `never-further`
 (ADR 0005: the compiled run's output against the stock run's, line by
 line; CTest runs the two it compares first), and for the console-recorded

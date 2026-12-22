@@ -2400,8 +2400,8 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     cop2 += "};\n\n";
     // The settings the code was made for, and whether it was in memory together
     // (ImageInfo::settings).
-    const uint32_t settings =
-        (options.cop2FlagHack ? 1u : 0u) | (options.cop2FullSync ? 2u : 0u) | (options.fpuFull ? 4u : 0u) | (options.together ? 8u : 0u);
+    const uint32_t settings = (options.cop2FlagHack ? 1u : 0u) | (options.cop2FullSync ? 2u : 0u) | (options.fpuFull ? 4u : 0u) |
+                              (options.together ? 8u : 0u) | (options.vu0Clamp ? 16u | (*options.vu0Clamp << 5) : 0u);
 
     // The images of other versions of the code at the same addresses, for the
     // first image of code run outside an executable (ImageInfo::layers).
@@ -2436,7 +2436,9 @@ std::vector<GeneratedFile> generateFiles(const Program& prog, const GenerateOpti
     // What the runtime knows of the block that begins at each leader
     // (recomp.h, FunctionInfo::blocks), zero until it has said: in the file
     // whose functions' code reads it.
-    const std::string include = "#include \"ps2n/recomp.h\"\n\n";
+    // With VU0's clamp mode, where the code is made for one (ps2n/ops_vu0.h).
+    const std::string include =
+        (options.vu0Clamp ? strprintf("#define PS2N_VU0_CLAMP %u\n", *options.vu0Clamp) : std::string()) + "#include \"ps2n/recomp.h\"\n\n";
     std::vector<GeneratedFile> files;
     if (!split) {
         std::string out = banner + include + layerDeclarations + usings + open;

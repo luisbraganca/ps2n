@@ -187,6 +187,8 @@ namespace ps2n::wizard
 				hash.addData(QByteArrayView("cop2 flag hack off\n"));
 			if (input.fpu_full)
 				hash.addData(QByteArrayView("fpu full\n"));
+			if (input.vu0_clamp >= 0)
+				hash.addData(QStringLiteral("vu0 clamp %1\n").arg(input.vu0_clamp).toUtf8());
 		}
 
 		QString Hash(const QString& text)
@@ -244,7 +246,8 @@ namespace ps2n::wizard
 
 			// The settings the game is played with that its code is made for: what
 			// the recompiler decides COP2 instructions with (ADR 0046), the mVU flag
-			// hack among it, and the EE FPU's clamping mode Full (ADR 0069).
+			// hack among it, and the EE FPU's clamping mode Full (ADR 0069); and
+			// VU0's clamp mode (ADR 0097).
 			QStringList made_for;
 			if (input.cop2_full_sync)
 				made_for += {QStringLiteral("--cop2-full-sync"), QStringLiteral("on")};
@@ -252,6 +255,8 @@ namespace ps2n::wizard
 				made_for += {QStringLiteral("--cop2-flag-hack"), QStringLiteral("off")};
 			if (input.fpu_full)
 				made_for += {QStringLiteral("--fpu-full"), QStringLiteral("on")};
+			if (input.vu0_clamp >= 0)
+				made_for += {QStringLiteral("--vu0-clamp"), QLatin1String(kVu0ClampNames[input.vu0_clamp])};
 			const QString recompiler = tools.translator();
 			const QString settings = made_for.join(QLatin1Char(' '));
 			// The disc image, of which the whole is not read for this, by its name,
@@ -412,6 +417,15 @@ namespace ps2n::wizard
 			hash.addData(order.readAll());
 			hash.addData(QByteArrayView("\n--\n"));
 		}
+		// The order the IOP's compiled blocks are placed in (ADR 0097), likewise:
+		// a session that ran blocks no session ran before has them placed.
+		QFile iop_order(own.filePath(QStringLiteral("iop-functions-ran.txt")));
+		if (iop_order.open(QIODevice::ReadOnly))
+		{
+			hash.addData(QByteArrayView("iop-functions-ran\n"));
+			hash.addData(iop_order.readAll());
+			hash.addData(QByteArrayView("\n--\n"));
+		}
 		hash.addData(input.executables.join(QLatin1Char('\n')).toUtf8());
 		// What the C++ is translated and compiled with: a folder whose programs
 		// were brought up to date compiles again what they change of it before its
@@ -562,6 +576,7 @@ namespace ps2n::wizard
 			merged.insert(line.trimmed());
 		const QDir sessions(QDir(m_in.folder).filePath(QStringLiteral("sessions")));
 		const QString order = QDir(own).filePath(QStringLiteral("functions-ran.txt"));
+		const QString iop_order = QDir(own).filePath(QStringLiteral("iop-functions-ran.txt"));
 		// Where what was met is written down: each session's folder; and, before
 		// them, the record of the game's opening the wizard ran before the game
 		// was first played (captures/opening-<time>, docs/adr/0080), which came
@@ -610,6 +625,15 @@ namespace ps2n::wizard
 			if (QFileInfo::exists(ran) && !MergeOrder(order, ran))
 			{
 				fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(order)));
+				return;
+			}
+			// The IOP's compiled blocks it ran, those it ran most first, after
+			// those of the sessions before it (ADR 0097): the order the next link
+			// places the IOP's in.
+			const QString iop_ran = from_dir.filePath(QStringLiteral("iop-functions-ran.txt"));
+			if (QFileInfo::exists(iop_ran) && !MergeOrder(iop_order, iop_ran))
+			{
+				fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(iop_order)));
 				return;
 			}
 			for (const auto& [kind, command] : kinds)
@@ -922,9 +946,13 @@ namespace ps2n::wizard
 		std::deque<Job> jobs;
 		// The game's functions, and the BIOS's, placed in the order its sessions
 		// ran them (ADR 0044): the functions that run together near one another.
-		// The micro code and the IOP's code are blocks no session lists.
+		// The IOP's compiled blocks, those the sessions ran most first, after
+		// those of the sessions before (ADR 0097): what runs most, together. The
+		// micro code is blocks no session lists.
 		const QString order = QDir(m_in.folder).filePath(QStringLiteral("captures/functions-ran.txt"));
 		const bool ordered = QFileInfo::exists(order);
+		const QString iop_order = QDir(m_in.folder).filePath(QStringLiteral("captures/iop-functions-ran.txt"));
+		const bool iop_ordered = QFileInfo::exists(iop_order);
 		for (const char* kind_name : {"game", "bios", "vu", "iop"})
 		{
 			const QString kind = QString::fromLatin1(kind_name);
@@ -942,11 +970,14 @@ namespace ps2n::wizard
 			}
 			file.close();
 			const bool placed = ordered && (kind == QStringLiteral("game") || kind == QStringLiteral("bios"));
+			const bool iop_placed = iop_ordered && kind == QStringLiteral("iop");
 			jobs.push_back({tool(platform::LinkProgram()),
 				platform::LinkArguments(m_in.toolchain, kind, QDir(modules).filePath(platform::Module(kind)), rsp,
-					QDir(obj).filePath(QStringLiteral("ps2n-%1.lib").arg(kind)), placed ? order : QString(), m_in.count),
+					QDir(obj).filePath(QStringLiteral("ps2n-%1.lib").arg(kind)), placed ? order : iop_placed ? iop_order : QString(),
+					m_in.count),
 				placed ? tr("link %1, its functions in the order the sessions ran them").arg(platform::Module(kind)) :
-						 tr("link %1").arg(platform::Module(kind))});
+				iop_placed ? tr("link %1, the functions the sessions ran most first").arg(platform::Module(kind)) :
+									 tr("link %1").arg(platform::Module(kind))});
 		}
 		runInTurn(std::move(jobs), [this]() {
 			// What these modules were compiled from, for a recompile of the

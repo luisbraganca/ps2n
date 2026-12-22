@@ -57,6 +57,7 @@ namespace ps2n::iop
 			uint32_t pc = 0; // where it was first formed
 			std::vector<uint32_t> words;
 			BlockFn fn = nullptr; // the function a build compiled for it, if any
+			const char* image = nullptr; // the id of the image that function is in
 			uint64_t runs = 0; // of the blocks that had it and are gone
 			uint64_t formed = 0;
 			// It ran interpreted before the compiled blocks there are now were
@@ -86,7 +87,14 @@ namespace ps2n::iop
 
 		std::vector<std::unique_ptr<ShapeRecord>> s_shapes;
 		std::unordered_map<r3::Key, uint32_t, KeyHash> s_shape_index;
-		std::unordered_map<r3::Key, BlockFn, KeyHash> s_compiled;
+		// The compiled blocks of the images given (SetImages), by key: the
+		// function, and the id of the image it is in (GetFunctionsRan).
+		struct Compiled
+		{
+			BlockFn fn;
+			const char* image;
+		};
+		std::unordered_map<r3::Key, Compiled, KeyHash> s_compiled;
 		bool s_compiled_enabled = true;
 
 		Stats s_stats;
@@ -412,7 +420,10 @@ namespace ps2n::iop
 				record->pc = startpc;
 				record->words.assign(words, words + count);
 				if (auto fn = s_compiled.find(key); fn != s_compiled.end())
-					record->fn = fn->second;
+				{
+					record->fn = fn->second.fn;
+					record->image = fn->second.image;
+				}
 				found = s_shape_index.emplace(key, static_cast<uint32_t>(s_shapes.size())).first;
 				s_shapes.push_back(std::move(record));
 			}
@@ -986,6 +997,32 @@ namespace ps2n::iop
 		return st;
 	}
 
+	std::vector<FunctionRan> GetFunctionsRan()
+	{
+		std::vector<FunctionRan> ran;
+		if (!s_compiled_enabled)
+			return ran;
+		// The runs of the blocks the record holds are still with the blocks.
+		std::vector<uint64_t> runs(s_shapes.size(), 0);
+		for (const Block* b : s_blocks)
+			runs[b->shape] += b->runs;
+		for (size_t i = 0; i < s_shapes.size(); i++)
+		{
+			const ShapeRecord& record = *s_shapes[i];
+			const uint64_t n = record.runs + runs[i];
+			if (record.fn && record.image && n)
+				ran.push_back({record.image, record.key.a, record.key.b, n});
+		}
+		// Those that ran most first; of those that ran as often, by key, so
+		// that the same run writes the same list.
+		std::sort(ran.begin(), ran.end(), [](const FunctionRan& x, const FunctionRan& y) {
+			if (x.runs != y.runs)
+				return x.runs > y.runs;
+			return x.key_a != y.key_a ? x.key_a < y.key_a : x.key_b < y.key_b;
+		});
+		return ran;
+	}
+
 	const char* Unsupported()
 	{
 		return s_unsupported.empty() ? nullptr : s_unsupported.c_str();
@@ -1022,13 +1059,14 @@ namespace ps2n::iop
 			for (uint32_t k = 0; k < image->block_count; k++)
 			{
 				const BlockInfo& info = image->blocks[k];
-				s_compiled.emplace(r3::Key{info.key_a, info.key_b}, info.fn);
+				s_compiled.emplace(r3::Key{info.key_a, info.key_b}, Compiled{info.fn, image->id});
 			}
 		}
 		for (auto& record : s_shapes)
 		{
 			auto fn = s_compiled.find(record->key);
-			record->fn = fn == s_compiled.end() ? nullptr : fn->second;
+			record->fn = fn == s_compiled.end() ? nullptr : fn->second.fn;
+			record->image = fn == s_compiled.end() ? nullptr : fn->second.image;
 		}
 		for (Block* b : s_blocks)
 		{

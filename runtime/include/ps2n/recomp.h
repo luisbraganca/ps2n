@@ -124,6 +124,17 @@ namespace ps2n::ee
 	// what was in memory together (docs/adr/0091), not of single blocks, as
 	// captures had it before.
 	inline constexpr uint32_t kTogether = 8;
+	// And VU0's clamp mode, where the code was made for the one the game is
+	// played in (ps2n-recomp --vu0-clamp; docs/adr/0097): kVu0ClampFixed, with
+	// the mode by PCSX2's numbers (0 None, 1 Normal, 2 Extra, 3 Extra + Preserve
+	// Sign) in the two bits from kVu0ClampShift. Its VU0 instructions then have
+	// the mode as a constant (ps2n/ops_vu0.h, PS2N_VU0_CLAMP), and a block that
+	// holds one (ps2n::r5900::cop2::clampMatters) runs compiled only where the
+	// machine is in that mode. Without the bit, as in an image made before it
+	// was, they read the mode as they run.
+	inline constexpr uint32_t kVu0ClampFixed = 16;
+	inline constexpr uint32_t kVu0ClampShift = 5;
+	inline constexpr int Vu0ClampOf(uint32_t settings) { return static_cast<int>((settings >> kVu0ClampShift) & 3); }
 
 	// The code of one executable, or of a piece of the BIOS, compiled ahead of
 	// time.

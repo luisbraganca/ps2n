@@ -47,6 +47,14 @@ namespace ps2n::wizard
 	// a path; none: PCSX2's default, Normal).
 	bool PlayedWithFullFpu(const std::string& serial, const std::string& settings = {});
 
+	// VU0's clamp mode the game is played in, by PCSX2's numbers (0 None, 1
+	// Normal, 2 Extra, 3 Extra + Preserve Sign), which its VU0 instructions are
+	// made for (ADR 0097): PCSX2's GameDB where it gives the game a mode,
+	// otherwise the game's own settings file (`settings`, a path; none: PCSX2's
+	// default, Normal). -1 where the file's three keys are none of the four
+	// modes together.
+	int PlayedVu0Clamp(const std::string& serial, const std::string& settings = {});
+
 	// A game's serial from the name of the executable its disc boots, as PCSX2
 	// makes it: "SCES_503.61" is SCES-50361.
 	QString SerialOf(const QString& boot);

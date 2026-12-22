@@ -14,6 +14,7 @@
 #include "ps2n/assembler.h"
 #include "ps2n/codehash.h"
 #include "ps2n/elf.h"
+#include "ps2n/rec_cop2.h"
 #include "ps2n/util.h"
 #include "ps2n/waitloop.h"
 
@@ -709,6 +710,47 @@ _start: add.s $f0, $f1, $f2        # 00100000
     CHECK(generateFor(elf).find("val::full") == std::string::npos);
     CHECK_CONTAINS(generateFor(elf), "facc = val::MUL_S(f3, f4);");
     CHECK_CONTAINS(generateFor(elf), "\tcop2_decided, 0, 1,\n");
+}
+
+TEST_CASE(vu0_instructions_are_made_for_the_clamp_mode_the_game_is_played_in) {
+    // For a game played in one of VU0's clamp modes (--vu0-clamp; docs/adr/0097)
+    // every file of the image defines it before ps2n/recomp.h, which has it as
+    // a constant then, and the image's table says so: kVu0ClampFixed (16), and
+    // the mode in the two bits from 5.
+    const ElfFile elf = assemble(R"(
+        .text
+        .globl _start
+_start: vadd.xyzw $vf1, $vf2, $vf3   # 00100000
+        jr    $ra                    # 00100004
+        nop                          # 00100008
+)");
+    GenerateOptions options;
+    options.id = "test";
+    options.cop2Decide = false;
+    options.vu0Clamp = 0;
+    std::string code = generate(analyze(elf), options);
+    CHECK_CONTAINS(code, "#define PS2N_VU0_CLAMP 0\n#include \"ps2n/recomp.h\"\n");
+    CHECK_CONTAINS(code, "\tcop2_decided, 0, 17,\n");    // the flag hack, and None
+    options.vu0Clamp = 3;
+    code = generate(analyze(elf), options);
+    CHECK_CONTAINS(code, "#define PS2N_VU0_CLAMP 3\n#include \"ps2n/recomp.h\"\n");
+    CHECK_CONTAINS(code, "\tcop2_decided, 0, 113,\n");   // and Extra + Preserve Sign
+    // Without it they read the mode as they run.
+    CHECK(generateFor(elf).find("PS2N_VU0_CLAMP") == std::string::npos);
+    CHECK_CONTAINS(generateFor(elf), "\tcop2_decided, 0, 1,\n");
+}
+
+TEST_CASE(the_clamp_mode_matters_to_every_vu0_macro_instruction) {
+    // What the runtime looks for in a block of code made for another mode than
+    // the machine is in (CompiledCodeCanRun): a COP2 instruction with its CO
+    // bit, whatever it computes.
+    using ps2n::r5900::cop2::clampMatters;
+    CHECK(clampMatters(0x4BE31068u));    // vadd.xyzw $vf1, $vf2, $vf3
+    CHECK(clampMatters(0x4A0003BFu));    // vwaitq
+    CHECK(!clampMatters(0x484E8000u));   // cfc2 $t6, $vi16
+    CHECK(!clampMatters(0x49000000u));   // bc2f
+    CHECK(!clampMatters(0xD8000000u));   // lqc2 $vf0, 0($zero)
+    CHECK(!clampMatters(0x46000000u));   // add.s $f0, $f0, $f0
 }
 
 TEST_CASE(cop2_instructions_ask_where_their_blocks_decide_differently) {
