@@ -115,6 +115,13 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   at their word; 0.14 to be made with it ("6. Yes"), their game folders
   given it with the release, and the copies (`build\measure\vi97`, 56 GB)
   deleted after it.
+- **0.14 in the making** (ADR 0099), at the maintainer's "6. Yes" of
+  2026-12-23: ADR 0097 for users, made as 0.13 was as far as a draft whose
+  notes they read first, published at their word. The timed copies are
+  counted again and given the IOP's order from a session of their own
+  between the `training` and `profile` parts. Their PS2Native folders and
+  eleven game folders are given it once it is published ("7. With the
+  release").
 - **0.12** (2026-12-18, the tag `v0.12` on `93dc9d6`, ADR 0092) brought ADR
   0091, both of ADR 0090's targets: code a program loads is captured as what
   was in memory together (`[[overlay]]`, `runtime/overlays.cpp`,

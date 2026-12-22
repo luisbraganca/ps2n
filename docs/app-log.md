@@ -16348,3 +16348,19 @@ release" (ADR 0097 has the questions and how the answers are read):
 - **Their game folders are given 0.14 once it is published.**
 - **`build\measure\vi97`'s copies are deleted after the release,** its
   scripts, logs and notes kept.
+
+## 0.14 (ADR 0099)
+
+The maintainer's answers of 2026-12-23 to the sixth to the eighth of ADR
+0097's questions: "6. Yes" to "Release it as 0.14?", "7. With the release"
+to their game folders, "8. After the release" to the copies. 0.14 is ADR
+0097's work for users, made as 0.13 was as far as the draft; ADR 0099 has
+how the answers are read and the session's choices.
+
+What differs from 0.13's making: what a game's compiled code is made from
+changed (the recompiler, `recomp.h` and `ops_vu0.h`, the wizard), so the
+timed copies' EE code is compiled again by the `training` part's update,
+and between it and the `profile` part each is counted again and given the
+IOP's order from a session of its own, as 0.12's release made their
+captures and counts anew. Ratchet & Clank 2's recording is not timed whole
+again, as for 0.13.
