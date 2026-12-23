@@ -16913,3 +16913,16 @@ two on Linux):
   about 7 s, whatever the connection. Not measured, and left as it is.
 - **The trial's folders,** `build\measure\su100` and its counterpart inside WSL,
   hold copies of a game's folder: for the maintainer to have deleted.
+
+## 0.15 (ADR 0101)
+
+The maintainer's answers of 2026-12-23 to the questions put with ADR 0100's
+checks: "1. Yes" to committing and pushing it, "2. Yes" to "Make 0.15 with it?",
+"3. Yes" to deleting the trial's copies once 0.15 is published. ADR 0101 has how
+they are read and the session's choices.
+
+What differs from 0.14's making: nothing that runs a game changed since, so
+there is no timing against stock PCSX2, as the question said, and the runtime is
+compiled with 0.14's profile of play. The scripts' parts are `build`, `test`,
+`kit`, `unpacked`, `update` and `earlier`; `update` is new with ADR 0100, and
+runs for a release for the first time.

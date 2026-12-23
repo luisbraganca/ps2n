@@ -75,6 +75,12 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   again after its next session. A runtime's profile of play drops the
   counts of every function a change touches: count it again before timing
   a change to the runtime.
+- **0.15 in the making** (ADR 0101), at the maintainer's "2. Yes" of
+  2026-12-23: ADR 0100 for users, as far as a draft whose notes they read
+  first, published at their word. Nothing that runs a game changed since 0.14,
+  so it is made without timings against stock PCSX2 and with 0.14's profile of
+  play. Once it is published the trial's copies (`build\measure\su100`, on both
+  systems) are deleted, their scripts and logs kept ("3. Yes").
 - **Done, in no release yet:** ADR 0100 (2026-12-23), at the maintainer's
   word on "on-the-fly upgrades": PS2Native brings itself up to date.
   - **The wizard asks GitHub for the list of releases each time it opens** (a
