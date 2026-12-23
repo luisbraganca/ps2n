@@ -15,7 +15,9 @@
 //
 // The same program is the folder kit.ps1 puts together's PS2Native.exe: where
 // there is no settings.txt beside it but the wizard is in the runtime folder
-// beside it, it starts the wizard (docs/phase4-proposal.md, step P4.5).
+// beside it, it starts the wizard (docs/phase4-proposal.md, step P4.5). A newer
+// PS2Native the wizard has fetched and unpacked is put in the place of the one
+// there first (wizard/put_in_place.h, docs/adr/0100).
 //
 // And a game compiles what its sessions meet for the first time itself (step
 // P4.6, docs/adr/0034), in a window of its own, in front (docs/adr/0040): when
@@ -26,6 +28,9 @@
 // ps2n-remake compile what is left, in the same window, and starts the game
 // only when that is done, with those modules put in place; left for later
 // there, the game does not start.
+
+#include "put_in_place.h"
+#include "put_in_place_disk.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -60,13 +65,6 @@ namespace
 			}
 			path.resize(path.size() * 2);
 		}
-	}
-
-	// The folder this program is in, with its separator at the end.
-	std::wstring OwnFolder()
-	{
-		const std::wstring path = OwnPath();
-		return path.substr(0, path.find_last_of(L"\\/") + 1);
 	}
 
 	// Its windows drawn at the screen's scale rather than stretched to it
@@ -118,6 +116,139 @@ namespace
 	{
 		MessageBoxW(nullptr, text.c_str(), L"PS2Native", MB_OK | MB_ICONERROR);
 	}
+
+	// The options this program was started with, as the program it starts is given
+	// them, but for `without`, which *had says was there.
+	std::wstring OwnOptions(const std::wstring& without = std::wstring(), bool* had = nullptr)
+	{
+		std::wstring options;
+		int count = 0;
+		if (LPWSTR* given = CommandLineToArgvW(GetCommandLineW(), &count))
+		{
+			for (int i = 1; i < count; i++)
+			{
+				if (had && without == given[i])
+					*had = true;
+				else
+					options += L" " + Quoted(given[i]);
+			}
+			LocalFree(given);
+		}
+		return options;
+	}
+
+	// ---- PS2Native's own folder ------------------------------------------------
+
+	// The wizard; null, with Windows' error in *error, when it did not start.
+	HANDLE StartWizard(const std::wstring& folder, const std::wstring& options, DWORD* error)
+	{
+		const std::wstring wizard = folder + L"runtime\\ps2n-wizard.exe";
+		std::wstring command = Quoted(wizard) + options;
+		SetEnvironmentVariableW(Widened(ps2n::put_in_place::kLaunched).c_str(), L"1");
+		STARTUPINFOW startup = {};
+		startup.cb = sizeof(startup);
+		PROCESS_INFORMATION process = {};
+		// (Not in one of the folders an update moves: whatever the wizard starts, as a
+		// browser, stays where it was started, and Windows does not move that folder.)
+		if (!CreateProcessW(wizard.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, folder.c_str(), &startup, &process))
+		{
+			*error = GetLastError();
+			return nullptr;
+		}
+		CloseHandle(process.hThread);
+		return process.hProcess;
+	}
+
+	// The wizard of a PS2Native just put in place, watched until its window is there
+	// (wizard/put_in_place.h, Start).
+	class NewerWizard
+	{
+	public:
+		NewerWizard(const std::wstring& folder, const std::wstring& options)
+			: m_folder(folder)
+			, m_options(options)
+		{
+		}
+		~NewerWizard()
+		{
+			if (m_process)
+				CloseHandle(m_process);
+		}
+		NewerWizard(const NewerWizard&) = delete;
+		NewerWizard& operator=(const NewerWizard&) = delete;
+
+		void Moment() { Sleep(100); }
+
+		bool StartWizard(std::string* why)
+		{
+			// Without Windows' own box for a library that is missing: the wizard that is
+			// put back says what happened.
+			DWORD error = 0;
+			const UINT mode = SetErrorMode(SEM_FAILCRITICALERRORS);
+			m_process = ::StartWizard(m_folder, m_options, &error);
+			SetErrorMode(mode);
+			if (!m_process)
+				*why = "it did not start (Windows error " + std::to_string(error) + ")";
+			return m_process != nullptr;
+		}
+
+		bool Ended(std::string* why)
+		{
+			DWORD code = 0;
+			if (WaitForSingleObject(m_process, 0) != WAIT_OBJECT_0 || !GetExitCodeProcess(m_process, &code))
+				return false;
+			char number[16];
+			wsprintfA(number, "0x%08X", static_cast<unsigned>(code));
+			*why = "it ended before its window was there (exit code " + std::string(number) + ")";
+			return true;
+		}
+
+	private:
+		const std::wstring& m_folder;
+		const std::wstring& m_options;
+		HANDLE m_process = nullptr;
+	};
+
+	// The wizard started, which has a window of its own and says itself what goes
+	// wrong. Before it, a newer PS2Native that waits is put in place; and where that
+	// one's wizard does not come up, the PS2Native that was there is put back and
+	// started, whose wizard says so (wizard/put_in_place.h, docs/adr/0100).
+	int StartPs2Native(const std::wstring& folder)
+	{
+		namespace place = ps2n::put_in_place;
+		bool restarted = false;
+		const std::wstring options = OwnOptions(Widened(place::kRestarted), &restarted);
+		// (Started from one of the folders it moves, it would itself have it open.)
+		SetCurrentDirectoryW(folder.c_str());
+
+		place::Next next;
+		{
+			// (Let go of before anything is said: another start waits for it.)
+			place::Disk files(folder);
+			NewerWizard newer(folder, options);
+			next = place::Start(files, place::kOwnParts, restarted, newer);
+		}
+		if (next.what == place::Next::Do::Nothing)
+			return 0;
+		if (next.what == place::Next::Do::Say)
+		{
+			Say(Widened(next.why) + L"\n\n" + folder);
+			return 1;
+		}
+
+		DWORD error = 0;
+		const HANDLE process = StartWizard(folder, options, &error);
+		if (!process)
+		{
+			Say(L"PS2Native could not be started: " + folder + L"runtime\\ps2n-wizard.exe did not start (Windows error " +
+				std::to_wstring(error) + L"). Is PS2Native's folder whole?");
+			return 1;
+		}
+		CloseHandle(process);
+		return 0;
+	}
+
+	// ---- A game's folder -------------------------------------------------------
 
 	// A folder of files, and it.
 	void RemoveFolder(const std::wstring& folder)
@@ -248,29 +379,13 @@ namespace
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
 	DrawAtTheScreensScale();
-	const std::wstring folder = OwnFolder();
+	const std::wstring folder = ps2n::put_in_place::WorksIn(OwnPath());
 
-	// PS2Native's own folder: the wizard, which has a window of its own and
-	// says itself what goes wrong.
-	const std::wstring wizard = folder + L"runtime\\ps2n-wizard.exe";
-	if (GetFileAttributesW((folder + L"settings.txt").c_str()) == INVALID_FILE_ATTRIBUTES &&
-		GetFileAttributesW(wizard.c_str()) != INVALID_FILE_ATTRIBUTES)
-	{
-		std::wstring command = Quoted(wizard);
-		STARTUPINFOW startup = {};
-		startup.cb = sizeof(startup);
-		PROCESS_INFORMATION process = {};
-		if (!CreateProcessW(wizard.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, (folder + L"runtime").c_str(),
-				&startup, &process))
-		{
-			Say(L"PS2Native could not be started: " + wizard + L" did not start (Windows error " + std::to_wstring(GetLastError()) +
-				L"). Is PS2Native's folder whole?");
-			return 1;
-		}
-		CloseHandle(process.hThread);
-		CloseHandle(process.hProcess);
-		return 0;
-	}
+	// PS2Native's own folder. (The wizard is not there where putting a newer one
+	// in place was cut short.)
+	const auto there = [&folder](const wchar_t* name) { return GetFileAttributesW((folder + name).c_str()) != INVALID_FILE_ATTRIBUTES; };
+	if (!there(L"settings.txt") && (there(L"runtime\\ps2n-wizard.exe") || there(L"update\\moves.txt")))
+		return StartPs2Native(folder);
 
 	// Nothing left to compile when the game starts (docs/adr/0040): what its
 	// sessions met for the first time is compiled first, in ps2n-remake's
@@ -291,14 +406,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	TakeNewModules(folder);
 
 	const std::wstring host = folder + L"ps2n-host.exe";
-	std::wstring command = Quoted(host) + L" -settings " + Quoted(folder + L"settings.txt");
-	int count = 0;
-	if (LPWSTR* given = CommandLineToArgvW(GetCommandLineW(), &count))
-	{
-		for (int i = 1; i < count; i++)
-			command += L" " + Quoted(given[i]);
-		LocalFree(given);
-	}
+	std::wstring command = Quoted(host) + L" -settings " + Quoted(folder + L"settings.txt") + OwnOptions();
 
 	// What the runtime writes, read as it comes, so that it never waits on a
 	// full pipe.

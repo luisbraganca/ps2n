@@ -75,6 +75,21 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   again after its next session. A runtime's profile of play drops the
   counts of every function a change touches: count it again before timing
   a change to the runtime.
+- **Done, in no release yet:** ADR 0100 (2026-12-23), at the maintainer's
+  word on "on-the-fly upgrades": PS2Native brings itself up to date.
+  - **The wizard asks GitHub for the list of releases each time it opens** (a
+    checkbox in its first step switches that off). At a click it fetches the
+    newer one, holds it to GitHub's SHA-256 and unpacks it into `update\`; the
+    launcher puts it in place at the next start, all of it or none, and the
+    earlier one back where the new wizard does not come up. The games are then
+    offered, and compiled there and then (`ps2n-remake --now`). A game's own
+    programs never go online.
+  - **The first release with it is still fetched by hand:** 0.14 and earlier
+    look for nothing. The website's and the README's lines come with it (ADR
+    0100 lists them).
+  - **From then on a published release is offered at once** to every PS2Native
+    that opens, and what an earlier one reads of it stays as it is
+    (docs/development.md, "PS2Native bringing itself up to date").
 - **0.13** (2026-12-21, the tag `v0.13` on `f81a51c`, ADR 0096) brought ADR
   0093 (where no image holds a block a compiled label asks about, the
   interpreter's answer kept with the block; the transfers between the EE
@@ -235,8 +250,9 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
 - **Tests:** 1,802 in the development trees on both systems; 1,884 (Windows)
   and 1,883 (Linux) in the trees a release is made from; none skipped, none
   disabled (2026-12-22, with ADR 0097's `vu0clamp`; again in the trees 0.14
-  was made from, 2026-12-23; 1,741, 1,822 and 1,821 in those of 0.13;
-  1,569, 1,646 and 1,645 in those of 0.12). Since ADR 0082 the trees a
+  was made from, and in all four with ADR 0100, 2026-12-23; 1,741, 1,822 and
+  1,821 in those of 0.13; 1,569, 1,646 and 1,645 in those of 0.12). `unit/wizard`
+  holds ADR 0100's rules since then. Since ADR 0082 the trees a
   release is made from have the `modules-swapped` kind, a test for each
   program; since ADR 0084
   `unit/host` holds the notice's rule.
@@ -423,11 +439,11 @@ They hold whatever the task. The decision each comes from is in
 | Timing a run, or making a speed claim | `docs/development.md`: "Timing and profiling a run", "Compiled games timed against stock PCSX2"; ADR 0047, ADR 0051, ADR 0075 |
 | Changing what a module and the runtime share, or the generated code's headers | `docs/development.md`, "The compiled code in modules of its own". The module version changes with it (`kGameModuleVersion`) |
 | PCSX2's code: a change, a newer version, a defect found | `docs/development.md`, "A newer PCSX2 tried, and the move to it"; `patches/pcsx2/README.md`; ADR 0010, ADR 0050, ADR 0053, ADR 0054 |
-| Making a release | `docs/development.md`, "A release"; ADR 0042, ADR 0047, ADR 0049 |
+| Making a release, or changing what is at the root of PS2Native's folder | `docs/development.md`, "A release", "PS2Native bringing itself up to date"; ADR 0042, ADR 0047, ADR 0049, ADR 0100 |
 | Giving the maintainer's game folders new programs | `docs/development.md`, "The maintainer's game folders brought up to date" |
 | Running anything long, or opening a window | `docs/development.md`, "Batches on a computer someone is playing on" |
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
-| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082 |
+| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082, ADR 0100 |
 | The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060, ADR 0082 |
 | A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |

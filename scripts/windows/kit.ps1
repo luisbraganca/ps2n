@@ -25,9 +25,13 @@ The folder (build\kit unless -Out says otherwise) holds:
                there yet, its SHA-256 checked against PCSX2's script), and where Microsoft's terms for its
                C++ runtime are
   make-game.ps1, README.txt   the one command (scripts\windows\kit\make-game.ps1) and how to use it
+  version.txt  which PS2Native it is, which the wizard and PS2Native.exe read when they bring the folder up to
+               date by themselves (docs\adr\0100)
 
 Nothing in it comes from a game or a BIOS, but what the folder's own use puts there: games\, the games made
 with it, and patches\, PCSX2's archive of patches when the wizard fetched it. Neither goes to anyone else.
+(And update\, a newer PS2Native while it waits to be put in place: wizard\put_in_place.h, which has what of
+this folder an update takes the place of. What is added to the folder's root here is added there.)
 Copied to another computer, make-game.ps1 compiles a game there from its disc image and the BIOS, and plays
 it.
 
@@ -448,8 +452,9 @@ if ($pcsx2Changes.Count -gt 0) {
         '',
         "Microsoft's C++ runtime: Microsoft-CPP-runtime.txt says where Microsoft's terms for it are.")), $utf8)
 
-# The command and how to use it.
+# The command and how to use it, and which PS2Native this is.
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'kit\make-game.ps1'), (Join-Path $PSScriptRoot 'kit\README.txt') -Destination $kit
+[IO.File]::WriteAllText((Join-Path $kit 'version.txt'), "$ps2nVersion`r`n")
 
 $size = (Get-ChildItem $kit -Recurse -File | Where-Object { $_.FullName -notlike (Join-Path $kit 'games*') } | Measure-Object Length -Sum).Sum
 Write-Host ("The folder is ready in {0}: {1:N0} bytes; runtime: {2}" -f $kit, $size,

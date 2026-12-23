@@ -23,8 +23,9 @@ add_test(NAME unit/host COMMAND ps2n_host_tests)
 
 # What a file of C++ includes (wizard/include_closure.h, a header of its own
 # that needs neither Qt nor PCSX2), where the headers of a game's code have
-# their inline assembly, and which records of sessions a compile merges
-# (wizard/merge_plan.h).
+# their inline assembly, which records of sessions a compile merges
+# (wizard/merge_plan.h), and which release is newer than this PS2Native and how
+# it is put in its place (wizard/newer_release.h, wizard/put_in_place.h).
 add_executable(ps2n_wizard_tests wizard_tests.cpp)
 target_include_directories(ps2n_wizard_tests PRIVATE "${PROJECT_SOURCE_DIR}/wizard")
 target_compile_definitions(ps2n_wizard_tests PRIVATE PS2N_HEADERS="${PROJECT_SOURCE_DIR}/runtime/include/ps2n")

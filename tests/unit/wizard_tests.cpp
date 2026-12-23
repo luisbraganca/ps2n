@@ -3,21 +3,36 @@
 // includes (wizard/include_closure.h, docs/adr/0072), by which a game's folder
 // knows what a changed header is part of; where the headers of a game's code
 // have their inline assembly (docs/adr/0073); the game's opening the wizard
-// runs by itself (wizard/opening_plan.h, docs/adr/0080); and which of a game's
-// folder's records its compile merges (wizard/merge_plan.h, docs/adr/0084).
+// runs by itself (wizard/opening_plan.h, docs/adr/0080); which of a game's
+// folder's records its compile merges (wizard/merge_plan.h, docs/adr/0084);
+// and which release is newer than this PS2Native (wizard/newer_release.h), and
+// how it is put in this one's place (wizard/put_in_place.h; docs/adr/0100).
 #include "testing.h"
 
 #include "include_closure.h"
 #include "merge_plan.h"
+#include "newer_release.h"
 #include "opening_plan.h"
+#include "put_in_place.h"
+#include "put_in_place_disk.h"
 
+#ifndef _WIN32
+#include <csignal>
+#include <sys/wait.h>
+#endif
+
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 using ps2n::wizard::Closure;
@@ -266,4 +281,1354 @@ TEST_CASE(a_session_still_played_is_neither_merged_nor_named) {
     CHECK(!Takes(false, {}, {}));
 }
 
-int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }
+// Which of PS2Native's releases is newer than this one (wizard/newer_release.h,
+// docs/adr/0100).
+
+namespace {
+
+const std::string kDigest = "sha256:a12a1a4a34b20690574a3a9d39432714b666bb3a2930bf6ef4ac10bf27e2a22f";
+
+ps2n::wizard::Release ReleaseOf(const std::string& version) {
+    using namespace ps2n::wizard;
+    return {"v" + version, false,
+        {{ArchiveName(version, System::Linux), 146779284, kDigest}, {ArchiveName(version, System::Windows), 117156371, kDigest}}};
+}
+
+} // namespace
+
+TEST_CASE(versions_are_told_apart_by_their_numbers) {
+    using ps2n::wizard::CompareVersions;
+    CHECK(CompareVersions("0.9", "0.10") < 0);
+    CHECK(CompareVersions("0.14", "0.14") == 0);
+    CHECK(CompareVersions("0.14", "0.14.1") < 0);
+    CHECK(CompareVersions("0.14.0", "0.14") == 0);
+    CHECK(CompareVersions("1.0", "0.99") > 0);
+    CHECK(CompareVersions("", "0.1") < 0);
+    // What is no number counts as 0, and one too long for a number as well.
+    CHECK(CompareVersions("0.x", "0.1") < 0);
+    CHECK(CompareVersions("0.99999999999999999999", "0.1") < 0);
+}
+
+TEST_CASE(a_tag_names_a_version_or_is_passed_over) {
+    using ps2n::wizard::VersionOfTag;
+    CHECK_EQ(VersionOfTag("v0.14"), std::string("0.14"));
+    CHECK_EQ(VersionOfTag("v1.2.3"), std::string("1.2.3"));
+    for (const char* tag : {"", "v", "0.14", "v0.14-rc1", "v0..14", "v.14", "v0.", "v0.14/../../x", "v0.14 ", "V0.14",
+             "v0.11111111111111111111111111111111111"})
+        CHECK_EQ(VersionOfTag(tag), std::string());
+}
+
+TEST_CASE(a_digest_is_sha256_or_none) {
+    using ps2n::wizard::Sha256Of;
+    CHECK_EQ(Sha256Of(kDigest), kDigest.substr(7));
+    CHECK_EQ(Sha256Of("sha256:" + std::string(64, 'A')), std::string(64, 'a'));
+    CHECK(Sha256Of("").empty());
+    CHECK(Sha256Of("sha512:" + std::string(64, 'a')).empty());
+    CHECK(Sha256Of("sha256:" + std::string(63, 'a')).empty());
+    CHECK(Sha256Of("sha256:" + std::string(65, 'a')).empty());
+    CHECK(Sha256Of("sha256:" + std::string(63, 'a') + "g").empty());
+}
+
+TEST_CASE(the_newest_release_is_taken_whatever_the_order) {
+    using namespace ps2n::wizard;
+    const std::vector<Release> releases = {ReleaseOf("0.9"), ReleaseOf("0.16"), ReleaseOf("0.15"), ReleaseOf("0.10")};
+    for (const System system : {System::Windows, System::Linux}) {
+        const std::optional<Newer> newer = NewestAfter(releases, "0.14", system);
+        CHECK(newer.has_value());
+        if (!newer)
+            continue;
+        CHECK_EQ(newer->version, std::string("0.16"));
+        CHECK_EQ(newer->archive, ArchiveName("0.16", system));
+        CHECK_EQ(newer->sha256, kDigest.substr(7));
+        CHECK_EQ(newer->size, system == System::Windows ? uint64_t(117156371) : uint64_t(146779284));
+    }
+    CHECK_EQ(ArchiveName("0.16", System::Windows), std::string("PS2Native-0.16-windows-x64.zip"));
+    CHECK_EQ(ArchiveName("0.16", System::Linux), std::string("PS2Native-0.16-linux-x64.tar.xz"));
+    CHECK(!NewestAfter(releases, "0.16"));
+    CHECK(!NewestAfter(releases, "0.17"));
+    CHECK(!NewestAfter({}, "0.14"));
+}
+
+TEST_CASE(a_release_that_cannot_be_put_in_place_is_named_without_a_file) {
+    using namespace ps2n::wizard;
+    // A draft, and a tag that names no version, are no release.
+    Release draft = ReleaseOf("0.16");
+    draft.draft = true;
+    Release other = ReleaseOf("0.16");
+    other.tag = "nightly";
+    CHECK(!NewestAfter({draft, other}, "0.14"));
+
+    // No file for this system, none with a digest, one of no size or of too much.
+    const auto archive_of = [](const std::function<void(ReleaseFile&)>& change) {
+        Release release = ReleaseOf("0.16");
+        for (ReleaseFile& file : release.files)
+            change(file);
+        const std::optional<Newer> newer = NewestAfter({release, ReleaseOf("0.15")}, "0.14");
+        CHECK(newer.has_value());
+        CHECK_EQ(newer ? newer->version : std::string(), std::string("0.16"));
+        return newer ? newer->archive : std::string("none");
+    };
+    CHECK_EQ(archive_of([](ReleaseFile&) {}), ArchiveName("0.16"));
+    CHECK_EQ(archive_of([](ReleaseFile& file) { file.name = "PS2Native-0.16.zip"; }), std::string());
+    CHECK_EQ(archive_of([](ReleaseFile& file) { file.digest.clear(); }), std::string());
+    CHECK_EQ(archive_of([](ReleaseFile& file) { file.size = 0; }), std::string());
+    CHECK_EQ(archive_of([](ReleaseFile& file) { file.size = kLargestDownload + 1; }), std::string());
+}
+
+// A newer PS2Native put in the place of the one in its folder
+// (wizard/put_in_place.h, docs/adr/0100).
+
+namespace {
+
+namespace place = ps2n::put_in_place;
+
+// The computer switched off.
+struct Off {};
+
+// PS2Native's folder in memory: its files, by their names in it. A step that
+// changes something can be made to fail, or to be the last there is.
+class Folder {
+public:
+    enum class Last { Before, Half, After };
+
+    Files files;
+    std::set<std::string> empty; // folders made that hold nothing
+    std::set<std::string> held; // what cannot be moved, as a folder with a file open in it on Windows
+    std::set<std::string> unreadable; // what is there and cannot be read
+    std::string running; // what Running says
+    bool alone = true; // what Alone says
+    int asked = 0; // how often it was asked, by which its lock is made
+    int steps = 0;
+    bool wrote = false; // the last step wrote a file, of which half may be there
+    int looks = 0;
+    int untold_at = -1, untold = 1; // the look that cannot be told, and how many from it on
+    int fails_at = -1, fails = 1; // the step that fails, and how many do from it on
+    int fails_too = -1; // another that does
+    int last = -1; // the step the computer is switched off at:
+    Last how = Last::Before; // before it is made, when half of a text is written, or after
+
+    bool Exists(const std::string& name) const {
+        if (files.count(name) || empty.count(name))
+            return true;
+        const auto next = files.lower_bound(name + "/");
+        return next != files.end() && next->first.rfind(name + "/", 0) == 0;
+    }
+    place::There Look(const std::string& name) {
+        const int look = looks++;
+        if (untold_at >= 0 && look >= untold_at && look < untold_at + untold)
+            return place::There::Unknown;
+        return Exists(name) ? place::There::Yes : place::There::No;
+    }
+    bool Move(const std::string& from, const std::string& to) {
+        return Step([&](bool) {
+            if (!Exists(from) || Exists(to) || held.count(from))
+                return false;
+            Files moved;
+            for (const auto& [name, text] : files)
+                moved[name == from ? to : name.rfind(from + "/", 0) == 0 ? to + name.substr(from.size()) : name] = text;
+            files = moved;
+            m_settled = false;
+            return true;
+        });
+    }
+    bool MakeFolder(const std::string& name) {
+        return Step([&](bool) { return !Exists(name) && empty.insert(name).second; });
+    }
+    bool Remove(const std::string& name) {
+        // What says where all was goes when what was moved is on the disk.
+        if (name == place::kMoves)
+            CHECK(m_settled);
+        if (!files.count(name))
+            return true;
+        return Step([&](bool) {
+            files.erase(name);
+            return true;
+        });
+    }
+    bool Read(const std::string& name, std::string* text) const {
+        const auto found = files.find(name);
+        *text = found == files.end() || unreadable.count(name) ? std::string() : found->second;
+        return !unreadable.count(name);
+    }
+    std::string Text(const std::string& name) const {
+        std::string text;
+        Read(name, &text);
+        return text;
+    }
+    bool Write(const std::string& name, const std::string& text) {
+        if (name == place::kMoves && text.empty())
+            CHECK(m_settled);
+        return Step([&](bool half) {
+            files[name] = text.substr(0, half ? text.size() / 2 : text.size());
+            wrote = true;
+            return true;
+        });
+    }
+    bool Same(const std::string& a, const std::string& b) const { return files.count(a) && files.count(b) && files.at(a) == files.at(b); }
+    void Settle() { m_settled = true; }
+    std::string Running() const { return running; }
+    bool Alone() {
+        asked++;
+        return alone;
+    }
+    std::string Why() const { return "the test's"; }
+
+    // Time that passes, in which the computer may be switched off too.
+    void Pass() {
+        Step([](bool) { return true; });
+    }
+    // Switched on again: nothing runs, and nothing is in the way.
+    void On() {
+        last = fails_at = fails_too = untold_at = -1;
+        running.clear();
+        m_settled = true;
+    }
+
+    // What is there but the update's own.
+    Files Theirs() const {
+        Files theirs;
+        for (const auto& [name, text] : files)
+            if (name.rfind("update/", 0) != 0)
+                theirs[name] = text;
+        return theirs;
+    }
+
+private:
+    template <class Make>
+    bool Step(Make make) {
+        const int step = steps++;
+        wrote = false;
+        if (step == last && how == Last::Before)
+            throw Off{};
+        if ((fails_at >= 0 && step >= fails_at && step < fails_at + fails) || step == fails_too)
+            return false;
+        const bool made = make(step == last && how == Last::Half);
+        if (step == last)
+            throw Off{};
+        return made;
+    }
+
+    bool m_settled = true;
+};
+
+const List kOwn = {"runtime", "toolchain", "licences", "make-game.ps1", "README.txt", "PS2Native.exe", "version.txt"};
+
+// 0.15 with a game in its folder and PCSX2's patches, 0.16 fetched and unpacked:
+// it has no make-game.ps1 any more, but a folder of its own, "tools".
+Folder Waiting() {
+    Folder folder;
+    folder.files = {{"runtime/ps2n-wizard.exe", "0.15"}, {"runtime/resources/fonts/a.ttf", "0.15"}, {"toolchain/bin/clang-cl.exe", "0.15"},
+        {"licences/PS2Native-LICENSE.txt", "0.15"}, {"make-game.ps1", "0.15"}, {"README.txt", "0.15"}, {"version.txt", "0.15\r\n"},
+        {"PS2Native.exe", "0.15"}, {"games/A Game/data/PCSX2/memcards/Mcd001.ps2", "theirs"}, {"patches/patches.zip", "theirs"},
+        {"their notes.txt", "theirs"}, {place::kOurs, "PS2Native's"}};
+    const std::string at = std::string(place::kNew) + "/";
+    for (const char* name : {"runtime/ps2n-wizard.exe", "runtime/resources/icons/b.png", "toolchain/bin/clang-cl.exe",
+             "licences/PS2Native-LICENSE.txt", "README.txt", "tools/a.exe", "PS2Native.exe"})
+        folder.files[at + name] = "0.16";
+    folder.files[at + "version.txt"] = "0.16\r\n";
+    folder.files[place::kReady] = place::WriteNote(
+        {"0.15", "0.16", {"PS2Native.exe", "README.txt", "licences", "runtime", "toolchain", "tools", "version.txt"}, {}});
+    return folder;
+}
+
+// The same with 0.16 in place.
+Files InPlace() {
+    return {{"runtime/ps2n-wizard.exe", "0.16"}, {"runtime/resources/icons/b.png", "0.16"}, {"toolchain/bin/clang-cl.exe", "0.16"},
+        {"licences/PS2Native-LICENSE.txt", "0.16"}, {"README.txt", "0.16"}, {"tools/a.exe", "0.16"}, {"version.txt", "0.16\r\n"},
+        {"PS2Native.exe", "0.16"}, {"games/A Game/data/PCSX2/memcards/Mcd001.ps2", "theirs"}, {"patches/patches.zip", "theirs"},
+        {"their notes.txt", "theirs"}};
+}
+
+// Which of the two the folder holds, whole; 0 for neither.
+int Holds(const Folder& folder) {
+    static const Files earlier = Waiting().Theirs(), newer = InPlace();
+    const Files theirs = folder.Theirs();
+    return theirs == earlier ? 15 : theirs == newer ? 16 : 0;
+}
+
+std::string WhyNot(const Folder& folder) { return place::ReadNote(folder.Text(place::kNotInstalled)).why; }
+
+bool NoMore(place::Outcome) { return false; }
+
+// The wizard of a PS2Native just put in place, as its launcher sees it, and the time
+// that passes.
+class Wizard {
+public:
+    enum class Does { ComesUp, IsClosedAtOnce, Ends, DoesNotStart, Hangs };
+
+    Wizard(Folder& folder, Does does)
+        : m_folder(folder)
+        , m_does(does) {}
+
+    int starts = 0;
+    int moments = 0; // tenths of a second
+    std::function<void()> meanwhile; // what goes on at each of them
+
+    void Moment() {
+        moments++;
+        if (meanwhile)
+            meanwhile();
+        if (!m_runs)
+            return;
+        m_ran++;
+        if (m_ran <= 2)
+            m_folder.Pass();
+        if ((m_does == Does::ComesUp || m_does == Does::IsClosedAtOnce) && m_ran >= 2)
+            place::CameUp(m_folder);
+        if ((m_does == Does::Ends || m_does == Does::IsClosedAtOnce) && m_ran == 2) {
+            m_runs = false;
+            m_folder.running.clear();
+        }
+    }
+    bool StartWizard(std::string* why) {
+        starts++;
+        // Whatever went before: from one that is whole, and with a way back.
+        CHECK_EQ(Holds(m_folder), 16);
+        CHECK(m_folder.Exists(place::kMoves));
+        m_runs = m_does != Does::DoesNotStart;
+        if (m_runs)
+            m_folder.running = "runtime/ps2n-wizard.exe";
+        *why = "it did not start";
+        return m_runs;
+    }
+    bool Ended(std::string* why) {
+        if (m_runs)
+            return false;
+        *why = "it ended";
+        return true;
+    }
+
+private:
+    Folder& m_folder;
+    Does m_does;
+    bool m_runs = false;
+    int m_ran = 0;
+};
+
+using Do = place::Next::Do;
+
+// A start of PS2Native, as its launcher makes it. Whatever it finds, what is started in
+// the end is whole.
+Do StartIt(Folder& folder, Wizard& wizard, bool restarted = false, std::string* why = nullptr) {
+    const place::Next next = place::Start(folder, kOwn, restarted, wizard);
+    if (next.what == Do::StartWizard) {
+        CHECK(Holds(folder) != 0);
+        CHECK(!folder.Exists(place::kMoves));
+    }
+    CHECK_EQ(next.why.empty(), next.what != Do::Say);
+    if (why)
+        *why = next.why;
+    return next.what;
+}
+Do StartIt(Folder& folder, Wizard::Does does = Wizard::Does::ComesUp) {
+    Wizard wizard(folder, does);
+    return StartIt(folder, wizard);
+}
+
+} // namespace
+
+TEST_CASE(nothing_waits_and_nothing_is_touched) {
+    Folder folder = Waiting();
+    folder.files.erase(place::kReady);
+    const Files before = folder.files;
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::Nothing);
+    CHECK(StartIt(folder) == Do::StartWizard);
+    CHECK(folder.files == before);
+    CHECK_EQ(folder.steps, 0);
+    CHECK_EQ(folder.asked, 0);
+}
+
+TEST_CASE(a_newer_one_is_put_in_place_and_comes_up) {
+    Folder folder = Waiting();
+    const place::Result result = place::AtStart(folder, kOwn, NoMore);
+    CHECK(result.outcome == place::Outcome::Done);
+    CHECK_EQ(result.note.from, std::string("0.15"));
+    CHECK_EQ(result.note.to, std::string("0.16"));
+    CHECK(folder.Theirs() == InPlace());
+    CHECK(!folder.Exists(place::kReady));
+    CHECK(!folder.Exists(place::kNotInstalled));
+    CHECK_EQ(place::ReadNote(folder.Text(place::kInstalled)).from, std::string("0.15"));
+    CHECK_EQ(place::ReadNote(folder.Text(place::kInstalled)).to, std::string("0.16"));
+    CHECK(folder.Exists(place::kMoves));
+
+    // Its window is there: there is no way back any more, whatever is started now.
+    CHECK(place::CameUp(folder));
+    CHECK(!folder.Exists(place::kMoves));
+    CHECK(place::CameUp(folder));
+    const Files there = folder.files;
+    CHECK(StartIt(folder) == Do::StartWizard);
+    CHECK(folder.files == there);
+
+    // As a start does it.
+    folder = Waiting();
+    folder.files[place::kNotInstalled] = place::WriteNote({"0.15", "0.16", {}, "of an earlier start"});
+    Wizard wizard(folder, Wizard::Does::ComesUp);
+    CHECK(StartIt(folder, wizard) == Do::Nothing);
+    CHECK_EQ(wizard.starts, 1);
+    CHECK_EQ(Holds(folder), 16);
+    CHECK(!folder.Exists(place::kMoves));
+    CHECK(!folder.Exists(place::kNotInstalled));
+
+    // Closed by its user before the launcher looks again, it stays closed.
+    folder = Waiting();
+    Wizard closed(folder, Wizard::Does::IsClosedAtOnce);
+    CHECK(StartIt(folder, closed) == Do::Nothing);
+    CHECK_EQ(Holds(folder), 16);
+}
+
+TEST_CASE(one_that_does_not_come_up_is_put_back) {
+    for (const Wizard::Does does : {Wizard::Does::Ends, Wizard::Does::DoesNotStart}) {
+        Folder folder = Waiting();
+        Wizard wizard(folder, does);
+        CHECK(StartIt(folder, wizard) == Do::StartWizard);
+        CHECK_EQ(wizard.starts, 1);
+        CHECK_EQ(Holds(folder), 15);
+        CHECK_EQ(WhyNot(folder), std::string(does == Wizard::Does::Ends ? "it ended" : "it did not start"));
+        CHECK_EQ(place::ReadNote(folder.Text(place::kNotInstalled)).to, std::string("0.16"));
+        CHECK(!folder.Exists(place::kInstalled));
+        // It is not tried again.
+        CHECK(StartIt(folder, wizard) == Do::StartWizard);
+        CHECK_EQ(wizard.starts, 1);
+    }
+}
+
+TEST_CASE(one_that_hangs_is_put_back_by_the_next_start) {
+    Folder folder = Waiting();
+    Wizard wizard(folder, Wizard::Does::Hangs);
+    // It is watched for a minute, and left to come up.
+    CHECK(StartIt(folder, wizard) == Do::Nothing);
+    CHECK_EQ(wizard.moments, 600);
+    CHECK_EQ(Holds(folder), 16);
+
+    // Started again while it hangs: it is waited for, nothing is moved from under it,
+    // none is started beside it, and its user is told.
+    Wizard second(folder, Wizard::Does::ComesUp);
+    std::string why;
+    CHECK(StartIt(folder, second, false, &why) == Do::Say);
+    CHECK_EQ(second.moments, 100);
+    CHECK_EQ(second.starts, 0);
+    CHECK_EQ(Holds(folder), 16);
+    CHECK(why.find("runtime/ps2n-wizard.exe is running") != std::string::npos);
+
+    // With it gone, the one before is back, and says so.
+    folder.running.clear();
+    CHECK(StartIt(folder, second) == Do::StartWizard);
+    CHECK_EQ(second.starts, 0);
+    CHECK_EQ(Holds(folder), 15);
+    CHECK_EQ(WhyNot(folder), std::string("its window had not come up when PS2Native was started again"));
+
+    // One that was only slow has come up while the next start waits.
+    folder = Waiting();
+    Wizard slow(folder, Wizard::Does::Hangs);
+    CHECK(StartIt(folder, slow) == Do::Nothing);
+    Wizard third(folder, Wizard::Does::ComesUp);
+    third.meanwhile = [&]() {
+        if (third.moments == 50)
+            CHECK(place::CameUp(folder));
+    };
+    CHECK(StartIt(folder, third) == Do::StartWizard);
+    CHECK_EQ(third.moments, 50);
+    CHECK_EQ(Holds(folder), 16);
+}
+
+TEST_CASE(the_launcher_that_is_the_same_stays_where_it_is) {
+    Folder folder = Waiting();
+    folder.files[std::string(place::kNew) + "/PS2Native.exe"] = "0.15";
+    folder.held = {"PS2Native.exe"};
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::Done);
+    Files expected = InPlace();
+    expected["PS2Native.exe"] = "0.15";
+    CHECK(folder.Theirs() == expected);
+}
+
+TEST_CASE(a_step_that_fails_leaves_all_as_it_was) {
+    int failed = 0;
+    for (int step = 0;; step++) {
+        Folder folder = Waiting();
+        folder.fails_at = step;
+        const place::Result result = place::PutInPlace(folder, kOwn, NoMore);
+        if (folder.steps <= step) {
+            CHECK(result.outcome == place::Outcome::Done);
+            break;
+        }
+        // (But for a note of an earlier start, that could not be deleted.)
+        if (result.outcome == place::Outcome::Done) {
+            CHECK_EQ(Holds(folder), 16);
+            continue;
+        }
+        failed++;
+        CHECK(result.outcome == place::Outcome::NotNow);
+        CHECK(!result.note.why.empty());
+        CHECK_EQ(Holds(folder), 15);
+        CHECK(folder.Exists(place::kReady));
+        CHECK(!folder.Exists(place::kMoves));
+        // The next start.
+        CHECK(StartIt(folder) == Do::Nothing);
+        CHECK_EQ(Holds(folder), 16);
+    }
+    // The 14 moves, and what is around them: the folder, the list, and the two notes.
+    CHECK_EQ(failed, 18);
+}
+
+TEST_CASE(steps_that_fail_for_a_moment_cost_no_more_than_that) {
+    // Any two of them, as where a virus scanner has a file open for a moment in what has
+    // just been moved: one of the moves, and one of those that take them back. What waits
+    // is whole still, and the same start puts it in place.
+    int tried = 0;
+    for (int one = 0;; one++) {
+        bool any = false;
+        for (int two = one + 1;; two++) {
+            Folder folder = Waiting();
+            folder.fails_at = one;
+            folder.fails_too = two;
+            Wizard wizard(folder, Wizard::Does::ComesUp);
+            CHECK(StartIt(folder, wizard) == Do::Nothing);
+            CHECK_EQ(wizard.starts, 1);
+            CHECK_EQ(Holds(folder), 16);
+            tried++;
+            any = folder.steps > one;
+            if (folder.steps <= two)
+                break;
+        }
+        if (!any)
+            break;
+    }
+    CHECK(tried > 500);
+
+    // One of them, while a file is open for good in what is moved after the runtime and
+    // the toolchain: it waits on, for the next start.
+    for (int step = 0;; step++) {
+        Folder folder = Waiting();
+        folder.held = {"licences"};
+        folder.fails_at = step;
+        CHECK(StartIt(folder) == Do::StartWizard);
+        CHECK_EQ(Holds(folder), 15);
+        CHECK(folder.Exists(place::kReady));
+        CHECK(WhyNot(folder).find("cut short") == std::string::npos);
+        const bool any = folder.steps > step;
+        folder.On();
+        folder.held.clear();
+        CHECK(StartIt(folder) == Do::Nothing);
+        CHECK_EQ(Holds(folder), 16);
+        if (!any)
+            break;
+    }
+}
+
+TEST_CASE(steps_that_go_on_failing_are_taken_back_by_a_later_start) {
+    // From a step on nothing can be changed any more, for a while or for good.
+    for (const Wizard::Does does : {Wizard::Does::ComesUp, Wizard::Does::Ends, Wizard::Does::Hangs}) {
+        for (const int fails : {1, 2, 30, 100000}) {
+            for (int step = 0;; step++) {
+                Folder folder = Waiting();
+                folder.fails_at = step;
+                folder.fails = fails;
+                Wizard first(folder, does);
+                std::string why;
+                const Do what = StartIt(folder, first, false, &why);
+                const bool any = folder.steps > step;
+                if (what == Do::Say)
+                    CHECK(folder.Exists(place::kMoves));
+                folder.On();
+                Wizard second(folder, Wizard::Does::ComesUp);
+                const Do then = StartIt(folder, second);
+                CHECK(then != Do::Say);
+                CHECK(Holds(folder) != 0);
+                CHECK(!folder.Exists(place::kMoves));
+                if (!any)
+                    break;
+            }
+        }
+    }
+}
+
+TEST_CASE(a_computer_switched_off_at_any_step_of_two_starts_finds_it_at_the_third) {
+    int cut = 0;
+    for (const Wizard::Does does : {Wizard::Does::ComesUp, Wizard::Does::Ends, Wizard::Does::DoesNotStart, Wizard::Does::Hangs}) {
+        // What a start leaves that is switched off at a step; false where it has fewer.
+        const auto off = [&](Folder& folder, int step, bool half) {
+            folder.On();
+            folder.steps = 0;
+            folder.last = step;
+            folder.how = half ? Folder::Last::Half : Folder::Last::After;
+            try {
+                StartIt(folder, does);
+            } catch (const Off&) {
+                folder.On();
+                return true;
+            }
+            return false;
+        };
+        const auto third = [&](Folder folder) {
+            cut++;
+            folder.On();
+            CHECK(StartIt(folder) != Do::Say);
+            CHECK(Holds(folder) != 0);
+            CHECK(!folder.Exists(place::kMoves));
+        };
+        // (Before the first step nothing is changed; before another is after the last.)
+        for (int one = 0;; one++) {
+            Folder first = Waiting();
+            if (!off(first, one, false))
+                break;
+            third(first);
+            std::vector<Folder> firsts = {first};
+            if (first.wrote) {
+                firsts.push_back(Waiting());
+                CHECK(off(firsts.back(), one, true));
+                third(firsts.back());
+            }
+            for (const Folder& cut_once : firsts) {
+                for (int two = 0;; two++) {
+                    Folder second = cut_once;
+                    if (!off(second, two, false))
+                        break;
+                    third(second);
+                    if (second.wrote) {
+                        second = cut_once;
+                        CHECK(off(second, two, true));
+                        third(second);
+                    }
+                }
+            }
+        }
+    }
+    CHECK(cut > 1500);
+}
+
+TEST_CASE(putting_back_that_cannot_be_finished_starts_nothing) {
+    // The earlier one's toolchain is held where it was moved to, when its launcher and
+    // the rest are back already.
+    Folder folder = Waiting();
+    Wizard wizard(folder, Wizard::Does::Ends);
+    folder.held = {"update/old/toolchain"};
+    std::string why;
+    CHECK(StartIt(folder, wizard, false, &why) == Do::Say);
+    CHECK_EQ(Holds(folder), 0);
+    CHECK_EQ(folder.Text("version.txt"), std::string("0.15\r\n"));
+    CHECK(why.find("update/old/toolchain could not be moved back (the test's)") != std::string::npos);
+    // The newer one's wizard, started by hand from what is there, leaves the way back.
+    CHECK(!place::CameUp(folder));
+    CHECK(folder.Exists(place::kMoves));
+    // So long as it is held.
+    CHECK(StartIt(folder, wizard) == Do::Say);
+    CHECK_EQ(Holds(folder), 0);
+    // For a while.
+    Wizard next(folder, Wizard::Does::ComesUp);
+    next.meanwhile = [&]() {
+        if (next.moments == 40)
+            folder.held.clear();
+    };
+    CHECK(StartIt(folder, next) == Do::StartWizard);
+    CHECK_EQ(next.moments, 40);
+    CHECK_EQ(next.starts, 0);
+    CHECK_EQ(Holds(folder), 15);
+    CHECK_EQ(wizard.starts, 1);
+}
+
+TEST_CASE(what_was_moved_and_cannot_be_moved_back_starts_nothing) {
+    // The runtime is exchanged; the toolchain cannot be moved; and by then the runtime
+    // cannot any more either.
+    Folder folder = Waiting();
+    folder.held = {"toolchain"};
+    folder.fails_at = 5; // after the folder and the list made, the runtime moved out and in, and the toolchain not
+    Wizard wizard(folder, Wizard::Does::ComesUp);
+    wizard.meanwhile = [&]() { folder.held = {"toolchain", "runtime"}; };
+    std::string why;
+    CHECK(StartIt(folder, wizard, false, &why) == Do::Say);
+    CHECK_EQ(Holds(folder), 0);
+    CHECK_EQ(wizard.starts, 0);
+    CHECK_EQ(wizard.moments, 100);
+    CHECK(why.find("runtime could not be moved back") != std::string::npos);
+    folder.On();
+    folder.held.clear();
+    CHECK(StartIt(folder) == Do::StartWizard);
+    CHECK_EQ(Holds(folder), 15);
+    CHECK_EQ(WhyNot(folder), std::string("putting it in place was cut short"));
+}
+
+TEST_CASE(what_cannot_be_told_is_not_taken_for_an_answer) {
+    // A start that comes upon any of what another may have left, in which one look
+    // after the other, for a moment or longer, does not say whether something is there.
+    int tried = 0;
+    for (int step = -1;; step++) {
+        Folder left = Waiting();
+        left.last = step;
+        left.how = Folder::Last::After;
+        try {
+            StartIt(left, Wizard::Does::Hangs);
+        } catch (const Off&) {
+        }
+        const bool any = step < 0 || left.steps > step;
+        left.On();
+        for (const int untold : {1, 3, 100000}) {
+            for (int look = 0;; look++) {
+                Folder folder = left;
+                folder.looks = 0;
+                folder.untold_at = look;
+                folder.untold = untold;
+                // (Its wizard, started by hand from there, leaves the way back unless all is in.)
+                Folder by_hand = folder;
+                place::CameUp(by_hand);
+                CHECK(Holds(by_hand) == 16 || by_hand.Text(place::kMoves) == left.Text(place::kMoves));
+                StartIt(folder);
+                const bool asked = folder.looks > look;
+                folder.On();
+                CHECK(StartIt(folder) != Do::Say);
+                CHECK(Holds(folder) != 0);
+                CHECK(!folder.Exists(place::kMoves));
+                tried++;
+                if (!asked)
+                    break;
+            }
+        }
+        if (!any)
+            break;
+    }
+    CHECK(tried > 3000);
+}
+
+TEST_CASE(a_list_that_is_not_whole_moved_nothing) {
+    // Cut short while it was written, or emptied by the newer one, which came up.
+    const std::string whole = "runtime\tupdate/old/runtime\nupdate/new/PS2Native/runtime\truntime\n";
+    for (const std::string& text : {std::string(), whole.substr(0, 20), whole, whole + "from=0.15\n"}) {
+        // What waits still is put in place.
+        Folder folder = Waiting();
+        folder.files[place::kMoves] = text;
+        CHECK(StartIt(folder) == Do::Nothing);
+        CHECK_EQ(Holds(folder), 16);
+        CHECK(!folder.Exists(place::kMoves));
+        // And with nothing that waits the one there is started, of which there is nothing to
+        // say, while another window of it is open too.
+        folder.files[place::kMoves] = text;
+        folder.running = "runtime/ps2n-wizard.exe";
+        CHECK(StartIt(folder) == Do::StartWizard);
+        CHECK_EQ(Holds(folder), 16);
+        CHECK(!folder.Exists(place::kNotInstalled));
+    }
+    // It is empty before it is gone, and a wizard that empties it and cannot delete it has
+    // come up all the same: closed by its user, it is not started again.
+    Folder folder = Waiting();
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::Done);
+    folder.fails_at = folder.steps + 1;
+    CHECK(!place::CameUp(folder));
+    CHECK(folder.Exists(place::kMoves));
+    CHECK(folder.Text(place::kMoves).empty());
+    CHECK(StartIt(folder) == Do::StartWizard);
+    CHECK_EQ(Holds(folder), 16);
+    folder = Waiting();
+    Wizard wizard(folder, Wizard::Does::Ends);
+    wizard.meanwhile = [&]() {
+        if (folder.running.empty())
+            return;
+        folder.fails_at = folder.steps + 1;
+        CHECK(!place::CameUp(folder));
+        folder.fails_at = -1;
+    };
+    CHECK(StartIt(folder, wizard) == Do::Nothing);
+    CHECK_EQ(wizard.starts, 1);
+    CHECK_EQ(Holds(folder), 16);
+}
+
+TEST_CASE(what_cannot_be_read_or_is_gone_is_not_taken_for_done) {
+    const auto hung = []() {
+        Folder folder = Waiting();
+        CHECK(StartIt(folder, Wizard::Does::Hangs) == Do::Nothing);
+        folder.running.clear();
+        return folder;
+    };
+    // The list of the moves.
+    Folder folder = hung();
+    folder.unreadable = {place::kMoves};
+    std::string why;
+    Wizard wizard(folder, Wizard::Does::ComesUp);
+    CHECK(StartIt(folder, wizard, false, &why) == Do::Say);
+    CHECK(why.find("update/moves.txt could not be read (the test's)") != std::string::npos);
+    CHECK(!place::CameUp(folder));
+    CHECK_EQ(Holds(folder), 16);
+    folder.unreadable.clear();
+    CHECK(StartIt(folder, wizard) == Do::StartWizard);
+    CHECK_EQ(Holds(folder), 15);
+
+    // What says that one waits: not now.
+    folder = Waiting();
+    folder.unreadable = {place::kReady};
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::NotNow);
+    folder = Waiting();
+    folder.unreadable = {place::kVersion};
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::NotNow);
+    CHECK(folder.Exists(place::kReady));
+
+    // A part of the earlier one, deleted by hand: nothing is moved out for it, and its
+    // user is told. Without the folder of the update what is there is started.
+    folder = hung();
+    folder.files.erase("update/old/toolchain/bin/clang-cl.exe");
+    const Files before = folder.files;
+    CHECK(StartIt(folder, wizard, false, &why) == Do::Say);
+    CHECK(why.find("update/old/toolchain is gone") != std::string::npos);
+    CHECK(folder.files == before);
+    folder.files = folder.Theirs();
+    folder.empty.clear();
+    CHECK(StartIt(folder, wizard) == Do::StartWizard);
+    CHECK_EQ(Holds(folder), 16);
+}
+
+TEST_CASE(one_put_there_by_hand_since_stays) {
+    for (const bool whole : {true, false}) {
+        // Over one that hangs, or over parts of both.
+        Folder folder = Waiting();
+        if (whole) {
+            CHECK(StartIt(folder, Wizard::Does::Hangs) == Do::Nothing);
+        } else {
+            folder.last = 6;
+            try {
+                StartIt(folder);
+            } catch (const Off&) {
+            }
+            CHECK_EQ(Holds(folder), 0);
+        }
+        folder.On();
+        for (const char* name : {"runtime/ps2n-wizard.exe", "toolchain/bin/clang-cl.exe", "licences/PS2Native-LICENSE.txt", "README.txt", "PS2Native.exe"})
+            folder.files[name] = "0.17";
+        folder.files["version.txt"] = "0.17\r\n";
+        const Files there = folder.Theirs();
+        Wizard wizard(folder, Wizard::Does::ComesUp);
+        CHECK(place::Start(folder, kOwn, false, wizard).what == Do::StartWizard);
+        CHECK_EQ(wizard.starts, 0);
+        CHECK(folder.Theirs() == there);
+        CHECK(!folder.Exists(place::kMoves));
+        CHECK(!folder.Exists(place::kReady));
+    }
+}
+
+// A PS2Native its user unpacks over the folder by hand, the update folder left there.
+void UnpackByHand(Folder& folder, const std::string& version) {
+    static const Files earlier = Waiting().Theirs(), newer = InPlace();
+    for (const auto& [name, text] : version == "0.15" ? earlier : newer) {
+        if (text != "theirs")
+            folder.files[name] = name == "version.txt" ? version + "\r\n" : version;
+    }
+}
+
+// Every file of the version that version.txt says is there, as that version has it. (In
+// a folder unpacked over by hand others may be left of the one before.)
+bool IsWhole(const Folder& folder) {
+    const List says = place::Lines(folder.Text("version.txt"));
+    if (says.size() != 1)
+        return false;
+    Folder unpacked;
+    UnpackByHand(unpacked, says.front());
+    return std::all_of(unpacked.files.begin(), unpacked.files.end(),
+        [&](const auto& file) { return folder.files.count(file.first) && folder.files.at(file.first) == file.second; });
+}
+
+TEST_CASE(one_put_there_by_hand_over_what_was_cut_short_makes_no_mix) {
+    int tried = 0;
+    // Three versions unpacked by hand over what a start left, whichever that was.
+    const auto by_hand = [&tried](const Folder& left) {
+        for (const char* version : {"0.15", "0.16", "0.17"}) {
+            Folder folder = left;
+            folder.On();
+            UnpackByHand(folder, version);
+            const bool under_way = !place::ReadNote(folder.Text(place::kMoves)).to.empty(), waits = folder.Exists(place::kReady);
+            const bool all_in = !folder.Exists(std::string(place::kNew) + "/version.txt");
+            // Two starts, so that what the first leaves to be done is seen too.
+            for (int start = 0; start < 2; start++) {
+                Wizard wizard(folder, Wizard::Does::ComesUp);
+                CHECK(place::Start(folder, kOwn, false, wizard).what != Do::Say);
+                folder.On();
+            }
+            CHECK(IsWhole(folder));
+            CHECK(!folder.Exists(place::kMoves));
+            CHECK(!folder.Exists(place::kReady));
+            // It is the one that was unpacked: but where the newer one was in already, and had
+            // not come up, from which the same cannot be told; and where that waited untouched
+            // for the one it was fetched over.
+            const bool same_again = version == std::string("0.16") && under_way && all_in;
+            const bool still_waited = version == std::string("0.15") && !under_way && waits;
+            CHECK_EQ(folder.Text("version.txt"), std::string(same_again ? "0.15" : still_waited ? "0.16" : version) + "\r\n");
+            tried++;
+        }
+    };
+    for (const Wizard::Does does : {Wizard::Does::ComesUp, Wizard::Does::Ends, Wizard::Does::Hangs}) {
+        for (int step = 0;; step++) {
+            // Switched off at any step; and another start that cannot take back all of it, whose
+            // user reads what to do.
+            Folder cut = Waiting();
+            cut.last = step;
+            cut.how = Folder::Last::After;
+            bool any = false;
+            try {
+                StartIt(cut, does);
+            } catch (const Off&) {
+                any = true;
+            }
+            by_hand(cut);
+            for (int fails_at = 0; any; fails_at++) {
+                Folder stuck = cut;
+                stuck.On();
+                stuck.steps = 0;
+                stuck.fails_at = fails_at;
+                stuck.fails = 100000;
+                if (StartIt(stuck) == Do::Say)
+                    by_hand(stuck);
+                if (stuck.steps <= fails_at)
+                    break;
+            }
+            if (!any)
+                break;
+        }
+    }
+    CHECK(tried > 2000);
+}
+
+TEST_CASE(one_put_there_by_hand_while_another_waits_stays) {
+    // The one that waits, or a later one: there is nothing to say of it.
+    for (const char* version : {"0.16", "0.17"}) {
+        Folder folder = Waiting();
+        UnpackByHand(folder, version);
+        const Files there = folder.Theirs();
+        Wizard wizard(folder, Wizard::Does::ComesUp);
+        CHECK(place::Start(folder, kOwn, false, wizard).what == Do::StartWizard);
+        CHECK_EQ(wizard.starts, 0);
+        CHECK(folder.Theirs() == there);
+        CHECK(!folder.Exists(place::kReady));
+        CHECK(!folder.Exists(place::kNotInstalled));
+    }
+    // The one it was fetched over: what waits is put in its place.
+    Folder folder = Waiting();
+    UnpackByHand(folder, "0.15");
+    CHECK(StartIt(folder) == Do::Nothing);
+    CHECK_EQ(Holds(folder), 16);
+}
+
+TEST_CASE(a_folder_of_theirs_named_update_is_not_touched) {
+    Folder folder = Waiting();
+    folder.files.erase(place::kOurs);
+    folder.files[place::kMoves] = "runtime\tupdate/old/runtime\nfrom=0.15\nto=0.16\n";
+    folder.files["update/old/runtime/their file.txt"] = "theirs";
+    const Files before = folder.files;
+    Wizard wizard(folder, Wizard::Does::Ends);
+    CHECK(place::Start(folder, kOwn, false, wizard).what == Do::StartWizard);
+    CHECK_EQ(wizard.starts, 0);
+    CHECK(folder.files == before);
+    CHECK_EQ(folder.steps, 0);
+    CHECK_EQ(folder.asked, 0);
+}
+
+TEST_CASE(what_cannot_be_moved_now_is_tried_again_and_said) {
+    // A file open in the runtime folder, for a while.
+    Folder folder = Waiting();
+    const Files before = folder.Theirs();
+    folder.held = {"runtime"};
+    int waited = 0;
+    CHECK(place::AtStart(folder, kOwn, [&](place::Outcome outcome) {
+        CHECK(outcome == place::Outcome::NotNow);
+        CHECK(folder.Theirs() == before);
+        if (++waited == 3)
+            folder.held.clear();
+        return true;
+    }).outcome == place::Outcome::Done);
+    CHECK_EQ(waited, 3);
+    CHECK(folder.Theirs() == InPlace());
+    CHECK(!folder.Exists("update/old-2"));
+
+    // For good: said, and left for the next start; the one there is started after 2 s,
+    // and after 30 where a wizard asked for it that may still be closing.
+    for (const bool restarted : {false, true}) {
+        folder = Waiting();
+        folder.held = {"runtime"};
+        Wizard wizard(folder, Wizard::Does::ComesUp);
+        CHECK(StartIt(folder, wizard, restarted) == Do::StartWizard);
+        CHECK_EQ(wizard.moments, restarted ? 300 : 20);
+        CHECK_EQ(wizard.starts, 0);
+        CHECK_EQ(Holds(folder), 15);
+        CHECK(folder.Exists(place::kReady));
+        CHECK_EQ(place::ReadNote(folder.Text(place::kNotInstalled)).to, std::string("0.16"));
+        CHECK_EQ(WhyNot(folder), std::string("runtime could not be moved (the test's)"));
+    }
+
+    // Another start is at work there, for a while: this one does what it left to do,
+    // or finds it done.
+    folder = Waiting();
+    folder.alone = false;
+    waited = 0;
+    CHECK(place::AtStart(folder, kOwn, [&](place::Outcome outcome) {
+        CHECK(outcome == place::Outcome::Busy);
+        CHECK(folder.Theirs() == before);
+        CHECK_EQ(folder.steps, 0);
+        folder.alone = ++waited == 3;
+        return true;
+    }).outcome == place::Outcome::Done);
+    CHECK_EQ(waited, 3);
+    folder = Waiting();
+    folder.alone = false;
+    Wizard first(folder, Wizard::Does::ComesUp), second(folder, Wizard::Does::ComesUp);
+    second.meanwhile = [&]() {
+        if (second.moments == 900) {
+            folder.alone = true;
+            CHECK(StartIt(folder, first) == Do::Nothing);
+        }
+    };
+    CHECK(StartIt(folder, second) == Do::StartWizard);
+    CHECK_EQ(second.starts, 0);
+    CHECK_EQ(Holds(folder), 16);
+    // For good: nothing is started from a folder another start moves things in.
+    folder = Waiting();
+    folder.alone = false;
+    Wizard third(folder, Wizard::Does::ComesUp);
+    std::string why;
+    CHECK(StartIt(folder, third, false, &why) == Do::Say);
+    CHECK_EQ(third.moments, 1200);
+    CHECK(why.rfind("An earlier start of PS2Native is still at work", 0) == 0);
+    CHECK_EQ(folder.steps, 0);
+
+    // A program that runs does not hold its folder: it is asked for.
+    folder = Waiting();
+    folder.running = "runtime/ps2n-wizard";
+    const place::Result result = place::AtStart(folder, kOwn, NoMore);
+    CHECK(result.outcome == place::Outcome::NotNow);
+    CHECK_EQ(result.note.why, std::string("runtime/ps2n-wizard is running"));
+    CHECK(folder.Theirs() == before);
+}
+
+TEST_CASE(a_file_of_theirs_in_the_way_stays) {
+    Folder folder = Waiting();
+    folder.files["tools/mine.txt"] = "theirs";
+    const Files before = folder.Theirs();
+    const place::Result result = place::AtStart(folder, kOwn, NoMore);
+    CHECK(result.outcome == place::Outcome::NotNow);
+    CHECK(result.note.why.rfind("tools in PS2Native's folder is in the way", 0) == 0);
+    CHECK(folder.Theirs() == before);
+}
+
+TEST_CASE(what_an_earlier_update_left_is_not_written_over) {
+    Folder folder = Waiting();
+    folder.files["update/old/runtime/ps2n-wizard.exe"] = "0.14";
+    folder.files["update/old-2/licences/a.txt"] = "0.13";
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::Done);
+    CHECK(folder.Theirs() == InPlace());
+    CHECK_EQ(folder.Text("update/old/runtime/ps2n-wizard.exe"), std::string("0.14"));
+    CHECK_EQ(folder.Text("update/old-3/runtime/ps2n-wizard.exe"), std::string("0.15"));
+    // And goes back from there.
+    CHECK(StartIt(folder) == Do::StartWizard);
+    CHECK_EQ(Holds(folder), 15);
+    CHECK_EQ(folder.Text("update/old/runtime/ps2n-wizard.exe"), std::string("0.14"));
+    // Not looked for without end.
+    folder = Waiting();
+    folder.files["update/old/runtime/x"] = "0.14";
+    for (int i = 2; i <= 100; i++)
+        folder.files["update/old-" + std::to_string(i) + "/runtime/x"] = "0.14";
+    CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::NotNow);
+}
+
+TEST_CASE(what_is_not_whole_or_not_for_this_one_is_dropped) {
+    const auto dropped = [](const std::function<void(Folder&)>& change) {
+        Folder folder = Waiting();
+        change(folder);
+        const Files before = folder.Theirs();
+        const place::Result result = place::AtStart(folder, kOwn, NoMore);
+        CHECK(result.outcome == place::Outcome::Dropped);
+        CHECK(folder.Theirs() == before);
+        CHECK(!folder.Exists(place::kReady));
+        CHECK(!WhyNot(folder).empty());
+        CHECK(place::AtStart(folder, kOwn, NoMore).outcome == place::Outcome::Nothing);
+    };
+    const auto without = [](Folder& folder, const std::string& part) {
+        std::string& ready = folder.files[place::kReady];
+        const std::string line = "part=" + part + "\n";
+        ready.erase(ready.find(line), line.size());
+    };
+    // One there that does not say which it is.
+    dropped([](Folder& folder) { folder.files.erase("version.txt"); });
+    // A part gone, one it cannot be without, and notes that are not whole.
+    dropped([](Folder& folder) { folder.files.erase(std::string(place::kNew) + "/PS2Native.exe"); });
+    dropped([&](Folder& folder) { without(folder, "PS2Native.exe"); });
+    dropped([&](Folder& folder) { without(folder, "version.txt"); });
+    dropped([](Folder& folder) { folder.files[place::kReady] = ""; });
+    dropped([](Folder& folder) { folder.files[place::kReady] = "from=0.15\nto=0.16\n"; });
+    dropped([](Folder& folder) { folder.files[place::kReady] = "from=0.15\npart=runtime\n"; });
+    // The user's own, or a name that leads elsewhere, as a part.
+    for (const char* name : {"games", "patches", "update", "..", "runtime/resources", "a\\b"}) {
+        dropped([name](Folder& folder) {
+            folder.files[std::string(place::kNew) + "/" + name + "/x"] = "0.16";
+            folder.files[place::kReady] += std::string("part=") + name + "\n";
+        });
+    }
+}
+
+TEST_CASE(notes_are_read_as_they_are_written) {
+    const place::Note note = place::ReadNote(place::WriteNote({"0.15", "0.16", {"runtime", "README.txt"}, "a\nb"}));
+    CHECK_EQ(note.from, std::string("0.15"));
+    CHECK_EQ(note.to, std::string("0.16"));
+    CHECK(note.parts == List({"runtime", "README.txt"}));
+    CHECK_EQ(note.why, std::string("a b"));
+    CHECK(place::Lines("# a comment\r\n0.15\r\n\r\n") == List({"0.15"}));
+    CHECK_EQ(place::kOwnParts.back(), std::string(place::kVersion));
+    CHECK_EQ(place::kOwnParts[place::kOwnParts.size() - 2], std::string(place::kLauncher));
+
+    place::Moves moves;
+    moves.note = {"0.15", "0.16", {}, {}};
+    moves.all = {{"runtime", "update/old/runtime", false}, {"update/new/PS2Native/runtime", "runtime", true}, {"make-game.ps1", "update/old/make-game.ps1", false}};
+    const place::Moves read = place::ReadMoves(place::WriteMoves(moves));
+    CHECK_EQ(read.note.from, std::string("0.15"));
+    CHECK_EQ(read.note.to, std::string("0.16"));
+    CHECK_EQ(read.all.size(), moves.all.size());
+    for (size_t i = 0; i < read.all.size() && i < moves.all.size(); i++) {
+        CHECK_EQ(read.all[i].from, moves.all[i].from);
+        CHECK_EQ(read.all[i].to, moves.all[i].to);
+        CHECK_EQ(read.all[i].in, moves.all[i].in);
+    }
+    CHECK(read.InThePlaceOf(read.all[0]) == &read.all[1]);
+    CHECK(read.InThePlaceOf(read.all[2]) == nullptr);
+}
+
+TEST_CASE(a_launcher_that_was_moved_out_finds_its_folder) {
+    const std::wstring root = L"D:\\PS2Native \u00e9\u65e5\\";
+    for (const wchar_t* old : {L"update\\old\\", L"update\\old-2\\", L"update/old-17/"})
+        CHECK(place::RootOf(root + old) == root);
+    for (const wchar_t* other : {L"", L"runtime\\", L"update\\", L"update\\new\\PS2Native\\", L"old\\", L"update\\older\\", L"update\\old-\\",
+             L"update\\old-2b\\", L"my update\\old\\", L"update\\old\\runtime\\"})
+        CHECK(place::RootOf(root + other) == root + other);
+    CHECK_EQ(place::RootOf(std::string("/home/a/PS2Native/update/old/")), std::string("/home/a/PS2Native/"));
+    CHECK_EQ(place::RootOf(std::string("/update/old/")), std::string("/"));
+    for (const char* other : {"", "/", "old/", "/old/", "/home/a/PS2Native/"})
+        CHECK_EQ(place::RootOf(std::string(other)), std::string(other));
+}
+
+// The same on a disk (wizard/put_in_place_disk.h): a folder of the system's
+// temporary ones, with a name that needs more than ASCII.
+
+namespace {
+
+namespace fs = std::filesystem;
+
+class OnDisk {
+public:
+    OnDisk() {
+        static int count = 0;
+        m_root = fs::temp_directory_path() / fs::path(u8"ps2n unit tests \u00e9\u65e5") / std::to_string(Process()) / std::to_string(++count);
+        fs::remove_all(m_root);
+        fs::create_directories(m_root);
+        m_root = fs::canonical(m_root);
+    }
+    ~OnDisk() {
+        std::error_code error;
+        fs::remove_all(m_root, error);
+        fs::remove(m_root.parent_path(), error);
+        fs::remove(m_root.parent_path().parent_path(), error);
+    }
+
+    place::Disk Disk() const {
+        place::Disk::Path path = m_root.native();
+        path.push_back(fs::path::preferred_separator);
+        return place::Disk(path);
+    }
+    fs::path At(const std::string& name) const { return m_root / fs::path(name); }
+
+    void Put(const Files& files) const {
+        for (const auto& [name, text] : files) {
+            fs::create_directories(At(name).parent_path());
+            std::ofstream(At(name), std::ios::binary) << text;
+        }
+    }
+    // Every file there but the update's own.
+    Files Theirs() const {
+        Files theirs;
+        for (const fs::directory_entry& entry : fs::recursive_directory_iterator(m_root)) {
+            const std::string name = fs::relative(entry.path(), m_root).generic_string();
+            if (!entry.is_regular_file() || name.rfind("update/", 0) == 0)
+                continue;
+            std::ifstream file(entry.path(), std::ios::binary);
+            theirs[name] = std::string(std::istreambuf_iterator<char>(file), {});
+        }
+        return theirs;
+    }
+
+private:
+    static unsigned long Process() {
+#ifdef _WIN32
+        return GetCurrentProcessId();
+#else
+        return static_cast<unsigned long>(getpid());
+#endif
+    }
+    fs::path m_root;
+};
+
+bool Is(place::Disk& disk, const std::string& name) { return disk.Look(name) == place::There::Yes; }
+bool IsNot(place::Disk& disk, const std::string& name) { return disk.Look(name) == place::There::No; }
+
+} // namespace
+
+TEST_CASE(on_a_disk_a_newer_one_is_put_in_place_and_put_back) {
+    const OnDisk folder;
+    folder.Put(Waiting().files);
+    // A launcher longer than what is compared at once, with its last byte another.
+    std::string launcher(200000, 'x');
+    folder.Put({{"PS2Native.exe", launcher + "5"}, {std::string(place::kNew) + "/PS2Native.exe", launcher + "6"}});
+    const Files before = folder.Theirs();
+    Files after = InPlace();
+    after["PS2Native.exe"] = launcher + "6";
+    place::Disk disk = folder.Disk();
+    CHECK(disk.Same("PS2Native.exe", "PS2Native.exe"));
+    CHECK(!disk.Same("PS2Native.exe", std::string(place::kNew) + "/PS2Native.exe"));
+    CHECK(!disk.Same("runtime", std::string(place::kNew) + "/runtime"));
+    CHECK(!disk.Same("not there", "not there"));
+    // A file whole, nothing where there is none, and what cannot be read is not nothing.
+    std::string text = "left from before";
+    CHECK(disk.Read("PS2Native.exe", &text));
+    CHECK(text == launcher + "5");
+    CHECK(disk.Read("not there", &text) && text.empty());
+    CHECK(disk.Read("not there/not there", &text) && text.empty());
+    CHECK(!disk.Read("runtime", &text) && text.empty());
+    CHECK(!disk.Why().empty());
+    CHECK(Is(disk, "runtime") && Is(disk, "version.txt"));
+    CHECK(IsNot(disk, "not there") && IsNot(disk, "not there/not there") && IsNot(disk, "version.txt/not there"));
+    // What the system does not say is no answer: a file that is being deleted and is open
+    // still, or a name longer than it takes.
+#ifdef _WIN32
+    const HANDLE going = CreateFileW(folder.At("going.txt").c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    FILE_DISPOSITION_INFO goes = {TRUE};
+    CHECK(SetFileInformationByHandle(going, FileDispositionInfo, &goes, sizeof(goes)) != FALSE);
+    CHECK(disk.Look("going.txt") == place::There::Unknown);
+    CloseHandle(going);
+    CHECK(IsNot(disk, "going.txt"));
+#else
+    CHECK(disk.Look(std::string(5000, 'x')) == place::There::Unknown);
+#endif
+    CHECK(!disk.Why().empty());
+
+    CHECK(place::AtStart(disk, kOwn, NoMore).outcome == place::Outcome::Done);
+    CHECK(folder.Theirs() == after);
+    CHECK(Is(disk, place::kMoves) && IsNot(disk, place::kReady));
+    CHECK(Is(disk, "update/old/runtime"));
+    const place::Result back = place::AtStart(disk, kOwn, NoMore);
+    CHECK(back.outcome == place::Outcome::Back);
+    CHECK(folder.Theirs() == before);
+    CHECK(IsNot(disk, place::kMoves));
+    CHECK(disk.Read(place::kNotInstalled, &text));
+    CHECK_EQ(place::ReadNote(text).why, back.note.why);
+    CHECK_EQ(place::ReadNote(text).to, std::string("0.16"));
+}
+
+TEST_CASE(on_a_disk_what_is_in_use_leaves_all_as_it_was) {
+    const OnDisk folder;
+    folder.Put(Waiting().files);
+    const Files before = folder.Theirs();
+    place::Disk disk = folder.Disk();
+#ifdef _WIN32
+    // A file open in a folder keeps it from being moved: one of the last to go, so
+    // that others are taken back.
+    std::ifstream open(folder.At("licences/PS2Native-LICENSE.txt"), std::ios::binary);
+    CHECK(open.good());
+    const place::Result result = place::AtStart(disk, kOwn, NoMore);
+    CHECK(result.outcome == place::Outcome::NotNow);
+    CHECK(result.note.why.rfind("licences could not be moved (a program may have it open: Windows error ", 0) == 0);
+    open.close();
+    // A program that runs from the runtime folder, with nothing open in it: this
+    // one, which then waits (main). Windows would move the folder.
+    wchar_t own[MAX_PATH] = {};
+    CHECK(GetModuleFileNameW(nullptr, own, MAX_PATH) != 0);
+    fs::copy_file(own, folder.At("runtime/sleeper.exe"));
+    CHECK(disk.Running().empty());
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {};
+    std::wstring command = L"sleeper.exe --wait";
+    CHECK(CreateProcessW(folder.At("runtime/sleeper.exe").c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+              fs::temp_directory_path().c_str(), &startup, &process) != FALSE);
+    CHECK_EQ(disk.Running(), std::string("runtime/sleeper.exe"));
+    const place::Result running = place::AtStart(disk, kOwn, NoMore);
+    CHECK(running.outcome == place::Outcome::NotNow);
+    CHECK_EQ(running.note.why, std::string("runtime/sleeper.exe is running"));
+    TerminateProcess(process.hProcess, 0);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    fs::remove(folder.At("runtime/sleeper.exe"));
+#else
+    // A program that runs from the runtime folder.
+    fs::copy_file("/bin/sleep", folder.At("runtime/sleeper"));
+    const pid_t child = fork();
+    if (child == 0) {
+        execl(folder.At("runtime/sleeper").c_str(), "sleeper", "30", static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    for (int i = 0; i < 200 && disk.Running().empty(); i++)
+        usleep(10000);
+    CHECK_EQ(disk.Running(), std::string("runtime/sleeper"));
+    const place::Result result = place::AtStart(disk, kOwn, NoMore);
+    CHECK(result.outcome == place::Outcome::NotNow);
+    CHECK_EQ(result.note.why, std::string("runtime/sleeper is running"));
+    kill(child, SIGKILL);
+    waitpid(child, nullptr, 0);
+    fs::remove(folder.At("runtime/sleeper"));
+#endif
+    CHECK(folder.Theirs() == before);
+    CHECK(place::AtStart(disk, kOwn, NoMore).outcome == place::Outcome::Done);
+    CHECK(folder.Theirs() == InPlace());
+}
+
+TEST_CASE(on_a_disk_two_starts_at_once_do_not_undo_each_other) {
+    {
+        const OnDisk folder;
+        place::Disk nothing = folder.Disk();
+        CHECK(nothing.Alone()); // no update folder: no other start to wait for
+        CHECK(IsNot(nothing, "update"));
+        folder.Put(Waiting().files);
+        place::Disk second = folder.Disk();
+        {
+            place::Disk first = folder.Disk();
+            CHECK(first.Alone());
+            CHECK(first.Alone());
+            CHECK(!second.Alone());
+            CHECK(place::AtStart(second, kOwn, NoMore).outcome == place::Outcome::Busy);
+        }
+        CHECK(second.Alone());
+        CHECK(!nothing.Alone());
+    }
+    // PS2Native started again by a user who did not wait for the first start, which
+    // waits for the same thing: both go on at the same moment. The one that puts it in
+    // place is there until its wizard has come up.
+    for (int round = 0; round < 30; round++) {
+        const OnDisk folder;
+        folder.Put(Waiting().files);
+        std::atomic<int> ready = 0;
+        place::Outcome outcomes[2] = {};
+        const auto start = [&](int which) {
+            place::Disk disk = folder.Disk();
+            for (ready++; ready < 2;)
+                std::this_thread::yield();
+            int waited = 0;
+            outcomes[which] = place::AtStart(disk, kOwn, [&waited](place::Outcome) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                return ++waited < 5000;
+            }).outcome;
+            if (outcomes[which] == place::Outcome::Done)
+                CHECK(place::CameUp(disk));
+        };
+        std::thread first(start, 0), second(start, 1);
+        first.join();
+        second.join();
+        const int done = (outcomes[0] == place::Outcome::Done) + (outcomes[1] == place::Outcome::Done);
+        const int nothing = (outcomes[0] == place::Outcome::Nothing) + (outcomes[1] == place::Outcome::Nothing);
+        CHECK_EQ(done, 1);
+        CHECK_EQ(nothing, 1);
+        CHECK(folder.Theirs() == InPlace());
+        place::Disk disk = folder.Disk();
+        CHECK(IsNot(disk, place::kMoves) && IsNot(disk, place::kReady));
+    }
+}
+
+int main(int argc, char** argv) {
+#ifdef _WIN32
+    // As a program that runs, for on_a_disk_what_is_in_use_leaves_all_as_it_was.
+    if (argc == 2 && std::string(argv[1]) == "--wait") {
+        Sleep(30000);
+        return 0;
+    }
+#endif
+    return ::testing::runAll(argc, argv);
+}

@@ -28,10 +28,10 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it), 0100 (compiled there and then where the wizard brings it up to date) |
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it) |
 | Linux | 0004, 0008, 0038, 0041 |
-| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096, 0099 |
+| Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096, 0099, 0100 (PS2Native finds a newer release and installs it at its user's word; what a release keeps for the earlier ones) |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
@@ -1867,3 +1867,38 @@ The numbers are the records' own; each is in the list below.
     the draft); Agent Under Fire, like Killzone, boots in PCSX2's default
     VU0 mode, its boot's 102 blocks holding a VU0 instruction run
     interpreted until its executable starts.
+- [ADR 0100](0100-ps2native-brings-itself-up-to-date.md): the maintainer's
+  question of 2026-12-23, "Should we add on-the-fly upgrades for both the
+  runtime and the wizard?", and their "1. Yes 2. Each time it opens. 3. Yes."
+  to the session's proposal: the wizard does it, games too, and a game's own
+  programs never go online.
+  - **For its user:** each time the wizard opens it asks GitHub for the list
+    of releases (a setting switches that off) and says when a newer one is
+    out. Install fetches it, holds it to GitHub's SHA-256 and unpacks it;
+    PS2Native's next start puts it in place, all of it or none, and puts the
+    earlier one back where the new wizard does not come up. Then the games
+    they know are offered, and compiled there and then. Games, saves,
+    settings and patches are not touched.
+  - **The session's choices:** `version.txt` and the `update` folder,
+    PS2Native's own by a file in it; the launcher that changes names, the
+    moves written down first, and taken back by the next start for as long as
+    the newer one's window has not come up; nothing moved while a program of
+    the folder runs, one start at a time, and nothing started from parts of
+    both; a PS2Native unpacked over the folder by hand meanwhile stays whole;
+    the games' window opened once after an update (ADR 0048's session
+    had none open by itself), its added folders remembered; the release
+    scripts' part `update`.
+  - **Corrected along the way, in every release so far:** a game's
+    `toolchain` that its user had linked to a shared one was emptied through
+    the link on Windows, and written over on Linux, where the game was made
+    again or brought up to date; and on Linux a game that could not be played
+    ended without a word, where what had started it ignores how its programs
+    end.
+  - **What a release keeps from now on,** for the earlier PS2Natives that
+    install it: its tag, its files' names, what is at their root,
+    `version.txt`, the `update` folder's files. 0.14 and earlier look for
+    nothing: the first with this is still fetched by hand.
+  - **Their answers to the checks,** "1. Yes 2. Yes 3. Yes": committed and
+    pushed; 0.15 made with it as far as a draft, without timings against stock
+    PCSX2 (ADR 0101); the trial's copies deleted once 0.15 is published, their
+    scripts and logs kept.

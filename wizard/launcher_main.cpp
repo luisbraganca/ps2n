@@ -10,7 +10,9 @@
 //
 // The same program is the folder kit.sh puts together's PS2Native: where there
 // is no settings.txt beside it but the wizard is in the runtime folder beside
-// it, it starts the wizard (step P4.5).
+// it, it starts the wizard (step P4.5). A newer PS2Native the wizard has fetched
+// and unpacked is put in the place of the one there first (put_in_place.h,
+// docs/adr/0100).
 //
 // A game compiles what its sessions meet for the first time itself (step
 // P4.6, docs/adr/0034), in a window of its own, in front (docs/adr/0040): when
@@ -25,6 +27,10 @@
 // Its message boxes are Qt's, which every game's folder carries for
 // ps2n-remake: an application of Qt's is made only when one is shown.
 
+#include "put_in_place.h"
+#include "put_in_place_disk.h"
+
+#include <QtCore/QFile>
 #include <QtGui/QIcon>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMessageBox>
@@ -38,9 +44,11 @@
 #include <algorithm>
 #include <cerrno>
 #include <climits>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,13 +63,6 @@ namespace
 		return length > 0 ? std::string(buffer, static_cast<size_t>(length)) : std::string();
 	}
 
-	// The folder this program is in, with its separator at the end.
-	std::string OwnFolder()
-	{
-		const std::string path = OwnPath();
-		return path.substr(0, path.find_last_of('/') + 1);
-	}
-
 	// The game's name: this program's, which is named after it.
 	std::string GameName()
 	{
@@ -73,6 +74,24 @@ namespace
 	{
 		struct stat info;
 		return stat(path.c_str(), &info) == 0;
+	}
+
+	// Qt's plugins are taken from the runtime folder the Qt this program has loaded is
+	// in now, wherever that has been moved since: another PS2Native's, or none, may be
+	// in its place (put_in_place.h), and Qt ends the program over one that is not its own.
+	void TakeOwnPlugins()
+	{
+		std::ifstream maps("/proc/self/maps");
+		for (std::string line; std::getline(maps, line);)
+		{
+			const size_t start = line.find('/'), name = line.rfind("/libQt6Core.so");
+			if (start == std::string::npos || name == std::string::npos)
+				continue;
+			const std::string plugins = line.substr(start, name - start) + "/qt/plugins";
+			if (Exists(plugins))
+				QCoreApplication::setLibraryPaths({QFile::decodeName(plugins.c_str())});
+			return;
+		}
 	}
 
 	// An application of Qt's, for the windows below, made the first time one is
@@ -90,6 +109,7 @@ namespace
 			tried = true;
 			if (std::getenv("DISPLAY") || std::getenv("WAYLAND_DISPLAY"))
 			{
+				TakeOwnPlugins();
 				s_app = std::make_unique<QApplication>(s_argc, s_argv);
 				QApplication::setApplicationName(QStringLiteral("PS2Native"));
 				QApplication::setWindowIcon(QIcon(QStringLiteral(":/ps2native/icon.png")));
@@ -109,6 +129,121 @@ namespace
 		if (Application())
 			QMessageBox::critical(nullptr, QString::fromStdString(title), QString::fromStdString(text));
 	}
+
+	// ---- PS2Native's own folder ------------------------------------------------
+
+	// This program becomes the wizard, with the options given: back only where it
+	// does not start.
+	void BecomeWizard(const std::string& folder, const std::vector<std::string>& options)
+	{
+		const std::string wizard = folder + "runtime/ps2n-wizard";
+		std::vector<char*> arguments = {const_cast<char*>(wizard.c_str())};
+		for (const std::string& option : options)
+			arguments.push_back(const_cast<char*>(option.c_str()));
+		arguments.push_back(nullptr);
+		setenv(ps2n::put_in_place::kLaunched, "1", 1);
+		if (chdir(folder.c_str()) == 0)
+			execv(wizard.c_str(), arguments.data());
+	}
+
+	// The wizard of a PS2Native just put in place, watched until its window is there
+	// (put_in_place.h, Start).
+	class NewerWizard
+	{
+	public:
+		NewerWizard(const std::string& folder, const std::vector<std::string>& options, ps2n::put_in_place::Disk& files)
+			: m_folder(folder)
+			, m_options(options)
+			, m_files(files)
+		{
+		}
+		NewerWizard(const NewerWizard&) = delete;
+		NewerWizard& operator=(const NewerWizard&) = delete;
+
+		void Moment() { usleep(100000); }
+
+		bool StartWizard(std::string* why)
+		{
+			m_child = fork();
+			if (m_child == 0)
+			{
+				// What it writes on its error stream says why where this system cannot run
+				// it (one older than it was built for).
+				const int log = open(m_files.Of(kSaid).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+				if (log >= 0)
+					dup2(log, 2);
+				BecomeWizard(m_folder, m_options);
+				std::fprintf(stderr, "%s\n", std::strerror(errno));
+				_exit(127);
+			}
+			if (m_child < 0)
+				*why = std::string("it could not be started (") + std::strerror(errno) + ")";
+			return m_child > 0;
+		}
+
+		bool Ended(std::string* why)
+		{
+			int status = 0;
+			if (waitpid(m_child, &status, WNOHANG) != m_child)
+				return false;
+			std::string text;
+			m_files.Read(kSaid, &text);
+			const std::vector<std::string> lines = ps2n::put_in_place::Lines(text);
+			*why = "it ended before its window was there (" +
+				   (WIFSIGNALED(status) ? "signal " + std::to_string(WTERMSIG(status)) : "exit code " + std::to_string(WEXITSTATUS(status))) +
+				   (lines.empty() ? std::string() : ": " + lines.back().substr(0, 300)) + ")";
+			return true;
+		}
+
+	private:
+		static constexpr const char* kSaid = "update/start.log";
+
+		const std::string& m_folder;
+		const std::vector<std::string>& m_options;
+		ps2n::put_in_place::Disk& m_files;
+		pid_t m_child = -1;
+	};
+
+	// The wizard started, which has a window of its own and says itself what goes
+	// wrong. Before it, a newer PS2Native that waits is put in place; and where that
+	// one's wizard does not come up, the PS2Native that was there is put back and
+	// started, whose wizard says so (put_in_place.h, docs/adr/0100). Back only where
+	// none could be started.
+	int StartPs2Native(const std::string& folder, int argc, char** argv)
+	{
+		namespace place = ps2n::put_in_place;
+		bool restarted = false;
+		std::vector<std::string> options;
+		for (int i = 1; i < argc; i++)
+		{
+			if (std::strcmp(argv[i], place::kRestarted) == 0)
+				restarted = true;
+			else
+				options.push_back(argv[i]);
+		}
+
+		place::Next next;
+		{
+			// (Let go of before anything is said: another start waits for it.)
+			place::Disk files(folder);
+			NewerWizard newer(folder, options, files);
+			next = place::Start(files, place::kOwnParts, restarted, newer);
+		}
+		if (next.what == place::Next::Do::Nothing)
+			return 0;
+		if (next.what == place::Next::Do::Say)
+		{
+			Say("PS2Native", next.why + "\n\n" + folder);
+			return 1;
+		}
+
+		BecomeWizard(folder, options);
+		Say("PS2Native", "PS2Native could not be started: " + folder + "runtime/ps2n-wizard did not start (" + std::strerror(errno) +
+							 "). Is PS2Native's folder whole?");
+		return 1;
+	}
+
+	// ---- A game's folder -------------------------------------------------------
 
 	// A folder of files, and it.
 	void RemoveFolder(const std::string& folder)
@@ -303,22 +438,15 @@ int main(int argc, char* argv[])
 	s_argc = argc;
 	s_argv = argv;
 	const ApplicationGoes application_goes;
-	const std::string folder = OwnFolder();
+	const std::string folder = ps2n::put_in_place::WorksIn(OwnPath());
+	// (A program started by one that ignores this ignores it too, and is then not told
+	// how the programs it starts itself ended.)
+	std::signal(SIGCHLD, SIG_DFL);
 
-	// PS2Native's own folder: the wizard, which has a window of its own and
-	// says itself what goes wrong.
-	const std::string wizard = folder + "runtime/ps2n-wizard";
-	if (!Exists(folder + "settings.txt") && Exists(wizard))
-	{
-		if (chdir((folder + "runtime").c_str()) == 0)
-		{
-			std::vector<char*> arguments = {const_cast<char*>(wizard.c_str()), nullptr};
-			execv(wizard.c_str(), arguments.data());
-		}
-		Say("PS2Native", "PS2Native could not be started: " + wizard + " did not start (" + std::strerror(errno) +
-							 "). Is PS2Native's folder whole?");
-		return 1;
-	}
+	// PS2Native's own folder. (The wizard is not there where putting a newer one
+	// in place was cut short.)
+	if (!Exists(folder + "settings.txt") && (Exists(folder + "runtime/ps2n-wizard") || Exists(folder + "update/moves.txt")))
+		return StartPs2Native(folder, argc, argv);
 
 	// Nothing left to compile when the game starts (docs/adr/0040): what its
 	// sessions met for the first time is compiled first, in ps2n-remake's

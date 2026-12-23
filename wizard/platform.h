@@ -10,11 +10,34 @@
 #pragma once
 
 #include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
 namespace ps2n::wizard::platform
 {
+	// A file deleted, or a folder with all that is in it; true where nothing is
+	// left of it. A link, in the folder or in its own place, goes as the link it is.
+	// (QDir::removeRecursively follows a junction of Windows' and, on both systems,
+	// a link in the folder's own place, and empties the folder it leads to.)
+	inline bool RemoveTree(const QString& path)
+	{
+		const QFileInfo at(path);
+		if (at.isSymbolicLink() || at.isJunction())
+			return QFile::remove(path) || QDir().rmdir(path);
+		if (!at.isDir())
+		{
+			// (Windows does not delete a file that may only be read.)
+			return !at.exists() || QFile::remove(path) ||
+				   (QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteUser) && QFile::remove(path));
+		}
+		bool all = true;
+		for (const QFileInfo& entry : QDir(path).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System))
+			all = RemoveTree(entry.absoluteFilePath()) && all;
+		return QDir().rmdir(path) && all;
+	}
+
 #if defined(_WIN32)
 	// A program's file, by its name: "ps2n-host.exe".
 	inline QString Program(const QString& name)

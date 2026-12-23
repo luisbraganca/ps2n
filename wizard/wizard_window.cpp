@@ -4,10 +4,12 @@
 
 #include "game_settings.h"
 #include "opening.h"
+#include "own_settings.h"
 #include "package.h"
 #include "patches.h"
 #include "pipeline.h"
 #include "platform.h"
+#include "self_update_window.h"
 #include "update_window.h"
 
 #include "Settings/SettingsWindow.h"
@@ -32,7 +34,6 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QProcess>
 #include <QtCore/QRegularExpression>
-#include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QFileDialog>
@@ -246,11 +247,10 @@ namespace ps2n::wizard
 				earlier->addWidget(show_earlier);
 				layout->addLayout(earlier);
 				SayEarlier();
-				connect(show_earlier, &QPushButton::clicked, this, [this]() {
-					UpdateDialog dialog(s().kit, this);
-					dialog.exec();
-					SayEarlier();
-				});
+				connect(show_earlier, &QPushButton::clicked, this, [this]() { ShowEarlier(); });
+				// A newer PS2Native (docs/adr/0100).
+				m_newer = new NewerRow(s().kit, this);
+				layout->addWidget(m_newer);
 
 				connect(browse, &QPushButton::clicked, this, [this]() {
 					const QString file = QFileDialog::getOpenFileName(this, tr("The game's disc image"), QString(),
@@ -274,7 +274,32 @@ namespace ps2n::wizard
 
 			bool isComplete() const override { return s().recognized && !s().title.isEmpty(); }
 
+			// The window is shown.
+			void IsThere(bool look)
+			{
+				// (The games' own is the user's to ask for, in the window that offers it.)
+				if (m_newer->WindowIsThere(look) && look && GamesMadeEarlier(s().kit, false) > 0)
+					ShowEarlier();
+			}
+
+			void ShowNewer(const QString& shots, bool automatic)
+			{
+				m_shots = shots;
+				m_automatic = automatic;
+				m_newer->Check(shots, automatic);
+			}
+
 		private:
+			// The window of the games made earlier.
+			void ShowEarlier()
+			{
+				UpdateDialog dialog(s().kit, this);
+				if (!m_shots.isEmpty() || m_automatic)
+					dialog.Check(m_shots, m_automatic);
+				dialog.exec();
+				SayEarlier();
+			}
+
 			void Recognize()
 			{
 				const QString chosen = m_path->text().trimmed();
@@ -388,18 +413,20 @@ namespace ps2n::wizard
 				emit completeChanged();
 			}
 
-			// How many of this folder's games have an earlier PS2Native's programs.
+			// How many of the games it knows have an earlier PS2Native's programs.
 			void SayEarlier()
 			{
-				const int earlier = GamesMadeEarlier(s().kit, QDir(s().kit.root).filePath(QStringLiteral("games")));
+				const int earlier = GamesMadeEarlier(s().kit, true);
 				m_earlier->setText(
 					earlier == 0 ? tr("A game made with an earlier PS2Native can be brought up to date with this one.") :
-					earlier == 1 ? tr("<b>One game in this folder was made with an earlier PS2Native.</b> It can be brought up to date.") :
-								   tr("<b>%1 games in this folder were made with an earlier PS2Native.</b> They can be brought up to date.")
-									   .arg(earlier));
+					earlier == 1 ? tr("<b>One of your games was made with an earlier PS2Native.</b> It can be brought up to date.") :
+								   tr("<b>%1 of your games were made with an earlier PS2Native.</b> They can be brought up to date.").arg(earlier));
 			}
 
 			QLabel* m_earlier;
+			NewerRow* m_newer;
+			QString m_shots; // for checks (ShowNewer)
+			bool m_automatic = false;
 			QLineEdit* m_path;
 			QString m_chosen; // what m_path had when it was last recognized
 			QLabel* m_found;
@@ -447,7 +474,7 @@ namespace ps2n::wizard
 			{
 				if (m_path->text().isEmpty())
 				{
-					const QString last = QSettings(QStringLiteral("PS2Native"), QStringLiteral("Wizard")).value(QStringLiteral("bios")).toString();
+					const QString last = OwnSettings()->value(QString::fromLatin1(kSettingBios)).toString();
 					if (!last.isEmpty() && QFileInfo::exists(last))
 						SetBios(last);
 				}
@@ -469,7 +496,7 @@ namespace ps2n::wizard
 					return;
 				}
 				s().bios = path;
-				QSettings(QStringLiteral("PS2Native"), QStringLiteral("Wizard")).setValue(QStringLiteral("bios"), path);
+				OwnSettings()->setValue(QString::fromLatin1(kSettingBios), path);
 				m_found->setText(tr("%1 (%2).").arg(QString::fromStdString(description), QString::fromStdString(zone)));
 				emit completeChanged();
 			}
@@ -974,6 +1001,16 @@ namespace ps2n::wizard
 		if (automatic)
 			connect(dialog, &QDialog::finished, this, []() { QApplication::exit(0); });
 		dialog->open();
+	}
+
+	void WizardWindow::IsThere(bool look)
+	{
+		static_cast<GamePage*>(page(kGamePage))->IsThere(look);
+	}
+
+	void WizardWindow::ShowNewer(const QString& shots, bool automatic)
+	{
+		static_cast<GamePage*>(page(kGamePage))->ShowNewer(shots, automatic);
 	}
 
 	void WizardWindow::Prepare(const QString& image, const QString& bios, const QString& shots, bool automatic, int until)

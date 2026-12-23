@@ -29,15 +29,18 @@
 // (work/stop-profile), what it did kept.
 //
 //   ps2n-remake [--before-play] [<the game's folder>]      by default the folder it is in
-//   ps2n-remake --paused [<the game's folder>]
+//   ps2n-remake --paused | --now [<the game's folder>]
 //
 // It ends with 0 when what there was is compiled, or there was nothing; 3 when
 // it was left for later; 1 when it could not compile, its window having said
 // why. Before the game starts, only 0 lets it start.
 //
 // --paused is the game's runtime having it compile at the menu over the game,
-// while the game waits (docs/adr/0082; RunPaused): no window, what it does
-// written on its output for the runtime, which loads the modules it links.
+// while the game waits (docs/adr/0082; RunWithoutWindow): no window, what it
+// does written on its output for the runtime, which loads the modules it links.
+// --now is the wizard having it compile what the programs it has just brought
+// the folder up to date with change of the game (docs/adr/0100), so that the
+// game's next start does not wait for that: likewise, the wizard showing it.
 
 #include "pipeline.h"
 #include "platform.h"
@@ -446,28 +449,68 @@ namespace
 		return ready.open(QIODevice::WriteOnly) && ready.write(names.toUtf8()) >= 0 && ready.commit();
 	}
 
+	// A folder a later PS2Native's wizard brought up to date (wizard/package.cpp,
+	// BringUpToDate) has this file, with its version, until what the programs it
+	// was given change of its game is compiled again (docs/adr/0072).
+	QString BroughtUpToDate(const QDir& work)
+	{
+		return work.filePath(QStringLiteral("brought-up-to-date.txt"));
+	}
+
+	// Such a folder whose game's code is compiled again for it: its counts are of
+	// the code the earlier programs made, so it counts once more (docs/adr/0048,
+	// docs/adr/0072), which this file says. Nothing compiled again, its counts are
+	// of the code it has.
+	QString CountAgain(const QDir& work)
+	{
+		return work.filePath(QStringLiteral("count-again.txt"));
+	}
+
+	// The folder's counts of how its user plays the game (docs/adr/0045).
+	QString OwnProfile(const QDir& folder)
+	{
+		return folder.filePath(QStringLiteral("captures/profile.profdata"));
+	}
+
+	// A round has found something to compile.
+	void CountOnceMore(const QDir& folder, const QDir& work)
+	{
+		const QString brought_up_to_date = BroughtUpToDate(work);
+		if (!QFileInfo::exists(brought_up_to_date) || !QFileInfo::exists(OwnProfile(folder)))
+			return;
+		QSaveFile again(CountAgain(work));
+		if (again.open(QIODevice::WriteOnly))
+		{
+			again.write(ReadText(brought_up_to_date).toUtf8());
+			again.commit();
+		}
+	}
+
 	// --paused [<the game's folder>]: what a session met compiled at the menu over
-	// the game, while the game waits (docs/adr/0082). The game's runtime starts it
-	// and reads what it writes on its output, a line at a time:
+	// the game, while the game waits (docs/adr/0082). --now [<the game's folder>]:
+	// what is left to compile compiled now, the folder just brought up to date
+	// (docs/adr/0100). The game's runtime, or the wizard, starts it and reads what
+	// it writes on its output, a line at a time:
 	//   stage <what>             what it does now
 	//   progress <done> <total>  the files compiled so far
 	//   ready <folder>           the modules linked there, "ready" written: the
 	//                            runtime loads them, and the launcher puts them in
 	//                            place at the next start, as after a session
 	//   nothing                  the modules have all that the folder's records hold
-	//   later                    stopped (work/stop-paused), what it compiled kept
+	//   later                    stopped (work/stop-paused, work/stop-now), what it
+	//                            compiled kept
 	//   failed <why>             not compiled; work/remake.log says what it did
 	// No window, and never the compile for how the game is played (ADR 0045),
 	// which comes after a session. It ends with 0 (ready, or nothing), 3 (later)
 	// or 1 (failed).
-	int RunPaused(int argc, char* argv[])
+	int RunWithoutWindow(int argc, char* argv[], bool paused)
 	{
 		QCoreApplication app(argc, argv);
 		QString given;
 		const QStringList arguments = QCoreApplication::arguments();
 		for (qsizetype i = 1; i < arguments.size(); i++)
 		{
-			if (arguments[i] != QStringLiteral("--paused"))
+			if (arguments[i] != (paused ? QStringLiteral("--paused") : QStringLiteral("--now")))
 				given = arguments[i];
 		}
 		const QDir folder(QDir(given.isEmpty() ? QCoreApplication::applicationDirPath() : given).absolutePath());
@@ -488,7 +531,8 @@ namespace
 			log.write((QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss  ")) + text + QLatin1Char('\n')).toUtf8());
 			log.flush();
 		};
-		say(QStringLiteral("at the menu over the game, which waits (docs/adr/0082)"));
+		say(paused ? QStringLiteral("at the menu over the game, which waits (docs/adr/0082)") :
+					 QStringLiteral("brought up to date by PS2Native's wizard, which waits (docs/adr/0100)"));
 
 		QLockFile lock(work.filePath(QStringLiteral("remake.lock")));
 		lock.setStaleLockTime(0);
@@ -516,13 +560,15 @@ namespace
 		}
 		const QString modules =
 			work.filePath(QStringLiteral("next-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
-		const QString stop = work.filePath(QStringLiteral("stop-paused"));
+		const QString stop = work.filePath(paused ? QStringLiteral("stop-paused") : QStringLiteral("stop-now"));
 		QFile::remove(stop);
 
 		ps2n::wizard::Pipeline pipeline;
 		bool stopped = false;
 		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::newCode, &app,
 			[&]() { say(QStringLiteral("new code met: compiling it into %1").arg(QDir::toNativeSeparators(modules))); });
+		if (!paused)
+			QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&]() { CountOnceMore(folder, work); });
 		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::stage, &app, [&](const QString& what) {
 			say(what);
 			tell(QStringLiteral("stage ") + what);
@@ -543,6 +589,8 @@ namespace
 			if (pipeline.nothingNew())
 			{
 				say(QStringLiteral("nothing new: the modules have all the records met"));
+				if (!paused)
+					QFile::remove(BroughtUpToDate(work));
 				tell(QStringLiteral("nothing"));
 				app.exit(0);
 				return;
@@ -557,15 +605,18 @@ namespace
 				app.exit(1);
 				return;
 			}
-			say(QStringLiteral("ready: the game loads them at the menu, and its next start puts them in place"));
+			say(paused ? QStringLiteral("ready: the game loads them at the menu, and its next start puts them in place") :
+						 QStringLiteral("ready for the game's next start"));
+			if (!paused)
+				QFile::remove(BroughtUpToDate(work));
 			tell(QStringLiteral("ready ") + QDir::toNativeSeparators(modules));
 			app.exit(0);
 		});
 
-		// Cancel at the menu: what was compiled stays (objects newer than their
-		// sources are not compiled again), what was being linked goes with the
-		// round, and the compile after the session, or before the next start,
-		// does the rest.
+		// Cancel at the menu, Stop in the wizard: what was compiled stays (objects
+		// newer than their sources are not compiled again), what was being linked
+		// goes with the round, and the compile after the session, or before the
+		// next start, does the rest.
 		QTimer watch;
 		QObject::connect(&watch, &QTimer::timeout, &app, [&]() {
 			if (stopped || !QFileInfo::exists(stop))
@@ -573,7 +624,8 @@ namespace
 			stopped = true;
 			pipeline.cancel();
 			QFile::remove(stop);
-			say(QStringLiteral("left for later at the menu: the game compiles it after the session, or before it next starts"));
+			say(paused ? QStringLiteral("left for later at the menu: the game compiles it after the session, or before it next starts") :
+						 QStringLiteral("left for later in the wizard: the game compiles it before it next starts"));
 			tell(QStringLiteral("later"));
 			app.exit(3);
 		});
@@ -592,11 +644,12 @@ namespace
 
 int main(int argc, char* argv[])
 {
-	// Compiling at the menu over the game: no window (RunPaused).
+	// Compiling at the menu over the game, or for the wizard: no window.
 	for (int i = 1; i < argc; i++)
 	{
-		if (std::strcmp(argv[i], "--paused") == 0)
-			return RunPaused(argc, argv);
+		const bool paused = std::strcmp(argv[i], "--paused") == 0;
+		if (paused || std::strcmp(argv[i], "--now") == 0)
+			return RunWithoutWindow(argc, argv, paused);
 	}
 
 	QApplication app(argc, argv);
@@ -679,11 +732,11 @@ int main(int argc, char* argv[])
 
 	const QString log_path = QDir::toNativeSeparators(QStringLiteral("work/remake.log"));
 	CompileWindow window(recipe.title, OwnIcon());
-	// A folder a later PS2Native's wizard brought up to date (wizard/package.cpp,
-	// BringUpToDate, which leaves this file with its version) compiles again
+	// A folder a later PS2Native's wizard brought up to date compiles again
 	// before it next starts what the programs it was given change of its game
-	// (docs/adr/0072): the window says that, once.
-	const QString brought_up_to_date = work.filePath(QStringLiteral("brought-up-to-date.txt"));
+	// (docs/adr/0072), where the wizard has not had it do so already (--now): the
+	// window says that, once.
+	const QString brought_up_to_date = BroughtUpToDate(work);
 	if (before_play && QFileInfo::exists(brought_up_to_date))
 	{
 		const QString version = ReadText(brought_up_to_date).trimmed();
@@ -743,7 +796,7 @@ int main(int argc, char* argv[])
 	const QDir count_dir(work.filePath(QStringLiteral("count")));
 	const QString counted = count_dir.filePath(QStringLiteral("profile.profdata"));
 	const QString count_failed = count_dir.filePath(QStringLiteral("failed.txt"));
-	const QString own_profile = folder.filePath(QStringLiteral("captures/profile.profdata"));
+	const QString own_profile = OwnProfile(folder);
 	ps2n::wizard::Pipeline counting;
 	ps2n::wizard::Pipeline profiled;
 	QProcess* runner = nullptr;
@@ -753,11 +806,7 @@ int main(int argc, char* argv[])
 	bool profiling = false;
 	QTimer stop_watch;
 
-	// A folder brought up to date (wizard/package.cpp, BringUpToDate) whose game's
-	// code was compiled again for it: its counts are of the code the earlier
-	// programs made, so it counts once more (docs/adr/0048, docs/adr/0072), which
-	// this file says. Nothing compiled again, its counts are of the code it has.
-	const QString count_again = work.filePath(QStringLiteral("count-again.txt"));
+	const QString count_again = CountAgain(work);
 
 	// Once for a game, after a session, and once more after its folder was
 	// brought up to date: not when it has its counts, nor when they could not
@@ -848,16 +897,7 @@ int main(int argc, char* argv[])
 		say(QStringLiteral("new code met: compiling it into %1").arg(QDir::toNativeSeparators(modules)));
 		window.Bring();
 	});
-	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&]() {
-		if (!QFileInfo::exists(brought_up_to_date) || !QFileInfo::exists(own_profile))
-			return;
-		QSaveFile again(count_again);
-		if (again.open(QIODevice::WriteOnly))
-		{
-			again.write(ReadText(brought_up_to_date).toUtf8());
-			again.commit();
-		}
-	});
+	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&]() { CountOnceMore(folder, work); });
 	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::stage, &app, [&](const QString& what) {
 		say(what);
 		window.Stage(what);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "package.h"
+#include "newer_release.h"
 #include "pipeline.h"
 #include "platform.h"
 #include "recipe.h"
@@ -144,8 +145,9 @@ namespace ps2n::wizard
 
 			// The toolchain, a copy of the kit's own, which the game compiles what
 			// its sessions meet for the first time with (docs/adr/0034); whatever
-			// an older one had goes.
-			QDir(folder.filePath(QStringLiteral("toolchain"))).removeRecursively();
+			// an older one had goes. (Of a link its user put there, to one that
+			// several games share, the link alone.)
+			platform::RemoveTree(folder.filePath(QStringLiteral("toolchain")));
 			QDirIterator tools(toolchain.path(), QDir::Files, QDirIterator::Subdirectories);
 			while (tools.hasNext())
 			{
@@ -242,21 +244,6 @@ namespace ps2n::wizard
 					QStringLiteral("# wrote this when it made the folder or brought it up to date, and tells by it whether a later PS2Native"),
 					QStringLiteral("# has newer ones for it (PS2Native's docs/adr/0048)."), QStringLiteral("version=") + QStringLiteral(PS2N_VERSION),
 					QStringLiteral("programs=") + ProgramsFingerprint(runtime, toolchain)});
-		}
-
-		// 0.2 against 0.10: the numbers between the dots, one after the other.
-		int CompareVersions(const QString& a, const QString& b)
-		{
-			const QStringList as = a.split(QLatin1Char('.')), bs = b.split(QLatin1Char('.'));
-			// (Not std::max: windows.h has a macro of that name.)
-			const qsizetype parts = as.size() > bs.size() ? as.size() : bs.size();
-			for (qsizetype i = 0; i < parts; i++)
-			{
-				const int x = i < as.size() ? as[i].toInt() : 0, y = i < bs.size() ? bs[i].toInt() : 0;
-				if (x != y)
-					return x < y ? -1 : 1;
-			}
-			return 0;
 		}
 
 		// A program of the folder's that is running, by its name; nothing when
@@ -460,7 +447,7 @@ namespace ps2n::wizard
 				programs = value;
 		}
 		// A folder that does not say is an earlier PS2Native's: 0.1's did not.
-		if (!game.version.isEmpty() && CompareVersions(game.version, QStringLiteral(PS2N_VERSION)) > 0)
+		if (!game.version.isEmpty() && CompareVersions(game.version.toStdString(), PS2N_VERSION) > 0)
 			game.programs = GameFolder::Programs::Later;
 		else if (!programs.isEmpty() && programs == ProgramsFingerprint(QDir(runtime), QDir(toolchain)))
 			game.programs = GameFolder::Programs::Current;

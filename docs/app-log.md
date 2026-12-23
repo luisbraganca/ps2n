@@ -16624,3 +16624,292 @@ Done from 17:30 to 17:55 UTC, no game running, the tree differing from
   0.92) with their seconds and its note; the version in the pipeline, the
   metadata and both calls to action; the date at the foot.
   `docs/site/README.md` says where each comes from.
+
+## PS2Native brings itself up to date (ADR 0100)
+
+The maintainer's question of 2026-12-23, with 0.14 published: "Should we add
+on-the-fly upgrades for both the runtime and the wizard?" The session proposed
+one mechanism in the wizard, which updates the games too, and nothing of it in
+a game's own programs; their answer: "1. Yes 2. Each time it opens. 3. Yes."
+ADR 0100 has how it is read and the session's choices, docs/development.md,
+"PS2Native bringing itself up to date", how it works and is checked. Built and
+tried the same day, in no release yet.
+
+### What was built (2026-12-23)
+
+- **The wizard** asks GitHub for the list of the releases each time it opens
+  (`wizard/newer_release.h`), says in its first step when a newer one is out,
+  and at a click fetches this system's file with PCSX2's own downloader, as it
+  does PCSX2's archive of patches, holds it to its size and SHA-256, and
+  unpacks it into `update\new` with the system's `tar`
+  (`wizard/self_update.cpp`, `self_update_window.cpp`). A checkbox there
+  switches the looking off. No new dependency.
+- **PS2Native's launcher,** on both systems, puts it in place before it starts
+  the wizard, by changing the names of its seven parts, all or none
+  (`wizard/put_in_place.h`, its rules apart from the disk they act on), and
+  puts the earlier one back where the new wizard ends before its window is
+  there.
+- **The window of the games made earlier** compiles each game it brings up to
+  date there and then, by the game's own `ps2n-remake --now`, with its progress
+  and a Stop, and remembers the folders added to it. It opens by itself once
+  after such an update.
+- **`version.txt`** at the root of PS2Native's folder (`kit.ps1`, `kit.sh`),
+  and a part `update` of both release scripts.
+
+### What was found while it was tried (2026-12-23)
+
+Each by a case of the trial below or by a test, and corrected:
+
+- **Windows moves a folder whose programs run.** The runtime's folder went away
+  from under a second open window of the wizard. Only a file open in a folder
+  keeps Windows from moving it, so both systems look first for a program of
+  `runtime` or `toolchain` that runs.
+- **Two starts at once undid each other's moves:** a user who starts PS2Native
+  again while the first start waits for the wizard to close. A test with two
+  starts at once, written for it, left a folder with parts of both versions in
+  13 of its 30 rounds; with one start at a time let into the folder, by a file
+  it holds open until it ends, in none.
+- **On Linux a start cut short could not be taken back** where `runtime` had
+  just been moved out: the launcher needs Qt's libraries, which are in it. Its
+  search path has `update/old/runtime` too now.
+- **On Linux the file came at 7 MB a second** from a server on the same
+  computer. PCSX2's downloader takes 16 KB each time it is asked there, and was
+  asked every 2 ms; asked again at once while there is more, the whole update
+  took 10 s where it had taken 36.
+- **A check that named no file for the wizard's settings** used its user's own,
+  and `--updates --auto` would have brought up to date the folders they had
+  added. Each check has a file of its own now.
+- **Two of the first code's own mistakes:** a list read inside the arguments of
+  a call, whose order C++ leaves open; and the downloaded file's memory kept
+  while it was unpacked.
+
+And, with everything above corrected and every case passing, by reading the
+code once more for what could go wrong in someone else's folder; each was shown
+by a new case before it was corrected:
+
+- **It deleted what was its user's.** A folder of their own named `update` was
+  emptied as the wizard opened. PS2Native's own has a file in it now that says
+  so (`about-this-folder.txt`): one without it is not read, changed or deleted,
+  and Install says that it is in the way.
+- **It emptied folders elsewhere.** Where `toolchain` or `licences` was a
+  junction of Windows' to a folder on another drive, the clean-up after the
+  update went through it: Qt's `QDir::removeRecursively` does, wherever in the
+  folder the junction is, and on both systems through a link in the folder's own
+  place (tried by itself: none of 5 files left). A link is deleted as the link
+  it is now (`RemoveTree` in `wizard/platform.h`).
+- **The same in every release so far, with a game's `toolchain`,** where its
+  user had made it a link to one that several games share: making the game again
+  (since 0.1) or bringing it up to date (since 0.2). Tried with 0.14 as
+  published: on Windows the shared one had 333 files before and none after; on
+  Linux it was this version's after, through the link, and a file of its user's
+  own in it was gone. The game gets one of its own now, and the shared one is
+  left as it is.
+- **The check itself was wrong first:** on Windows it miscounted, and would have
+  said so of a whole folder too. That came out when it went on saying it with the
+  correction in; only then was 0.14 tried by itself.
+
+### The exchange made anew (2026-12-23)
+
+The exchange itself was then read by a second reviewer, another agent the session
+gave the code and none of what had been concluded of it. Eight findings, each
+held to the code, most of them of one cause: the exchange counted as over with
+its last move, and what comes after, the newer one's wizard coming up or the
+earlier one put back, was written down nowhere.
+
+- **A newer one that hung before its window** was put back by no start.
+- **Putting the earlier one back,** where it was cut short or a file of it was
+  held, left parts of both versions for good, and a wizard was started from
+  them.
+- **It counted as done** where a part of the earlier one, or the list of the
+  moves, was missing or could not be read.
+- **It asked for no running program,** as putting the newer one in place does,
+  and a second start went on beside the first after 40 s.
+- **On Linux,** a launcher started by a program that ignores how those it starts
+  end passed that on, and took every end for a good one. So does 0.14's as it
+  was published, and those before it by reading: a game whose runtime ended with
+  1 ended without a word there, and says why now.
+
+`update\moves.txt` is there now from before the first move until the newer one's
+window is up, and while it is, the next start takes the moves back first and
+starts nothing until it has (docs/development.md has the rule). The whole of a
+start is in `wizard/put_in_place.h`, for both launchers, where the unit tests
+reach it. Reading the box it shows then found its words to say the opposite of
+what was meant; they were written again.
+
+### Read a third time (2026-12-23)
+
+The exchange made anew was read by a third reviewer, one more agent given it in
+the same way. What it found, each held to the code first:
+
+- **A PS2Native unpacked over the folder by hand,** as anyone may do whose update
+  did not finish, could leave parts of two versions for good: what had been moved
+  was put back over it, or what waited, written over in part, was put in place. A
+  test that unpacks one after every step of a start left 83 such folders with the
+  rules as they were. `version.txt` is moved last now, so that it says the newer
+  version only once all the rest is in, and what waited is dropped once a later
+  start has taken moves back.
+- **"What is new" kept the update out on Windows:** the browser it opens began in
+  the wizard's folder, `runtime`, and Windows moves no folder a program is in. The
+  wizard works in PS2Native's own folder now.
+- **Started from Windows' taskbar, nothing was put in place,** however often: the
+  taskbar keeps the program whose window it is, the wizard, and not its launcher.
+  Such a wizard now starts the launcher and ends, where something waits for it.
+- **The newer version unpacked by hand while it waited** was then said not to have
+  been installed. Nothing is said now.
+- **On Linux a second start opened the earlier wizard** from `update/old`: a
+  program is told there where its file has been moved to since. A launcher in
+  `update/old` knows PS2Native's folder now, which also closes the gap a cut
+  between the launcher's own two moves had left: the one there can be started.
+- **What the system could not tell,** as of a folder on a network that does not
+  answer for a moment, counted as being there.
+- **The newer one's wizard did not look for its launcher** among the programs it
+  asks for before it counts as up.
+
+Two were left: two open windows may both offer the newer one, and Install in the
+second then fetches it again; and on a drive whose file system keeps no journal,
+as most USB sticks, one pulled out among the moves may have lost what was moved.
+
+**Running every case again then found one more,** of the new rule's own making. A
+file of the folder open in another program had always meant that the newer one
+waits for the next start; now and then it was gone, had to be fetched again, and
+its user read that putting it in place had been cut short. The rule dropped what
+waited whenever moves were taken back in a further try, by the same start too,
+whose own could not go back at once. The real code on a folder of its own showed
+why they could not: Windows had a file of `runtime` open for a moment 1.7 s after
+the wizard had run from there. A start takes back its own moves itself now, for
+as long as it waits, and keeps what waits. A test lets any two steps fail for a
+moment: 135 pairs of them lost the newer one with the rule as it was, none of 547
+does now. And the real code was run by itself with another program opening files
+of what is moved for a moment, again and again: with the rule as it was the newer
+one was lost at the third of twelve tries, and with the present one it was there
+after all of them. A case of the trial does that to PS2Native itself.
+
+### The trial (2026-12-23)
+
+On copies in `build\measure\su100` (`~/ps2n/build/measure/su100` inside WSL),
+from folders made of this tree: the earlier PS2Native its folder with
+`version.txt` said to be 0.13 and files of a user's in it, the newer one the
+same folder as 0.14, packed as a release. Each case starts from a copy of its
+own, through the launcher and the window's own buttons, on the hidden desktop
+(Windows) or Qt's offscreen one (Linux), and ends with every file of the folder
+compared by its SHA-256 with one of the two and the user's with what they were:
+44 cases on Windows and 42 inside WSL, all of them with the final code.
+
+| What | What came of it |
+|---|---|
+| The whole way; in a folder whose path has spaces, brackets and letters of other alphabets; from a web server that sends on to another address; fetched without a window | the newer one: the whole way 8 s on Windows and 11 s inside WSL, the check's own pauses among them |
+| Another file than the list says; half of it; a file that is no archive; 0.14 as it was published, which has no `version.txt`; a connection cut, a file that is not there, a server that stops sending | refused, nothing changed, nothing left behind |
+| No connection; an answer that is no list; too many requests; no release; one without a SHA-256 | nothing said as it opens; the last named with its page |
+| Cancelled while it fetches, and while it unpacks | nothing changed, nothing left behind |
+| Another window of PS2Native open; a file of the folder open in another program (Windows) | nothing moved, said why; the next start puts it in place |
+| Two starts at once; two windows that fetch at once | one works, the other waits for it, or says so |
+| Files of what is moved open for a moment in another program, again and again, and one for good (Windows) | the newer one waits still, after each of three starts; with that one let go of, it is put in place among the others |
+| Started from `runtime` itself, as from Windows' taskbar; the same with another window open | put in place; with the other window open nothing is moved, and it says so within seconds |
+| `runtime` moved elsewhere while the wizard runs, started either way (Windows) | it can be; not while another program is in it |
+| Cut short after 1, 5, 7, 8, 9 and all 10 of the moves (the folder left as the launcher leaves it then) | the next start takes them back and says that it was not installed; installed again it is put in place. After 7, between the launcher's own two moves, the one in `update\old` is started |
+| Either version unpacked over the folder by hand, after 5 or 9 of the moves; the newer one while it waits | the one that was unpacked, whole, and nothing said |
+| A newer one whose wizard ends at once; one with a library missing; one that has lost the compiler since it was unpacked; started by a program that ignores how those it starts end (Linux) | the earlier one put back, and says why |
+| One whose wizard runs and never shows a window | left alone; PS2Native started again beside it moves nothing and says in a box that it runs; once it is gone, the next start puts the earlier one back |
+| The computer switched off as the newer one's wizard starts (launcher and wizard stopped there) | the next start puts the earlier one back |
+| A file of the earlier one held while it is put back | nothing is started, at that start and the next, and a box names the file; a wizard started by hand from what is there leaves all to its launcher; the file let go of, the start under way puts the rest back |
+| Another version unpacked by hand over a newer one that hung | it stays |
+| The user's own folder named `update`; `toolchain` and `licences` linked to folders elsewhere; a game's `toolchain` linked to a shared one | left as they were, every file |
+| The launcher's box with its own runtime folder moved (Linux) | shown, with Qt's plugins from where the runtime is then |
+| A folder nothing can be written in | said so, nothing changed |
+| A computer without `tar`, or on Linux without `xz` | named what is missing, nothing changed |
+| A check without a settings file of its own | its user's settings neither read nor written |
+
+As its user has it, on Windows, with none of a check's options, its window read
+and clicked from outside (`hand.ps1`):
+
+- **By hand, the releases taken from a folder:** the first step says that 0.14
+  is out; with the box off it does not look at its next start, and on again it
+  looks at once; Install and then Later leave the newer one waiting; PS2Native
+  closed and started again is the newer one, and says so. Closed as soon as it
+  says so, it may leave the launcher that was moved out, which was still ending,
+  in the `update` folder (two times in three): the next opening takes it away.
+- **With nothing given at all,** the folder said to be 0.13: it says from
+  GitHub's own list that 0.14 is out, with its size, and its user's settings
+  are as they were after it closed.
+
+- **From GitHub itself,** 0.14's own file: found, fetched in 3 to 4 s on each
+  system (117 and 147 MB), its SHA-256 the one GitHub gives, and refused after
+  it was unpacked, having no `version.txt`.
+- **What is sent** was read from the socket: `GET`, the address, the server's
+  name and `User-Agent: PS2Native`; `Connection: Keep-Alive` on Windows,
+  `Accept: */*` on Linux.
+- **What the wizard unpacks carries no mark of a download** (Windows' stream
+  `Zone.Identifier`, which a browser gives a file): Windows does not ask about
+  an unknown publisher when it is started, as it may after a download by hand.
+
+With a real game, copies of the Jak and Daxter that 0.14's release check made
+and, for the counts of play, of a measurement folder's (nine cases on Windows,
+two on Linux):
+
+- **A newer PS2Native with a header of the game's code changed:** the window of
+  the games opened after the update, and brought the game up to date and
+  compiled it, 398 of its 436 files looked at (58 s in all, with another case
+  running; 53 s inside WSL). Its next start had nothing left to compile. Its
+  memory cards, settings and records were as they had been.
+- **One that changes nothing of the game's code:** 13 s in all, nothing
+  compiled.
+- **Stopped, the window closed, the game started meanwhile:** what was compiled
+  is kept, and the game's own start compiles the rest first (29 s after a stop
+  at some 60 files).
+- **What `--now` compiled runs as the session:** 600 frames, at every one of 12
+  fingerprints.
+- **A folder with counts of play** counts again after its next session where its
+  code was compiled again, and does not where it was not.
+- **A game in a folder the user had added** is found and brought up to date.
+
+### The release's own check (2026-12-23)
+
+- **The scripts' new part, `update`,** rehearsed on both systems with the game
+  0.14's check made (`release.ps1 -Rehearsal -Parts "kit,update"`,
+  `release.sh --rehearsal --parts kit,update`): the download said to be 0.1
+  brought itself up to date with itself, its files then the download's to the
+  byte, the files planted as a user's as they were, no `update` folder left;
+  asked again it was the newest; the game had this version's programs with
+  nothing left to compile; and the start of its session ran again as the
+  session. With the final code: on Windows in 20 s, 900 frames at every one of
+  18 fingerprints; inside WSL in 18 s, 600 frames at every one of 12.
+- **Two harder cases** (`relcheck.ps1`, Windows): a release before that updates
+  itself, said to be 0.13, given a download that changes the game's code: the
+  game compiled in the window, 46 s in all, nothing left to compile before its
+  next start, the rest as above. And a download whose wizard ends at once: the
+  part reported it and ended with 1, the earlier PS2Native put back.
+- **The part's own wait was wrong at first.** It waits until no program of the
+  folder runs any more, each of them starting the next before it ends; one that
+  ended while the list of programs was read was missed, and the next was not in
+  that list yet. An error in the log of a rehearsal that had passed showed it.
+  Tried on chains of such programs (`wait-ended.ps1`, `wait-ended.sh`), it ended
+  too early in 5 of 16 on Windows and in 6 of 12 inside WSL; now that none has to
+  be found twice in a row, in none.
+
+### Every test (2026-12-23)
+
+- **`unit/wizard`** has 49 tests, 32 of them new: a newer release told from the
+  list, whatever its order; every step of a start failing, once, two of them, or
+  for good; the computer switched off at every step of a start and at every step
+  of the one after it, for each way the newer one's wizard can behave, and the
+  third start whole each time (1,659 of them); a look that cannot be told at each
+  place one is made (3,480); each of three versions unpacked by hand after every
+  step (2,472); the same on a disk; two starts at once, 30 rounds.
+- **Those tests were themselves tried:** the rules broken on purpose, one at a
+  time, in 29 ways, and each is noticed. Two were not at first and got a test of
+  their own; another showed a check that did nothing, which was taken out.
+- **All of them, with the final code,** passed: 1,802 in the development trees on
+  both systems, 1,884 (Windows) and 1,883 (Linux) in the trees a release is made
+  from, none skipped, none disabled, as many as 0.14 had; and the tools' own
+  unit tests, 4 on each.
+
+### What is left (2026-12-23)
+
+- **Two versions that really differ** have not been tried: no release has this
+  yet. The release after the first with it is the first such, and its scripts
+  try it.
+- **PCSX2's archive of patches on Linux** (2.2 MB, `wizard/patches.cpp`) is
+  fetched with the same downloader asked every 50 ms: by the rule found above
+  about 7 s, whatever the connection. Not measured, and left as it is.
+- **The trial's folders,** `build\measure\su100` and its counterpart inside WSL,
+  hold copies of a game's folder: for the maintainer to have deleted.

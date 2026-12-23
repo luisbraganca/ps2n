@@ -53,21 +53,21 @@ be moved or copied whole; work\, the generated code, can be deleted (the next
 compile then compiles everything again). It holds code translated from your
 game and your BIOS: it is yours alone, not to be given to anyone.
 
-A game's first session can be slower than the console wherever it meets code
-no compile has seen: the vector units' and the I/O processor's code, and the
-code a game loads from its own data rather than from an executable on the disc
-(Gran Turismo 3 does). While the game runs such code, a notice in the top left
-corner of its picture says so for a few seconds. The session writes that code
-down, and when you close the game's window the game compiles it itself, with
-the toolchain in its folder, in a small window that says how far it has got: a
-few minutes, every processor at work. From its next start the game has it.
-"Later", or closing that window, stops the compile, what it compiled kept; the
-game never starts with anything left to compile, so its next start compiles
-the rest first, in the same window, and the game starts when that is done
-(Later there leaves it unstarted). A session that met nothing new compiles
-nothing and shows nothing. Making the game again with PS2Native.exe from the
-same disc image compiles it too, and keeps the folder's settings, its memory
-cards and its sessions.
+A game's first session can be slower than the console wherever it meets code no
+compile has seen: the vector units' and the I/O processor's code, and the code
+a game loads from its own data rather than from an executable on the disc (Gran
+Turismo 3 does). Where the game falls behind the console's pace while it runs
+such code, a notice in the top left corner of its picture says so. The session
+writes that code down, and when you close the game's window the game compiles
+it itself, with the toolchain in its folder, in a small window that says how
+far it has got: a few minutes, every processor at work. From its next start the
+game has it. "Later", or closing that window, stops the compile, what it
+compiled kept; the game never starts with anything left to compile, so its next
+start compiles the rest first, in the same window, and the game starts when
+that is done (Later there leaves it unstarted). A session that met nothing new
+compiles nothing and shows nothing. Making the game again with PS2Native.exe
+from the same disc image compiles it too, and keeps the folder's settings, its
+memory cards and its sessions.
 
 Once for a game, after a session of at least 3 minutes, the game also compiles
 itself for how you play it, in the same window: the first 3 minutes of that
@@ -76,16 +76,31 @@ and the game is compiled again with what was counted (several minutes, every
 processor at work). Later there puts it off to the end of another session; it
 never keeps the game from starting.
 
+PS2Native brings itself up to date, at your word. Each time PS2Native.exe opens
+it asks GitHub for the list of PS2Native's releases, and says in its first step
+when a newer one is out. The request says nothing of you, your computer or your
+games (GitHub sees the internet address it comes from, as for any page there),
+and "Look for a newer PS2Native each time this opens", in that step, switches it
+off. Install fetches that release's download, holds it to the size and the
+SHA-256 GitHub gives for it, and unpacks it into update\ in this folder (about
+0.7 GB of free disk while it does). Restart now, or the next start, puts it in
+the place of this one: runtime\, toolchain\ and licences\ whole, and the files
+beside them, make-game.ps1 and this one too. Keep nothing of your own in those.
+Your games, patches\ and anything else of yours in this folder stay as they are,
+and where the newer one does not come up, this one is put back. A game never
+looks for anything newer itself. version.txt says which PS2Native this is.
+
 A game made with an earlier PS2Native keeps the programs it was made with: its
-folder has its own copy of them. To bring it up to date, start this
-PS2Native.exe and choose "Games made earlier..." in its first step. It lists
-the games in this folder's games\, and those of any folder you add (the earlier
-PS2Native's folder, or a game's folder wherever it is), and gives those you
-tick this version's programs: the runtime, the launcher and the toolchain. What
-they change of the game is compiled again before it next starts, which can take
-a few minutes, and can be nothing; its saves, its settings and its sessions stay
-as they are. programs.txt in a game's folder says which PS2Native's its programs
-are.
+folder has its own copy of them. "Games made earlier..." in the first step, which
+opens by itself once after PS2Native was brought up to date, lists the games in
+this folder's games\ and those of any folder you add (an earlier PS2Native's
+folder, or a game's folder wherever it is), and gives those you tick this
+version's programs: the runtime, the launcher and the toolchain. What they
+change of a game is compiled again there and then, one game after the other,
+which can take a few minutes for each, and can be nothing; what you stop, the
+game compiles before it next starts. Its saves, its settings and its sessions
+stay as they are. programs.txt in a game's folder says which PS2Native's its
+programs are.
 
 In the window: the keyboard and the first controller play; F11 or Alt+Enter
 covers the screen, where the pointer hides once it is still or clicked, until

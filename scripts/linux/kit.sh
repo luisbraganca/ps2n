@@ -19,6 +19,10 @@
 #                LLVM's llvm-profdata and profile runtime, and
 #                runtime/module_counts.cpp
 #   licences/    the licence of everything the folder carries
+#   version.txt  which PS2Native it is, which the wizard and PS2Native read when
+#                they bring the folder up to date by themselves (docs/adr/0100;
+#                wizard/put_in_place.h, which has what of this folder an update
+#                takes the place of: what is added to its root here is added there)
 #
 # The libraries: PCSX2's dependencies (built by PCSX2's own script into
 # deps/linux-x64), and those of this system's that a desktop Linux may not
@@ -100,7 +104,7 @@ for tool in patchelf ldd readelf strip dpkg-query curl sha256sum xz; do
 	fi
 done
 
-rm -rf "$out/runtime" "$out/toolchain" "$out/licences" "$out/PS2Native" "$out/qt.conf" "$out/README.txt"
+rm -rf "$out/runtime" "$out/toolchain" "$out/licences" "$out/PS2Native" "$out/qt.conf" "$out/README.txt" "$out/version.txt"
 mkdir -p "$out/runtime" "$out/toolchain" "$out/licences"
 runtime="$out/runtime"
 toolchain="$out/toolchain"
@@ -201,6 +205,9 @@ for plugin in "${qt_plugins[@]}"; do
 done
 patchelf --set-rpath '$ORIGIN:$ORIGIN/runtime' "$runtime/ps2n-launcher"
 cp "$runtime/ps2n-launcher" "$out/PS2Native"
+# (An update cut short may have left the runtime moved out, wizard/put_in_place.h: the launcher, which
+# takes it back, finds its libraries there too.)
+patchelf --set-rpath '$ORIGIN:$ORIGIN/runtime:$ORIGIN/update/old/runtime' "$out/PS2Native"
 printf '[Paths]\nPlugins = runtime/qt/plugins\n' > "$out/qt.conf"
 
 # ---- the toolchain ----------------------------------------------------------------------------------
@@ -538,6 +545,7 @@ $ubuntu_list
 EOF
 
 cp "$root/scripts/linux/kit/README.txt" "$out/README.txt"
+printf '%s\n' "$version" > "$out/version.txt"
 
 echo "The folder is ready in $out:"
 du -sh "$runtime" "$toolchain" "$out" | sed "s|$root/||"
@@ -558,6 +566,6 @@ fi
 if [ "$archive" = 1 ]; then
 	jobs="$(( ($(nproc) + 1) / 2 ))"
 	tar -C "$(dirname "$out")" --exclude="$(basename "$out")/games" --exclude="$(basename "$out")/patches" \
-		-cf - "$(basename "$out")" | xz -T "$jobs" -6 > "$out.tar.xz"
+		--exclude="$(basename "$out")/update" -cf - "$(basename "$out")" | xz -T "$jobs" -6 > "$out.tar.xz"
 	echo "Archived: $out.tar.xz ($(du -h "$out.tar.xz" | cut -f1))"
 fi

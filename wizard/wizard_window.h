@@ -71,6 +71,17 @@ namespace ps2n::wizard
 		// those ticked brought up to date, saved again, and the wizard closed.
 		void ShowUpdates(const QString& add, const QString& shots, bool automatic);
 
+		// The window is shown: the first step says what there is to say of a newer
+		// PS2Native (self_update_window.h, docs/adr/0100), and with `look` looks for
+		// one, where the user has not switched that off. After an update the user had
+		// it make, the window of the games made earlier opens, where there are any.
+		void IsThere(bool look);
+
+		// For checks: what the first step says of a newer PS2Native saved as a
+		// picture into `shots` once it has looked; and with `automatic` what it
+		// offers done, each window saved, and the wizard closed.
+		void ShowNewer(const QString& shots, bool automatic);
+
 	private:
 		State m_state;
 	};

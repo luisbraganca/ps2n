@@ -26,6 +26,7 @@ step: they describe the scripts that came into the repository then.
 | Change the website or the README | [The website](#the-website) |
 | Run anything long on a computer someone may be playing on | [Batches on a computer someone is playing on](#batches-on-a-computer-someone-is-playing-on) |
 | Know what an update has a game compile again; change what a game is made with | [What an update compiles again](#what-an-update-compiles-again) |
+| Change how PS2Native finds and installs a newer version of itself; add something to its folder's root | [PS2Native bringing itself up to date](#ps2native-bringing-itself-up-to-date) |
 | Give the maintainer's game folders new programs | [The maintainer's game folders brought up to date](#the-maintainers-game-folders-brought-up-to-date) |
 | Measure speed against stock PCSX2 | [Compiled games timed against stock PCSX2](#compiled-games-timed-against-stock-pcsx2) |
 | Make a release | [A release](#a-release) |
@@ -83,7 +84,9 @@ wizard/                   ps2n-wizard, the application a game is made with (Phas
                           its five steps (wizard_window.cpp), the recompile (pipeline.cpp), the game's folder
                           (package.cpp), PCSX2's archive of patches fetched or given where PCSX2 is not installed
                           (patches.cpp; step P4.8), the games made with an earlier PS2Native brought up to date
-                          (update_window.cpp; ADR 0048); what a game's modules are made with, told by contents
+                          (update_window.cpp; ADR 0048), and PS2Native itself: a newer release found, fetched and
+                          put in place by its launcher (newer_release.h, self_update.cpp, self_update_window.cpp,
+                          put_in_place.h; ADR 0100); what a game's modules are made with, told by contents
                           (toolchain.cpp, include_closure.h; ADR 0072), and how they are made, as make.txt says
                           (recipe.cpp); and ps2n-remake (remake_main.cpp; step P4.6, ADR 0034), the same
                           recompile in a small window of its own, with which a game's folder compiles what its
@@ -98,7 +101,8 @@ wizard/                   ps2n-wizard, the application a game is made with (Phas
 tests/unit/               unit tests of the build-time tools, and of rules that need nothing of PCSX2 (host_tests.cpp:
                           when the pointer hides over a game, host/pointer_hiding.h, and when the notice of new code
                           shows, host/new_code_notice.h; wizard_tests.cpp: what a file of C++ includes,
-                          wizard/include_closure.h, and which records of sessions a compile merges, wizard/merge_plan.h)
+                          wizard/include_closure.h, which records of sessions a compile merges, wizard/merge_plan.h,
+                          and how a newer PS2Native is told and put in place, wizard/newer_release.h, put_in_place.h)
 tests/module/             what a module defines for itself, tested (stack_probe.cpp: its __chkstk)
 tests/disc/               a small disc of our own in three formats, for the runtime's reading of a disc (disc/formats)
 tests/                    CTest registration for programs booted on the core, the driver script, the recorded
@@ -548,14 +552,24 @@ own `games` and of any folder added, and gives those ticked this
 PS2Native's runtime, launcher and toolchain; `programs.txt` in a game's
 folder says which PS2Native's its programs are (the version, and a
 fingerprint of the runtime and toolchain they were copied from; a folder
-`make-game.ps1` made says nothing, and is listed as an earlier one's). The
-folder's own recompile then compiles again before its next start what the
-newer programs change of the game (ADR 0072), saying why
-(`work\brought-up-to-date.txt`), and, where that is the game's own code and
-the folder had its counts, counts once more after a session
-(`work\count-again.txt`). For checks, `ps2n-wizard --update <folder>` does
-it without a window, a line written for each game, and `--updates <folder>
---shots <folder> [--auto]` opens the window and saves it as a picture.
+`make-game.ps1` made says nothing, and is listed as an earlier one's). What
+the newer programs change of the game (ADR 0072) is compiled again there and
+then, one game after the other (ADR 0100), by the folder's own recompile
+without a window (`ps2n-remake --now`, which writes on its output what
+`--paused` does, below), the wizard's window showing how far it has got. Stop,
+or the window closed, asks it to stop (`work\stop-now`), what it compiled
+kept; that, and whatever could not be compiled, the folder compiles before its
+next start, in its own window, saying why (`work\brought-up-to-date.txt`).
+Where that is the game's own code and the folder had its counts, it counts
+once more after a session (`work\count-again.txt`). A folder added in the
+window is remembered (`wizard/own_settings.h`, with whatever else the wizard
+keeps for its user). For checks, `ps2n-wizard --update <folder>` brings folders
+up to date without a window and compiles nothing, a line written for each game,
+and `--updates <folder> --shots <folder> [--auto]` opens the window and saves
+it as a picture, with `--auto` brings what it lists up to date and compiles it.
+What the wizard remembers for its user, the folders they added among it, no
+check reads or writes: each has a file of its own for it, or the one
+`--settings <file>` names.
 
 The wizard plays a new game's opening by itself and compiles what it met
 (ADR 0080; `wizard/opening.cpp`, its rules in `wizard/opening_plan.h` with
@@ -722,6 +736,109 @@ session's new code, which changes only the files of its own code
   knows nothing of the notes compiled it last (`work\objects\toolchain.txt` up to
   0.6, `made-with.txt` with ADR 0072 alone), whatever else is said of its objects
   and its C++ is of those before, and goes.
+
+## PS2Native bringing itself up to date
+
+Each time it opens, the wizard looks whether a newer PS2Native is out, and at
+its user's word fetches it and puts it in its own place
+([ADR 0100](adr/0100-ps2native-brings-itself-up-to-date.md)). A game's own
+programs never do. The rules are apart from what carries them out, so that
+`unit/wizard` holds them:
+
+| File | What it has |
+|---|---|
+| `wizard/newer_release.h` | Which release is newer, from GitHub's list of them, and which of its files is this system's |
+| `wizard/self_update.cpp` | The list and the file fetched with PCSX2's own downloader, held to the size and the SHA-256 in the list, unpacked into `update\new` with the system's `tar`; `ready.txt` written last |
+| `wizard/put_in_place.h`, `put_in_place_disk.h` | The parts of the folder exchanged when PS2Native next starts, by its launcher before the wizard (`host/launcher.cpp`, `wizard/launcher_main.cpp`, which share the whole of it, `Start`): all of them or none, whatever fails and wherever it is cut short. The files of the `update` folder are listed there |
+| `wizard/self_update_window.cpp` | What the first step shows, and the window it is installed in |
+
+- **One rule holds the exchange together: `update\moves.txt`.** While it is
+  there, what is at the folder's root may be parts of both versions, or a newer
+  one that has not come up yet. The next start takes the moves back before
+  anything else, and starts nothing until it has: where it cannot yet, a program
+  of the folder still running or a file held, it says so in a box. The newer
+  one's wizard empties it once its window is there, and then deletes it: from
+  then on there is no way back. What cannot be read, or be told, is never taken
+  for what is not there.
+- **A PS2Native its user unpacks over the folder by hand stays whole,** of
+  whichever version and whatever an update left there. `version.txt` tells it,
+  which is moved last: where it says the newer version and the one that was
+  unpacked is still in `update\new`, no move brought it. And what waited is
+  dropped once a later start has taken moves back, as it may have been written
+  over: it is offered again, and fetched again.
+- **A start that cannot move all of it takes back what it moved itself,** tried
+  again for as long as it waits, and what waits stays for the next one. On
+  Windows that is needed at any time: something there has a file of `runtime`
+  open for a moment, a second or two after a program has run from it.
+- **The wizard leaves to its launcher what waits for that.** One that no
+  launcher started (`PS2N_LAUNCHED` in its environment says that one did), as
+  from Windows' taskbar, which keeps the program whose window it is, starts the
+  launcher and ends, where a newer PS2Native waits or moves are to be taken
+  back. And wherever it was started, the wizard works in PS2Native's own folder
+  and not in `runtime`: what it starts, as a browser, begins there, and Windows
+  moves no folder a program is in.
+- **The launcher watches the newer wizard** for up to a minute. Where it ends
+  before its window is there, the PS2Native that was there is put back, and says
+  why. One that still runs after the minute is left to come up; where it never
+  does, the start after it has ended puts the earlier one back. So that a newer
+  one that lost a program after it was unpacked does not stay, the wizard looks
+  for each program a game is made with before its window (`wizard/main.cpp`).
+- **The `update` folder is PS2Native's own only with `about-this-folder.txt` in
+  it.** One of that name without it is its user's, and nothing in it is read,
+  changed or deleted.
+- **A folder its user may have put a link in, or in its place, is deleted by
+  `platform::RemoveTree`:** the `update` folder's, with what was moved out into
+  it, and a game's `toolchain`. Qt's `QDir::removeRecursively` goes through a
+  junction on Windows, and on both systems through a link in the folder's own
+  place, and empties what it leads to; it is for what a compile makes for itself
+  in a game's `work` and `captures`. `RemoveTree` takes the link away alone.
+- **Nothing is moved while a program of the folder's `runtime` or `toolchain`
+  runs.** Windows moves such a folder all the same, away from under the program
+  (only a file open in it keeps it where it is), so both systems look first. And
+  one start at a time works in the folder: two at once took back each other's
+  moves, and left a folder with parts of both versions (`starting.lock`). A
+  second start waits for the first, two minutes at most, and then says so and
+  starts nothing.
+- **What it takes the place of** is `kOwnParts`, the root of the folder as
+  `kit.ps1` and `kit.sh` make it: what is added there is added to it. Whatever
+  else is in the folder is its user's, and stays.
+- **An earlier PS2Native installs a later one,** so a release keeps: its tag, `v`
+  and the version; its files' names (`ArchiveName`); one folder in them,
+  `PS2Native`, with `version.txt`, the launcher under its name, `runtime` with
+  the wizard, the host and the recompile, and `toolchain`; the `update` folder's
+  files as they are. A release that an earlier PS2Native could not install names
+  its files otherwise: the earlier one then says that it is there, with a button
+  to its page. 0.14 and earlier look for nothing, and are replaced by hand.
+- **On Linux the launcher needs Qt's libraries, which are in `runtime`:** its
+  search path has `update/old/runtime` too, or a start cut short with `runtime`
+  moved out could not be taken back (`kit.sh`).
+- **PCSX2's downloader on Linux** fetches only while it is asked, 16 KB each
+  time: asked every 2 ms it came to 7 MB a second. It is asked again at once for
+  as long as there is more.
+- **One gap is left.** The launcher is moved in two steps, where it changed at
+  all: a computer switched off between them leaves no `PS2Native.exe`
+  (`PS2Native`) at the folder's root. The one in `update\old`, started there,
+  does as well: it knows PS2Native's folder from where it is (`WorksIn`), and
+  takes everything back.
+
+For checks, all on a copy of a PS2Native folder, started through its launcher
+(`PS2Native.exe`, whose options the wizard gets):
+
+    PS2Native.exe --newer [--auto] --shots <folder> --settings <file> --releases <folder>
+    runtime\ps2n-wizard.exe --install --settings <file> --releases <folder>
+
+`--releases` is a folder with a `releases.json` in the form of GitHub's list and
+the files it names, or an address that serves them (whole paths: started again,
+the wizard is in PS2Native's folder). `--newer` saves what the first step says as a
+picture, and with `--auto` presses what it offers: installed, started again, the
+games brought up to date, closed. `--install` fetches and unpacks without a
+window, a line for each step (0: it waits to be put in place; 2: this is the
+newest; 1: it could not). The folder counts as the version its `version.txt`
+says, so a folder made older by hand takes any release. The release scripts'
+`update` part does this with every download ("A release"). What else was tried,
+and what it found, is in [docs/app-log.md](app-log.md), "PS2Native brings itself
+up to date (ADR 0100)": more than 40 cases a system, a fault planted at each
+step. Do as much again after a change to these files or to a launcher.
 
 ## A game compiled into the host
 
@@ -1400,7 +1517,8 @@ through the same parts (`scripts\windows\release.ps1`,
 
 4. **Read both logs.** Every test passes in the trees the downloads are made
    from, none skipped; each download, unpacked, makes a game and runs a session
-   again as itself; a folder of the release before is brought up to date.
+   again as itself; the PS2Native of the release before brings itself up to date
+   with it, and its game; a folder of the release before is brought up to date.
 5. **Time it,** alone on the computer: `time-games.ps1`, and `release.sh
    --parts stock,time`. The copies timed have counts, and captures, of this
    code ("Compiled games timed against stock PCSX2"): made anew after the
@@ -1413,7 +1531,13 @@ through the same parts (`scripts\windows\release.ps1`,
 7. **The draft:** `scripts\windows\release.ps1 -Parts draft`. Nothing is
    public yet.
 8. **Published at the maintainer's word,** by them or by the session: `gh
-   release edit v<version> --draft=false`. The tag is made then.
+   release edit v<version> --draft=false`. The tag is made then. From that
+   moment every PS2Native that opens offers it (ADR 0100). One that has to be
+   held back is made a draft again (`gh release edit v<version> --draft`), at
+   the maintainer's word: by GitHub's documentation its list shows drafts only
+   to those who may write to the repository, so no PS2Native finds it any more.
+   (Not tried here on a release. With only its files taken away it would still
+   be named, as one to install by hand.)
 9. **After it is published:** at the maintainer's word their own PS2Native
    folders are made again from the release's commit (`-Parts theirs`,
    `--parts theirs`) and their game folders brought up to date (`-Parts
@@ -1427,6 +1551,12 @@ through the same parts (`scripts\windows\release.ps1`,
 `-Rehearsal` (`--rehearsal`) goes through it on any tree, into
 `build\release\rehearsal`: it makes no draft and leaves the maintainer's
 PS2Native folder alone.
+
+**What an earlier PS2Native reads of a release stays as it is** (ADR 0100;
+"PS2Native bringing itself up to date", above): the tag, the downloads' names,
+what is at their root, `version.txt`. The scripts' `update` part has the release
+before's own PS2Native install the new one, so `-Earlier` is that release's game
+where its download made it, in `build\release\<version>\check\PS2Native\games`.
 
 What has gone wrong before:
 

@@ -1458,3 +1458,28 @@ word; their eleven game folders took it, each compiling its EE code again
 in 25 to 332 s and running as its session, and 0.13's release files and
 ADR 0097's copies, 65 GB, were deleted, their logs kept. docs/app-log.md,
 "0.14 (ADR 0099)".
+
+**2026-12-23 (ADR 0100).** With 0.14 published, the maintainer asked:
+"Should we add on-the-fly upgrades for both the runtime and the wizard?"
+The session proposed one mechanism in the wizard, which updates the games
+too, and nothing of it in a game's own programs, and built it at their
+"1. Yes 2. Each time it opens. 3. Yes.": the wizard asks GitHub for the
+list of releases each time it opens, a checkbox switching that off, and at
+a click fetches the newer one, holds it to GitHub's SHA-256 and unpacks it;
+the launcher puts it in place at the next start, all of it or none, and the
+earlier one back where the new wizard does not come up; the games are then
+offered, and compiled there and then. Tried on copies, more than 40 cases a
+system with a fault planted at each step, and with a real game on both. The
+trials found that Windows moves a folder whose programs run, that two starts
+at once undid each other's moves, and that a start cut short could not be
+taken back on Linux. Reading it again found that it deleted what was its
+user's in three places, one of them in every release since 0.1 (a game's
+`toolchain` linked to a shared one); another agent, given only the code, that a
+newer version which hung, or an earlier one put back only in part, stayed so;
+and one more, that a PS2Native unpacked by hand over an unfinished update could
+leave parts of two versions. Each was corrected, and the exchange made anew
+around one file that is there until the newer one's window is. Every test
+passed on both systems (1,802 in each development tree, 1,884 and 1,883 in a
+release's), none skipped. In no release yet: 0.14 and earlier look for nothing,
+so the first release with it is still fetched by hand. docs/app-log.md,
+"PS2Native brings itself up to date (ADR 0100)".

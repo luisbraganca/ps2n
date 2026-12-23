@@ -64,7 +64,7 @@ namespace ps2n::host::compile_at_menu
 			return name;
 		}
 
-		// A line the folder's compile wrote (wizard/remake_main.cpp, RunPaused).
+		// A line the folder's compile wrote (wizard/remake_main.cpp, RunWithoutWindow).
 		void Take(const std::string& line)
 		{
 			const auto rest = [&line](size_t from) { return line.size() > from ? line.substr(from) : std::string(); };

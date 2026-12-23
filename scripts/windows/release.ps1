@@ -32,6 +32,17 @@ has gone wrong before.
             date, and a session of that game (-Session) is run again whole
             from the folder made: a first session, what the opening did not
             meet interpreted, and a check, not a timing
+  update    a PS2Native folder bringing itself up to date with this download
+            (docs\adr\0100), as its user has it do: the release before's own,
+            where -Earlier is a game in the folder of one that can, and
+            otherwise this download said to be 0.1. Its wizard finds the
+            release in a list like GitHub's, fetches the download, checks and
+            unpacks it, and is started again; its launcher puts it in place;
+            and the new wizard brings that game (-Earlier) up to date and has
+            it compiled, in its window. The folder is then the download's to
+            the byte, what is the user's in it as it was, nothing is left to
+            compile before the game starts, and the start of the session is
+            run again
   earlier   a copy of that game's folder as the release before made it
             (-Earlier) brought up to date by this download's wizard, compiled
             by its own ps2n-remake --before-play, the start of the session run
@@ -68,7 +79,7 @@ param(
     [string]$Bios = $env:PS2N_BIOS,
     # The version released: what version.txt says, where not given.
     [string]$Version = '',
-    [string]$Parts = 'first,training,profile,build,test,kit,unpacked,earlier',
+    [string]$Parts = 'first,training,profile,build,test,kit,unpacked,update,earlier',
     # The runs the runtime's profile is trained on (runtime-profile.ps1 has the format).
     [string]$Training = 'build\pgo\training.txt',
     # The disc image the unpacked download's wizard makes a game from.
@@ -77,7 +88,8 @@ param(
     [string]$Session = '',
     # A disc in another format, which the unpacked runtime reads. Optional.
     [string]$Disc = '',
-    # That game's folder as the release before's download made it. Optional.
+    # That game's folder as the release before's download made it, best where it made it: in that release's
+    # own PS2Native folder, whose games folder it is in. Optional.
     [string]$Earlier = '',
     # The renderer of the runs again (PCSX2's null renderer asserts on some games' drawing: vulkan there).
     [string]$Renderer = 'null',
@@ -111,7 +123,7 @@ $profileData = 'build\pgo\runtime-windows.profdata'
 $logs = Join-Path $rel 'logs'
 New-Item -ItemType Directory -Force $logs | Out-Null
 
-$needsBios = @($part | Where-Object { $_ -in 'profile', 'test', 'unpacked', 'earlier' })
+$needsBios = @($part | Where-Object { $_ -in 'profile', 'test', 'unpacked', 'update', 'earlier' })
 if ($needsBios) {
     if (-not $Bios) { throw "A BIOS image is needed: -Bios <file>, or set PS2N_BIOS." }
     $Bios = (Resolve-Path -LiteralPath $Bios).Path
@@ -154,6 +166,31 @@ function Again([string]$folder, [string]$image, [int]$frames, [string]$name) {
     if ($run.Ee) { Stamp "  $($run.Ee.Substring(0, [Math]::Min(170, $run.Ee.Length)))" }
     $run.Errors | ForEach-Object { Stamp "  : $($_.Substring(0, [Math]::Min(200, $_.Length)))" }
     return $run.IsSession
+}
+# Until no program runs from a folder any more. Each of them starts the next before it ends, and one that ends
+# while the list is read has no path in it, with the next not in it yet: so there is none twice in a row. False,
+# and they are stopped, where one still runs after so many minutes.
+function Wait-Ended([string]$folder, [int]$minutes) {
+    $until = (Get-Date).AddMinutes($minutes)
+    $none = 0
+    while ($none -lt 2) {
+        $runs = @(Get-Process | Where-Object { "$($_.Path)".StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) })
+        $none = if ($runs) { 0 } else { $none + 1 }
+        if ($runs -and (Get-Date) -gt $until) {
+            Stamp "  still running after $minutes minutes, stopped: $(($runs | ForEach-Object { $_.Name }) -join ', ')"
+            $runs | Stop-Process -Force
+            return $false
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return $true
+}
+# The files of a PS2Native folder that are its own, each with its SHA-256; or those that are its user's.
+function Get-KitFiles([string]$folder, [switch]$Theirs) {
+    foreach ($entry in Get-ChildItem -LiteralPath $folder -Force | Where-Object { $_.Name -ne 'update' -and ($_.Name -in 'games', 'patches', 'their notes.txt') -eq [bool]$Theirs }) {
+        $files = if ($entry.PSIsContainer) { Get-ChildItem -LiteralPath $entry.FullName -Recurse -File -Force } else { $entry }
+        $files | ForEach-Object { "$($_.FullName.Substring($folder.Length + 1))|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }
+    }
 }
 $bad = @()
 
@@ -293,6 +330,81 @@ if ($part -contains 'unpacked') {
     $end = Get-SessionEnd $Session
     Stamp "the session $(Split-Path $Session -Leaf) run again whole from it ($end frames)"
     if (-not (Again $game $Image $end "release-$label-check")) { $bad += 'the session run again from the unpacked download was not the session' }
+}
+
+if ($part -contains 'update') {
+    Wait-NoGame
+    $made = Join-Path $rel 'PS2Native'
+    if (-not (Test-Path -LiteralPath $zip) -or -not (Test-Path -LiteralPath (Join-Path $made 'version.txt'))) { Stop-Here "no download at $zip, or not the folder it holds (the 'kit' part makes both)" }
+    $its = "$(Get-Content -LiteralPath (Join-Path $made 'version.txt') -TotalCount 1)".Trim()
+    $work = Join-Path $rel 'update-check'
+    if (Test-Path -LiteralPath $work) { cmd /c rmdir /s /q "$work" | Out-Null }
+    $there = Join-Path $work 'PS2Native'
+    $releases = Join-Path $work 'releases'
+    New-Item -ItemType Directory -Force $there, $releases | Out-Null
+    # The PS2Native that is brought up to date.
+    $before = ''
+    $from = ''
+    if ($Earlier) { $before = Split-Path (Split-Path (InRoot $Earlier)) }
+    if ($before -and (Test-Path -LiteralPath (Join-Path $before 'version.txt'))) { $from = "$(Get-Content -LiteralPath (Join-Path $before 'version.txt') -TotalCount 1)".Trim() }
+    if ($from -and $from -ne $its) {
+        robocopy $before $there /E /XD (Join-Path $before 'games') (Join-Path $before 'patches') (Join-Path $before 'update') /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+        Stamp "PS2Native $from, the release before, in a folder of its own, brings itself up to date with $its"
+    }
+    else {
+        & $tar -x -f $zip -C $work
+        [IO.File]::WriteAllText((Join-Path $there 'version.txt'), "0.1`r`n")
+        Stamp "this download, said to be 0.1, brings itself up to date with ${its}: the release before $(if ($Earlier) { 'cannot, or is not where -Earlier is' } else { 'is not given (-Earlier)' })"
+    }
+    # What is its user's.
+    New-Item -ItemType Directory -Force (Join-Path $there 'games\not one of its games'), (Join-Path $there 'patches') | Out-Null
+    foreach ($name in 'games\not one of its games\a file.txt', 'patches\patches.zip', 'their notes.txt') { [IO.File]::WriteAllText((Join-Path $there $name), 'theirs') }
+    $theirs = @(Get-KitFiles $there -Theirs)
+    $game = ''
+    if ($Earlier) {
+        $game = Join-Path $there "games\$(Split-Path $Earlier -Leaf)"
+        robocopy (InRoot $Earlier) $game /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+        $cards = @(Get-Cards $game) + (Get-FileHash -LiteralPath (Join-Path $game 'settings.txt') -Algorithm SHA256).Hash
+    }
+    # The release as GitHub has it: the download under the name it has there, and the list of the releases.
+    $name = "PS2Native-$its-windows-x64.zip"
+    Copy-Item -LiteralPath $zip -Destination (Join-Path $releases $name)
+    [IO.File]::WriteAllText((Join-Path $releases 'releases.json'), ('[{{"tag_name":"v{0}","draft":false,"prerelease":true,"assets":[{{"name":"{1}","size":{2},"state":"uploaded","digest":"sha256:{3}"}}]}}]' -f
+            $its, $name, (Get-Item -LiteralPath $zip).Length, (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()))
+    $shots = Join-Path $rel 'shots-update'
+    if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
+    $options = @('--shots', $shots, '--settings', (Join-Path $work 'settings.ini'), '--releases', $releases)
+    $started = Get-Date
+    $run = Invoke-Quiet -Program (Join-Path $there 'PS2Native.exe') -Arguments (@('--newer', '--auto') + $options) -Minutes 5 -Show 4
+    $ended = Wait-Ended $there 60
+    $now = "$(Get-Content -LiteralPath (Join-Path $there 'version.txt') -TotalCount 1 -ErrorAction SilentlyContinue)".Trim()
+    $differing = @(Compare-Object @(Get-KitFiles $made) @(Get-KitFiles $there))
+    $kept = @(Compare-Object $theirs @(Get-KitFiles $there -Theirs | Where-Object { -not $game -or -not $_.StartsWith("games\$(Split-Path $game -Leaf)\") })).Count -eq 0
+    Stamp ("  in {0:N0} s: it is {1} now; files that differ from the download's: {2}; what is its user's as it was: {3}; an update folder left: {4}; its windows are in {5}" -f
+        ((Get-Date) - $started).TotalSeconds, $now, $differing.Count, $kept, (Test-Path -LiteralPath (Join-Path $there 'update')), $shots)
+    $differing | Select-Object -First 5 | ForEach-Object { Write-Host "  | $($_.SideIndicator) $($_.InputObject.Substring(0, [Math]::Min(180, $_.InputObject.Length)))" }
+    $whole = $ended -and $now -eq $its -and -not $differing -and $kept -and -not (Test-Path -LiteralPath (Join-Path $there 'update'))
+    if (-not $whole) { $bad += 'PS2Native did not bring itself up to date as it should' }
+    $run = Invoke-Quiet -Program (Join-Path $there 'runtime\ps2n-wizard.exe') -Arguments (@('--install') + $options) -Minutes 5 -Show 4
+    if ($run.ExitCode -ne 2) { $whole = $false; $bad += "asked again, it does not say that it is the newest: exit $($run.ExitCode)" }
+    if ($game) {
+        Modules $game
+        $programs = "$(Get-Content -LiteralPath (Join-Path $game 'programs.txt') | Where-Object { $_ -like 'version=*' })"
+        $rounds = @(Get-ChildItem -LiteralPath (Join-Path $game 'work') -Directory -Filter 'next-*' | ForEach-Object { $_.Name })
+        $last = Invoke-Remake $game
+        Stamp ("  its game says {0}; compiled in the window: {1}; ps2n-remake --before-play after it: exit {2} in {3:N1} s; modules put in place: {4}" -f $programs,
+            $(if ($rounds) { $rounds -join ', ' } else { 'nothing' }), $last.ExitCode, $last.Seconds, $(if ($last.Modules) { $last.Modules } else { 'none new' }))
+        $asItWas = @(Compare-Object $cards (@(Get-Cards $game) + (Get-FileHash -LiteralPath (Join-Path $game 'settings.txt') -Algorithm SHA256).Hash)).Count -eq 0
+        if ($programs -ne "version=$its" -or $last.ExitCode -ne 0 -or ($last.Modules -and $rounds -notcontains $last.Modules) -or -not $asItWas) {
+            $whole = $false
+            $bad += "its game was not brought up to date and compiled as it should be (memory cards and settings.txt as they were: $asItWas)"
+        }
+        if ($Image -and $Session) {
+            Stamp '900 frames of the session run again from it'
+            if (-not (Again $game $Image 900 "release-$label-update")) { $whole = $false; $bad += 'the session run again from the game compiled in the window was not the session' }
+        }
+    }
+    if ($whole) { cmd /c rmdir /s /q "$work" | Out-Null }
 }
 
 if ($part -contains 'earlier' -and -not $Earlier) { Stamp "no folder of the release before given (-Earlier): the update from it is not tried" }

@@ -23,6 +23,11 @@
 #             makes a game from its disc image with every default (--image),
 #             then finds that folder up to date, and a session of that game
 #             (--session) is run again whole from it, its pace written down
+#   update    a PS2Native folder bringing itself up to date with this archive
+#             (docs/adr/0100), as its user has it do: the release before's own,
+#             where --earlier is a game in the folder of one that can, and
+#             otherwise this archive said to be 0.1; that game with it, compiled
+#             in the window, and the start of the session run again from it
 #   earlier   a copy of that game's folder as the release before made it
 #             (--earlier) brought up to date by this archive's wizard, compiled,
 #             the start of the session run again, the wizard asked again
@@ -48,13 +53,14 @@
 # Usage:
 #   PS2N_BIOS=/path/to/bios.bin scripts/linux/release.sh [options]
 #   --version <v>          the version released (default: what version.txt says)
-#   --parts <list>         default first,training,profile,build,test,kit,unpacked,earlier
+#   --parts <list>         default first,training,profile,build,test,kit,unpacked,update,earlier
 #   --training <file>      the runs the profile is trained on (default build/pgo/training.txt)
 #   --patch-archive <zip>  PCSX2's archive of patches, for the training runs that need it
 #   --image <disc image>   what the unpacked archive's wizard makes a game from
 #   --session <dir>        a session of that game
 #   --disc <disc>          a disc in another format, read by the unpacked runtime
-#   --earlier <dir>        that game's folder as the release before's archive made it
+#   --earlier <dir>        that game's folder as the release before's archive made it, best where it
+#                          made it: in the games folder of that release's own PS2Native folder
 #   --to <dir>             where the archive is copied to (the Windows side's build/release/<version>)
 #   --kit <dir>            the maintainer's own PS2Native folder, for 'theirs' (default build/PS2Native)
 #   --timed <file>         for 'time': lines "<name> | <disc image> | <folder> | <session>" (default build/timed.txt)
@@ -65,7 +71,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 version=""
-parts="first,training,profile,build,test,kit,unpacked,earlier"
+parts="first,training,profile,build,test,kit,unpacked,update,earlier"
 training="$root/build/pgo/training.txt"
 patch_archive=""
 image=""
@@ -107,7 +113,7 @@ archive="PS2Native-$label-linux-x64.tar.xz"
 logs="$rel/logs"
 mkdir -p "$logs"
 
-if (has profile || has test || has unpacked || has earlier || has time) && [ -z "${PS2N_BIOS:-}" ]; then echo "A BIOS image is needed: set PS2N_BIOS." >&2; exit 1; fi
+if (has profile || has test || has unpacked || has update || has earlier || has time) && [ -z "${PS2N_BIOS:-}" ]; then echo "A BIOS image is needed: set PS2N_BIOS." >&2; exit 1; fi
 if has unpacked && { [ ! -f "$image" ] || [ ! -d "$session" ]; }; then echo "The unpacked archive is tried with a game: --image <disc image> and --session <a session of it>." >&2; exit 1; fi
 if [ -n "$rehearsal" ] && has theirs; then echo "A rehearsal leaves the maintainer's PS2Native folder alone." >&2; exit 1; fi
 
@@ -226,6 +232,97 @@ if has unpacked; then
 	update_folder "$there" "$game"
 	echo "the session $(basename "$session") run again whole from it, its pace written down"
 	replay "$tree" "$game" "$session" 0 "release-$label-check" "" "$rel/check-pace.txt" || bad+=("the session run again from the unpacked archive was not the session")
+fi
+
+# Until no program runs from a folder any more. Each of them starts the next before it ends, and one that
+# ends while the list is read is not found, with the next not in it yet: so there is none twice in a row.
+# Not 0, and they are stopped, where one still runs after so many minutes.
+wait_ended() {
+	local until=$(( $(date +%s) + $2 * 60 )) runs p none=0
+	while [ "$none" -lt 2 ]; do
+		runs=""
+		for p in /proc/[0-9]*; do
+			case "$(readlink "$p/exe" 2>/dev/null)" in "$1"/*) runs="$runs ${p#/proc/}" ;; esac
+		done
+		if [ -z "$runs" ]; then none=$((none + 1)); else none=0; fi
+		if [ -n "$runs" ] && [ "$(date +%s)" -gt "$until" ]; then
+			stamp "  still running after $2 minutes, stopped:$runs"
+			kill -9 $runs 2>/dev/null
+			return 1
+		fi
+		sleep 0.5
+	done
+}
+# The files of a PS2Native folder that are its own, who may do what with each and its SHA-256; or those
+# that are its user's (theirs), but for a game's folder.
+kit_files() { (cd "$1" && find . \( -path ./games -o -path ./patches -o -path ./update -o -path './their notes.txt' \) -prune -o ! -type d -printf '%m %l %P\n' | sort
+	find . \( -path ./games -o -path ./patches -o -path ./update -o -path './their notes.txt' \) -prune -o -type f -print0 | sort -z | xargs -0 sha256sum); }
+kit_theirs() { (cd "$1" && sha256sum 'games/not one of its games/a file.txt' patches/patches.zip 'their notes.txt'); }
+
+if has update; then
+	made="$rel/PS2Native"
+	{ [ -f "$rel/$archive" ] && [ -f "$made/version.txt" ]; } || { stamp "no archive at $rel/$archive, or not the folder it holds (the 'kit' part makes both): stopping"; exit 1; }
+	its="$(head -1 "$made/version.txt" | tr -d '[:space:]')"
+	work="$rel/update-check"
+	rm -rf "$work"; mkdir -p "$work/releases"
+	there="$work/PS2Native"
+	# The PS2Native that is brought up to date.
+	before="" from=""
+	[ -z "$earlier" ] || before="$(dirname "$(dirname "$(realpath "$earlier")")")"
+	[ ! -f "$before/version.txt" ] || from="$(head -1 "$before/version.txt" | tr -d '[:space:]')"
+	if [ -n "$from" ] && [ "$from" != "$its" ]; then
+		mkdir -p "$there"
+		(cd "$before" && find . -mindepth 1 -maxdepth 1 ! -name games ! -name patches ! -name update -exec cp -a -t "$there" {} +)
+		stamp "PS2Native $from, the release before, in a folder of its own, brings itself up to date with $its"
+	else
+		tar -xf "$rel/$archive" -C "$work"
+		echo 0.1 > "$there/version.txt"
+		stamp "this archive, said to be 0.1, brings itself up to date with $its: the release before $([ -n "$earlier" ] && echo 'cannot, or is not where --earlier is' || echo 'is not given (--earlier)')"
+	fi
+	# What is its user's.
+	mkdir -p "$there/games/not one of its games" "$there/patches"
+	for name in 'games/not one of its games/a file.txt' patches/patches.zip 'their notes.txt'; do echo theirs > "$there/$name"; done
+	kept="$(kit_theirs "$there")"
+	game=""
+	if [ -n "$earlier" ]; then
+		game="$there/games/$(basename "$earlier")"
+		cp -a "$earlier" "$game"
+		game_kept="$(cards "$game"; sha256sum "$game/settings.txt")"
+	fi
+	# The release as GitHub has it: the archive under the name it has there, and the list of the releases.
+	name="PS2Native-$its-linux-x64.tar.xz"
+	cp "$rel/$archive" "$work/releases/$name"
+	printf '[{"tag_name":"v%s","draft":false,"prerelease":true,"assets":[{"name":"%s","size":%s,"state":"uploaded","digest":"sha256:%s"}]}]' \
+		"$its" "$name" "$(stat -c %s "$rel/$archive")" "$(sha256sum "$rel/$archive" | cut -d' ' -f1)" > "$work/releases/releases.json"
+	rm -rf "$rel/shots-update"
+	options=(--shots "$rel/shots-update" --settings "$work/settings.ini" --releases "$work/releases")
+	start=$(date +%s)
+	(cd "$there" && "${clean[@]}" "${quiet[@]}" ./PS2Native --newer --auto "${options[@]}" > "$logs/update.log" 2>&1)
+	whole=1
+	wait_ended "$there" 60 || whole=""
+	now="$(head -1 "$there/version.txt" 2>/dev/null | tr -d '[:space:]')"
+	differing="$(diff <(kit_files "$made") <(kit_files "$there"))"
+	stamp "  in $(( $(date +%s) - start )) s: it is $now now; lines that differ from the archive's files: $(grep -c '^[<>]' <<< "$differing"); what is its user's as it was: $([ "$(kit_theirs "$there")" = "$kept" ] && echo yes || echo NO); an update folder left: $([ -e "$there/update" ] && echo YES || echo no)"
+	[ -z "$differing" ] || head -5 <<< "$differing" | cut -c1-180 | sed 's/^/  | /'
+	{ [ "$now" = "$its" ] && [ -z "$differing" ] && [ "$(kit_theirs "$there")" = "$kept" ] && [ ! -e "$there/update" ]; } || whole=""
+	[ -n "$whole" ] || bad+=("PS2Native did not bring itself up to date as it should")
+	(cd "$there" && "${clean[@]}" ./runtime/ps2n-wizard --install "${options[@]}" 2>&1 | grep 'ps2n-wizard:' | cut -c1-200 | sed 's/^/  | /'; exit "${PIPESTATUS[0]}")
+	code=$?
+	[ "$code" = 2 ] || { whole=""; bad+=("asked again, it does not say that it is the newest: exit $code"); }
+	if [ -n "$game" ]; then
+		describe "$game"
+		rounds="$(ls "$game/work" 2>/dev/null | grep '^next-' | tr '\n' ' ')"
+		echo "  compiled in the window: ${rounds:-nothing}"
+		mark=$(wc -l < "$game/work/remake.log")
+		remake "$game" --before-play || { whole=""; bad+=("its game did not say that nothing is left to compile"); }
+		! tail -n +$((mark + 1)) "$game/work/remake.log" | grep -q 'new code met' || { whole=""; bad+=("its game had something left to compile"); }
+		grep -qx "version=$its" "$game/programs.txt" || { whole=""; bad+=("its game was not brought up to date"); }
+		[ "$(cards "$game"; sha256sum "$game/settings.txt")" = "$game_kept" ] || { whole=""; bad+=("its game's memory cards or settings.txt are not as they were"); }
+		if [ -n "$session" ]; then
+			replay "$tree" "$game" "$session" 600 "release-$label-update" || { whole=""; bad+=("the session run again from the game compiled in the window was not the session"); }
+		fi
+	fi
+	[ -z "$whole" ] || rm -rf "$work"
 fi
 
 if has earlier && [ -z "$earlier" ]; then stamp "no folder of the release before given (--earlier): the update from it is not tried"; fi
