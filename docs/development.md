@@ -1524,6 +1524,13 @@ through the same parts (`scripts\windows\release.ps1`,
    code ("Compiled games timed against stock PCSX2"): made anew after the
    `training` part has given them this tree's programs and before the
    `profile` part, where the code has changed since they were made.
+   Where nothing that runs a game changed since the last release (0.15, ADR
+   0101), this step and the parts `first`, `training` and `profile` are left
+   out: the profile of play is of this code already. Each download's `ps2n-host`
+   is then held to the last release's, its instructions function by function with
+   the addresses in them taken out (`build\measure\su100\same-functions.sh`,
+   `same-functions-linux.sh`, half a minute each), and the notes say whose speed
+   figures they give.
 6. **The notes,** `build\release\notes-<version>.md`: what it is, the two
    downloads with their SHA-256, how it works, what it needs, the games tried,
    known limits, the licences. Each speed claim says which stock PCSX2. The
@@ -1538,6 +1545,11 @@ through the same parts (`scripts\windows\release.ps1`,
    to those who may write to the repository, so no PS2Native finds it any more.
    (Not tried here on a release. With only its files taken away it would still
    be named, as one to install by hand.)
+   Then what only a published release can show: both files fetched without
+   signing in are the ones made here, and a PS2Native in a folder of its own, of
+   the release before or said to be, finds the release in GitHub's list, fetches
+   it, and is the download to the byte (`build\measure\published-15.ps1`,
+   `published-15.sh`, half a minute).
 9. **After it is published:** at the maintainer's word their own PS2Native
    folders are made again from the release's commit (`-Parts theirs`,
    `--parts theirs`) and their game folders brought up to date (`-Parts

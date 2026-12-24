@@ -16633,7 +16633,7 @@ one mechanism in the wizard, which updates the games too, and nothing of it in
 a game's own programs; their answer: "1. Yes 2. Each time it opens. 3. Yes."
 ADR 0100 has how it is read and the session's choices, docs/development.md,
 "PS2Native bringing itself up to date", how it works and is checked. Built and
-tried the same day, in no release yet.
+tried the same day; released with 0.15 the day after.
 
 ### What was built (2026-12-23)
 
@@ -16926,3 +16926,153 @@ there is no timing against stock PCSX2, as the question said, and the runtime is
 compiled with 0.14's profile of play. The scripts' parts are `build`, `test`,
 `kit`, `unpacked`, `update` and `earlier`; `update` is new with ADR 0100, and
 runs for a release for the first time.
+
+### Made and tried (2026-12-23 to 24)
+
+From `ed65680`, committed and pushed, both systems at once on the hidden desktop
+(`build\measure\release-15-a.ps1`, `release-15-linux.ps1`), nothing timed.
+
+**Windows** (`build\release\release-0.15a.log`, 23:54 to 00:27 UTC):
+
+- **The tree** built with 0.14's profile of play in 88 s.
+- **Every test:** 1,884 passed, none failed, none skipped, none disabled
+  (1,433 s, the Linux tests at the same time); the tools' unit tests, 4.
+- **The download:** `PS2Native-0.15-windows-x64.zip`, 117,265,052 bytes, SHA-256
+  `11d234239aee53964be0d1a6f20cd35fa2d02808497e8e8926fc2c18ff456e80`; the folder
+  498 files, one more than 0.14's (`version.txt`).
+- **Unpacked** with nothing but Windows on PATH: its runtime read Primal's
+  `.chd`; its wizard made Jak and Daxter's folder from its disc image with every
+  default in 327 s, the opening played, and found it up to date when asked
+  again; the session `20261119-110909` run again whole from that folder in 63 s,
+  the session at all 167 fingerprints.
+- **It brought a PS2Native up to date with itself** (the part `update`, new):
+  the download said to be 0.1, with the game 0.14's check made in its `games`,
+  was the download to the byte after 26 s, 0 files different, what is its
+  user's as it was, no `update` folder left; asked again it was the newest. The
+  game had 0.15's programs, nothing was compiled in the window and nothing was
+  left to compile; 900 frames of the session, at all 18 fingerprints.
+- **A folder 0.14's download made,** brought up to date by this download's
+  wizard without a window: its `ps2n-remake --before-play` found nothing new in
+  1 s; 900 frames, at all 18 fingerprints; up to date when asked again.
+
+**Linux, inside WSL 2** (`build\wsl\release-0.15.log`, 23:54 to 00:30 UTC):
+
+- **The clone given back to its commit** first
+  (`build\measure\wsl-clone-clean-15.sh`): 39 changes ADR 0100's test batches had
+  carried over, 9 files not in git among them.
+- **The trees** built in 98 s and 9 s.
+- **Every test:** 1,883 passed in the tree the download is made from (885 s),
+  1,802 in the development tree (714 s), none failed, none skipped, none
+  disabled; the tools' unit tests, 4.
+- **The download:** `PS2Native-0.15-linux-x64.tar.xz`, 147,082,852 bytes, SHA-256
+  `59adc04416881497d51ee2cea04491707fe7f9cb30cda7aa24fca7f732c6498c`; the folder
+  603 files, one more than 0.14's.
+- **Unpacked,** 603 files: its runtime read the disc; its wizard made Jak and
+  Daxter's folder in 315 s and found it up to date when asked again; the
+  session run again whole in 61 s, the session at all 167 fingerprints.
+- **It brought a PS2Native up to date with itself,** as on Windows, in 18 s:
+  0 lines different, nothing compiled; 600 frames, at all 12 fingerprints.
+- **A folder 0.14's download made,** brought up to date: nothing new to compile;
+  600 frames, at all 12 fingerprints; up to date when asked again.
+
+**The runtime held to 0.14's.** No function of it changed in the sources, so
+each download's `ps2n-host` was compared with that of 0.14's download as machine
+code: `llvm-objdump`'s instructions of the whole of its code, with every address
+taken out, one function to a line, sorted and compared
+(`build\measure\su100\same-functions.sh`, `same-functions-linux.sh`, 24 s and
+19 s). On Windows 15,317 functions with 3,634,972 instructions in both, on Linux
+29,432 pieces of code between the padding with 3,793,540, none in only one of
+the two. (The bytes differ: addresses, and on Windows 362 functions that stand
+in another order.) So 0.14's timings are of the code 0.15 has, and it was not
+timed again.
+
+### The notes, the draft, and published (2026-12-24)
+
+- **The notes,** `build\release\notes-0.15.md`, were written from 0.14's and
+  ADR 0100's records: PS2Native bringing itself up to date, the games with it,
+  what is asked of GitHub and how to switch it off, two corrections of what
+  every version so far did, and how 0.15 is fetched by hand once more. The speed
+  figures are 0.14's, and said to be. Each sentence was held to the code, and
+  three that said more than it does were corrected (ADR 0101).
+- **The draft,** a pre-release on `ed65680`, was made by `release.ps1 -Parts
+  draft` (00:31 UTC, `build\release\release-0.15-draft.log`), the tree differing
+  from the commit in no file. Read back from GitHub, its two files had the
+  SHA-256 of the notes (GitHub's own digests) and its notes were the file's
+  text. The list of releases as anyone is given it did not have it.
+- **Put to the maintainer** with the draft: publishing it, their folders, 0.14's
+  release files, and the records' commit (ADR 0101 has the questions). Their
+  answer: "1. Yes 2. Yes 3. Yes, keep the logs 4. Yes".
+- **Published** at 00:35:47 UTC by the session (`gh release edit v0.15
+  --draft=false`), a pre-release, the tag `v0.15` on `ed65680`. Both files were
+  fetched without signing in, in 5.6 and 7.6 s, and were the ones made here;
+  GitHub gives them as 112 MB and 140 MB.
+- **Found, fetched and put in place by a PS2Native itself,** for the first time
+  from a release that is out (`build\measure\published-15.ps1`,
+  `published-15.sh`; `build\release\0.15\published.log`,
+  `build\wsl\published-15.log`). On each system the download was unpacked into a
+  folder of its own, its `version.txt` made to say 0.14, and opened with nothing
+  said of where to look: "PS2Native 0.15 is out. This is 0.14.", Install (112
+  MB), restarted. It was the download to the byte, what is its user's as it was,
+  no `update` folder left, after 11 s on Windows and 15 s inside WSL 2; asked
+  again, the newest.
+
+### Their folders given 0.15, and what was deleted (2026-12-24)
+
+Done from 00:38 to 00:42 UTC, no game running; the tree differed from `ed65680`
+in no file until the folders had it:
+
+- **Their PS2Native folders** made again from `ed65680`
+  (`build\measure\release-15-theirs.ps1`, its log
+  `build\release\0.15\theirs-all.log`; 4 s each), their game folders as they
+  were. Compared with the downloads file for file, their games and PCSX2's
+  patches aside: `build\kit` holds the zip's 498 files and `build/PS2Native`
+  inside WSL the tarball's 603 (`build\measure\compare-15-linux.sh`), the same
+  bytes (and modes, on Linux), and no other file.
+- **Their eleven game folders** given its programs by that folder's wizard and
+  checked (`update-games.ps1 -Parts saves,update,remake,check,again`, 94 s where
+  0.14's took 1,353 s; `build\measure\update-games-0.15.log`). They had 0.14's
+  programs. Each was brought up to date in 2.4 to 2.8 s, "what its game is made
+  with as it was", and its own `ps2n-remake --before-play` found nothing new in 1
+  to 2 s: no module was made, in any of them.
+- **The checks:** the start of a session of each of the ten that have one, run
+  again with the new programs, was the session at 18 of 18 fingerprints;
+  Resident Evil – Code: Veronica X has no session. Asked again, the wizard
+  changed nothing; no memory card changed, and every session is there. The six
+  that count once more after their next session still do (Gran Turismo 3, Jak 3,
+  Jak II, Primal, Ratchet & Clank 2, SSX Tricky).
+- **0.14's release files deleted** on both systems once the folders had 0.15,
+  after a look at what they held (`build\measure\delete-15-files.ps1`,
+  `delete-15-files-linux.sh`, their logs beside them): no memory card and no
+  session on either system; inside WSL eight links to the maintainer's BIOS
+  dumps, removed as links first, the dumps looked at after and as they were.
+  2,081,398,160 bytes on Windows and 3,432,004,137 inside WSL. Kept: the logs,
+  and inside WSL the pace record.
+- **The copies ADR 0100 was tried on deleted** (`build\measure\delete-15.ps1`,
+  `delete-15-linux.sh`): in `build\measure\su100` `runs`, `old`, `new`,
+  `releases`, `broken`, `relcheck`, `header` and `iop`, inside WSL the five of
+  them there are, and on both what the rehearsals of the `update` part had made
+  in `build\release\rehearsal`: 33,038,767,369 bytes on Windows and
+  34,977,260,063 inside WSL. The 77 memory cards on Windows and 47 inside WSL
+  were the trial's own, and the one session in it, there twice, is kept in a
+  timed copy (`build\measure\kit75\games\jak-asis`). Kept: the scripts, the
+  lists of files, the logs, the pictures from Linux and the two headers put
+  aside, 2.1 MB on Windows and 0.9 MB inside WSL. The maintainer's 74 memory
+  cards in `build\kit\games`, hashed before and after, were the same bytes.
+
+### The website and the README (2026-12-24)
+
+- **The page** (`docs/index.html`) and **the README** moved to 0.15: the
+  download section's title, date, lead (0.15 finds newer versions by itself),
+  files, SHA-256 and links; the answer to how PS2Native and its games are
+  updated, what looking for a newer version sends and how to switch it off; a
+  sentence at the replay table, whose figures stay 0.14's, that 0.15 was not
+  timed again; the version in the pipeline, the metadata and both calls to
+  action; the date at the foot. `docs/site/README.md` says where each comes from.
+- **The picture of the wizard's first page** (`docs/site/screens/game.png`) is
+  the published 0.15's, photographed on a hidden desktop as its user would see it
+  (`build\measure\rec15\photo-15.ps1`), with nothing chosen and no path in it.
+- **Looked at** in a browser with no network and a profile of its own
+  (`build\measure\rec15\look-site.ps1`), 1,280 and 390 pixels wide with reduced
+  motion: nothing wider than the screen, the links and checksums 0.15's,
+  `#updates` opening its answer; what still says 0.14 is its measurements and the
+  line for who has an earlier version. With JavaScript off, its top.

@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-23. This section is replaced when it changes, never added to.
+As of 2026-12-24. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -47,12 +47,29 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 as on stock
   PCSX2, and 1.06 times on 0.12 (ADR 0091, ADR 0092). See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for ADR 0090's profile of `blockStart` and the blocks crossing functions.
-- **Released:** 0.14, a pre-release, on 2026-12-23: the tag `v0.14` on
-  `ccda2ad` (ADR 0099), with PCSX2 v2.9.198 and PS2Native's seven changes to
-  its code, as 0.13. Published from its draft at the maintainer's word. It
-  brought ADR 0097, the maintainer's request: less processor time running
-  VU0 and the IOP during compiled play in Ratchet & Clank 2, Jak II, Jak 3,
-  Gran Turismo 3 and Killzone, even at the console's pace.
+- **Released:** 0.15, a pre-release, on 2026-12-24: the tag `v0.15` on
+  `ed65680` (ADR 0101), with PCSX2 v2.9.198 and PS2Native's seven changes to
+  its code, as 0.13 and 0.14. Published from its draft at the maintainer's
+  word. It brought ADR 0100, from their question about "on-the-fly upgrades":
+  PS2Native brings itself up to date.
+  - **The wizard asks GitHub for the list of releases each time it opens** (a
+    checkbox in its first step switches that off). At a click it fetches the
+    newer one, holds it to GitHub's SHA-256 and unpacks it into `update\`; the
+    launcher puts it in place at the next start, all of it or none, and the
+    earlier one back where the new wizard does not come up. The games are then
+    offered, and compiled there and then (`ps2n-remake --now`). A game's own
+    programs never go online.
+  - **From now on a published release is offered at once** to every PS2Native,
+    from 0.15 on, that opens, and what an earlier one reads of it stays as it
+    is (docs/development.md, "PS2Native bringing itself up to date"). 0.14 and
+    earlier look for nothing: 0.15 is fetched by hand.
+  - **Nothing that runs a game changed since 0.14.** Its runtime is 0.14's,
+    instruction for instruction, made with 0.14's profile of play and not timed
+    again, and a game made by 0.14 has nothing to compile.
+- **0.14** (2026-12-23, the tag `v0.14` on `ccda2ad`, ADR 0099) brought ADR
+  0097, the maintainer's request: less processor time running VU0 and the IOP
+  during compiled play in Ratchet & Clank 2, Jak II, Jak 3, Gran Turismo 3 and
+  Killzone, even at the console's pace.
   - **VU0's clamp mode compiled into a folder's code** (make.txt's
     `vu0-clamp=`, `ps2n-recomp --vu0-clamp`, `kVu0ClampFixed` in the image's
     settings): a block made for another mode than the machine's runs
@@ -69,33 +86,12 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
     turn's gain kept; uncapped, 2.75 to 4.0% less in four games, Gran
     Turismo 3 inconclusive.
 
-  The module version stays 9, but what a game's compiled code is made from
-  changed: a folder brought up to date compiles its EE code again, and the
-  functions holding VU0 instructions lose their counts until it counts
-  again after its next session. A runtime's profile of play drops the
-  counts of every function a change touches: count it again before timing
-  a change to the runtime.
-- **0.15 in the making** (ADR 0101), at the maintainer's "2. Yes" of
-  2026-12-23: ADR 0100 for users, as far as a draft whose notes they read
-  first, published at their word. Nothing that runs a game changed since 0.14,
-  so it is made without timings against stock PCSX2 and with 0.14's profile of
-  play. Once it is published the trial's copies (`build\measure\su100`, on both
-  systems) are deleted, their scripts and logs kept ("3. Yes").
-- **Done, in no release yet:** ADR 0100 (2026-12-23), at the maintainer's
-  word on "on-the-fly upgrades": PS2Native brings itself up to date.
-  - **The wizard asks GitHub for the list of releases each time it opens** (a
-    checkbox in its first step switches that off). At a click it fetches the
-    newer one, holds it to GitHub's SHA-256 and unpacks it into `update\`; the
-    launcher puts it in place at the next start, all of it or none, and the
-    earlier one back where the new wizard does not come up. The games are then
-    offered, and compiled there and then (`ps2n-remake --now`). A game's own
-    programs never go online.
-  - **The first release with it is still fetched by hand:** 0.14 and earlier
-    look for nothing. The website's and the README's lines come with it (ADR
-    0100 lists them).
-  - **From then on a published release is offered at once** to every PS2Native
-    that opens, and what an earlier one reads of it stays as it is
-    (docs/development.md, "PS2Native bringing itself up to date").
+  The module version stayed 9, but what a game's compiled code is made from
+  changed: a folder an earlier version made compiles its EE code again when it
+  is brought up to date, and the functions holding VU0 instructions lose their
+  counts until it counts again after its next session. A runtime's profile of
+  play drops the counts of every function a change touches: count it again
+  before timing a change to the runtime.
 - **0.13** (2026-12-21, the tag `v0.13` on `f81a51c`, ADR 0096) brought ADR
   0093 (where no image holds a block a compiled label asks about, the
   interpreter's answer kept with the block; the transfers between the EE
@@ -195,12 +191,12 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   and stays off. Changes to PCSX2's code are tried from a folder of their own
   (`build.ps1 -Pcsx2Trial`, `build.sh --pcsx2-trial`; docs/development.md,
   "Build") and held to the tree without them by `build\measure\same-78.ps1`.
-- **Release files:** only 0.14's are kept (`build\release\0.14`, and inside
+- **Release files:** only 0.15's are kept (`build\release\0.15`, and inside
   WSL); the next release's `-Earlier` is the game in its `check` folder.
-  0.13's were deleted on 2026-12-23 at the maintainer's word, their logs kept
-  (ADR 0099), as 0.12's were on 2026-12-21 (ADR 0096). The copies of ADR
-  0097 (`build\measure\vi97`) were deleted the same day, their scripts, logs
-  and notes kept.
+  0.14's were deleted on 2026-12-24 at the maintainer's word, their logs kept
+  (ADR 0101), as 0.13's were on 2026-12-23 (ADR 0099). The copies ADR 0100
+  was tried on (`build\measure\su100`, on both systems) were deleted the same
+  day, their scripts and logs kept.
 - **Still fixed of PCSX2's settings** that act on the PS2's processors: the EE
   FPU's modes None and Extra + Preserve Sign, and the Goemon TLB fix. Jak and
   Daxter's session, held to stock PCSX2 whole, differs in VU0's registers and
@@ -211,12 +207,13 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eleven game folders have 0.14's programs since 2026-12-23, at the
+  their eleven game folders have 0.15's programs since 2026-12-24, at the
   maintainer's word; the PS2Native folders are made from its commit,
-  `ccda2ad`, and hold the downloads' files. Each game folder compiled its EE
-  code again at the update, 25 to 332 s, its `make.txt` given its VU0 clamp
-  mode (`extra` for both of Agent Under Fire's, `none` for Killzone's), and
-  links its IOP module in the order of its next session, at that session's
+  `ed65680`, and hold the downloads' files. No game folder had anything to
+  compile at that update; at 0.14's, the day before, each had compiled its EE
+  code again and been given its VU0 clamp mode in its `make.txt` (`extra` for
+  both of Agent Under Fire's, `none` for Killzone's). Each links its IOP module
+  in the order of its next session, at that session's
   end. Gran Turismo 3, Jak 3, Jak II, Primal, Ratchet & Clank 2 and SSX
   Tricky count once more after their next session of 3 minutes (pending
   since 0.12); Jak 3, Jak II and Ratchet & Clank 2 capture again in it the
@@ -255,14 +252,15 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   described so.
 - **Tests:** 1,802 in the development trees on both systems; 1,884 (Windows)
   and 1,883 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-22, with ADR 0097's `vu0clamp`; again in the trees 0.14
-  was made from, and in all four with ADR 0100, 2026-12-23; 1,741, 1,822 and
-  1,821 in those of 0.13; 1,569, 1,646 and 1,645 in those of 0.12). `unit/wizard`
-  holds ADR 0100's rules since then. Since ADR 0082 the trees a
+  disabled (2026-12-23, in all four trees with ADR 0100 and again in those 0.15
+  was made from; as many since ADR 0097's `vu0clamp`, 2026-12-22; 1,741, 1,822
+  and 1,821 in those of 0.13; 1,569, 1,646 and 1,645 in those of 0.12).
+  `unit/wizard` holds ADR 0100's rules. Since ADR 0082 the trees a
   release is made from have the `modules-swapped` kind, a test for each
   program; since ADR 0084
   `unit/host` holds the notice's rule.
-- **Speed, as 0.14 has it,** on the maintainer's sessions, against stock PCSX2
+- **Speed, as 0.14 has it** (0.15 runs the same code and was not timed again),
+  on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
   compiled with counts of play: Jak and Daxter 0.91 times its time, Gran
   Turismo 3 0.97, Agent Under Fire 0.76, Killzone 0.92, every game less than
@@ -287,7 +285,7 @@ As of 2026-12-23. This section is replaced when it changes, never added to.
   with 0.4 is not known, and at the maintainer's word it is not looked into
   for now (ADR 0063).
 - **Maintenance tools** (ADR 0061): the release's scripts in the repository
-  (`b542370`), used for 0.5 to 0.14; this file cut.
+  (`b542370`), used for 0.5 to 0.15; this file cut.
 - **Dates:** from 2027-01-05, read whether PCSX2's issue 15292, opened on
   2026-12-06, has a reply, and tell the maintainer (ADR 0010). Issue 15185 had
   none in its 30 days, and its correction is carried (ADR 0087); PCSX2

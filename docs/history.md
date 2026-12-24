@@ -1480,6 +1480,21 @@ and one more, that a PS2Native unpacked by hand over an unfinished update could
 leave parts of two versions. Each was corrected, and the exchange made anew
 around one file that is there until the newer one's window is. Every test
 passed on both systems (1,802 in each development tree, 1,884 and 1,883 in a
-release's), none skipped. In no release yet: 0.14 and earlier look for nothing,
-so the first release with it is still fetched by hand. docs/app-log.md,
-"PS2Native brings itself up to date (ADR 0100)".
+release's), none skipped. 0.14 and earlier look for nothing, so the first
+release with it is still fetched by hand. docs/app-log.md, "PS2Native brings
+itself up to date (ADR 0100)".
+
+**2026-12-24 (ADR 0101).** At the maintainer's word on ADR 0100's checks, 0.15
+was made with it the same night, its version committed first. Nothing that runs
+a game had changed since 0.14, so it was compiled with 0.14's profile of play and
+not timed again: held to 0.14's as machine code, its runtime has the same
+functions and the same instructions on both systems. Every test passed in the
+trees the downloads were made from, none skipped (1,884 and 1,883); each
+download's wizard made Jak and Daxter, and the session ran whole from it as
+itself; and each, said to be an earlier version, brought itself up to date with
+itself. Published from its draft at the maintainer's word, it then did what no
+check could before: a PS2Native found it in GitHub's own list, fetched it and put
+it in place, on both systems. Their folders took it, nothing to compile in any of
+the eleven games', and 0.14's release files and the copies ADR 0100 was tried on,
+73.5 GB on the two systems, were deleted, their logs kept. docs/app-log.md, "0.15
+(ADR 0101)".

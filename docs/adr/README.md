@@ -1897,10 +1897,10 @@ The numbers are the records' own; each is in the list below.
   - **What a release keeps from now on,** for the earlier PS2Natives that
     install it: its tag, its files' names, what is at their root,
     `version.txt`, the `update` folder's files. 0.14 and earlier look for
-    nothing: the first with this is still fetched by hand.
+    nothing: 0.15, the first with this, is fetched by hand.
   - **Their answers to the checks,** "1. Yes 2. Yes 3. Yes": committed and
     pushed; 0.15 made with it as far as a draft, without timings against stock
-    PCSX2 (ADR 0101); the trial's copies deleted once 0.15 is published, their
+    PCSX2 (ADR 0101); the trial's copies deleted once 0.15 was published, their
     scripts and logs kept.
 - [ADR 0101](0101-0-15-is-released.md): the maintainer's "2. Yes" of
   2026-12-23 to "Make 0.15 with it?", among the questions put with ADR 0100's
@@ -1911,3 +1911,14 @@ The numbers are the records' own; each is in the list below.
   - **Made without timings against stock PCSX2,** as the question said, and
     with 0.14's profile of play, the runtime being 0.14's function for function;
     as far as a draft whose notes the maintainer reads first.
+  - **Made and published:** every test passing in both release trees, none
+    skipped or disabled (1,884 and 1,883); each download's wizard made Jak and
+    Daxter, the maintainer's session ran whole from that folder as itself, and
+    each, said to be an earlier version, brought itself up to date with itself.
+    Published on 2026-12-24 at the maintainer's "1. Yes", the tag `v0.15` on
+    `ed65680`; right after, a PS2Native found it in GitHub's own list, fetched it
+    and put it in place, on both systems.
+  - **After it:** their PS2Native folders made again from it and their eleven
+    game folders given it, nothing to compile in any ("2. Yes"); 0.14's release
+    files ("3. Yes, keep the logs") and ADR 0100's copies deleted, their logs
+    kept; the records, the website and the README committed and pushed ("4. Yes").

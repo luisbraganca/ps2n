@@ -4,7 +4,7 @@
 - Status: accepted in its outline (the maintainer's "1. Yes 2. Each time it
   opens. 3. Yes.", below); how it is done is the session's choice, listed
   below for the maintainer to decide otherwise. Built and checked on both
-  systems. In no release yet.
+  systems. Released with 0.15 ([ADR 0101](0101-0-15-is-released.md)).
 
 ## Context
 
@@ -267,7 +267,8 @@ itself up to date (ADR 0100)").
 - **Every trial was between two folders of this tree,** one of them said to be
   the earlier version. Two releases that differ can first be tried when the
   release after the first with this is made, which the scripts' `update` part
-  does.
+  does. (Once 0.15 was published, one said to be 0.14 fetched it from GitHub
+  itself and installed it, on both systems, ADR 0101: 0.15's own programs still.)
 
 ## With the release that has it
 

@@ -28,13 +28,13 @@ and nothing generated from them is.
 
 ## Download
 
-**PS2Native 0.14**, a pre-release, published on 2026-12-23:
-[the release, with its notes](https://github.com/luisbraganca/ps2n/releases/tag/v0.14).
+**PS2Native 0.15**, a pre-release, published on 2026-12-24:
+[the release, with its notes](https://github.com/luisbraganca/ps2n/releases/tag/v0.15).
 
 | | File | Runs on |
 |---|---|---|
-| Windows | `PS2Native-0.14-windows-x64.zip` | Windows 10 (version 1803 or later) or Windows 11, 64-bit |
-| Linux | `PS2Native-0.14-linux-x64.tar.xz` | 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later) |
+| Windows | `PS2Native-0.15-windows-x64.zip` | Windows 10 (version 1803 or later) or Windows 11, 64-bit |
+| Linux | `PS2Native-0.15-linux-x64.tar.xz` | 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later) |
 
 Nothing to install: unpack it and start **PS2Native**. Its wizard takes five
 steps: the game's disc image, in any format PCSX2 plays; the BIOS; the
@@ -45,10 +45,18 @@ and the game's folder, which plays the game from then on. Code a session
 still meets for the first time runs interpreted until it is compiled, and a
 notice over the picture says so where that slows the game. It is compiled
 from the menu over the game (Esc, then **Compile new code**), while the game
-waits, after which the game runs it compiled; or when you close the game. A
-game made with an earlier version is brought up to date from the wizard's
-first step ("Games made earlier..."), and compiles itself again once before
-it next starts.
+waits, after which the game runs it compiled; or when you close the game.
+
+Since 0.15 PS2Native brings itself up to date, at your word. The wizard looks
+for a newer version each time it opens, fetches and checks it when you press
+Install, and puts it in place at its next start. Where you have games made with
+an earlier version, it then lists them ("Games made earlier..." in its first
+step): those you tick get the new programs, and what these change of a game is
+compiled there and then. To look, it asks GitHub for the list of releases,
+which says nothing of you, your computer or your games; a checkbox in the first
+step switches that off, and a game's own programs never go online. 0.14 and
+earlier do not look: fetch 0.15 by hand, unpack it beside your earlier folder,
+and add that folder to the list.
 
 It needs a processor with SSE4.1, a graphics driver with Vulkan (or another
 renderer chosen in the game's settings), and about 1 GB of disk for each game
@@ -80,7 +88,8 @@ Other games are untried and may not work.
   sessions played back, a compiled game as 0.14 has it takes 0.76 to 0.97
   times the time of stock PCSX2 2.9.198 with its VU thread on, built as
   PCSX2's releases are: Jak and Daxter 0.91, Gran Turismo 3 0.97, Agent
-  Under Fire 0.76, Killzone 0.92. Ratchet & Clank 2, which loads its code as
+  Under Fire 0.76, Killzone 0.92 (0.15 changed nothing that runs a game, and
+  was not timed again). Ratchet & Clank 2, which loads its code as
   it plays, took 2.86 times stock PCSX2's time in its session of 67 minutes
   with 0.11, and 1.06 times with 0.12. With 0.13 a level's first visit,
   where the game meets code not compiled yet, runs faster: Ratchet & Clank
@@ -168,7 +177,7 @@ or later ([LICENSE](LICENSE)). It builds on PCSX2 (GPL-3.0 or later,
 Copyright PCSX2 Dev Team), which is included as PCSX2 released it, as a
 submodule under `third_party/pcsx2`. PS2Native's own changes to PCSX2's code
 are the patches in [patches/pcsx2](patches/pcsx2/), each saying what it
-changes and why; 0.13 and 0.14 have all seven, 0.12 the first six, 0.8 to 0.11 the first four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
+changes and why; 0.13 to 0.15 have all seven, 0.12 the first six, 0.8 to 0.11 the first four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
 download's `licences` folder has the licence of everything in it, and where
 the source of each is.
 
