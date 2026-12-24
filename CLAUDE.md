@@ -47,6 +47,51 @@ As of 2026-12-24. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 as on stock
   PCSX2, and 1.06 times on 0.12 (ADR 0091, ADR 0092). See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for ADR 0090's profile of `blockStart` and the blocks crossing functions.
+- **Kept, at the maintainer's word** (ADR 0102, 2026-12-24), **and in no
+  release yet: a game compiles what it meets for the first time while it is
+  played.** From their question what to improve next, and as they then turned
+  it: the notice and the menu's "Compile new code" stay as they are, and the
+  compile during play is one that costs the play nothing.
+  - **How:** the runtime gives what it met since it was last asked
+    (`TakeNew`; `GiveBack` where its compile fails), the folder's own
+    `ps2n-remake --more` compiles that alone at idle priority on processors
+    the game does without, and the modules' images are put in use beside
+    those there are, between two frames (`AddImages`;
+    `host/compile_beside.cpp`, its rules in `host/beside_plan.h`). Nothing in
+    use is replaced, no compiler is in the game's process, the module version
+    stays 9. docs/development.md and docs/execution-model.md ("Images added
+    while the machine runs") have it.
+  - **Measured** on the development computer, sessions run again from a new
+    player's folder at the console's pace: Ratchet & Clank 2's first level 14
+    late frames where 480, no more than a folder that had it compiled
+    beforehand, and its recorded session of 66 minutes 944 where 8,057;
+    Killzone and Jak 3, which keep their pace either way, 5% and 3% less of
+    the CPU thread; with nothing new, the same as 0.15's runtime. A compile
+    costs the game's threads 1 to 6% of processor time while it runs. On the
+    efficiency cores alone a level's code is not compiled in two minutes,
+    which the step after is for.
+  - **Checked:** the same run with it and without at every event test in six
+    games (one on Linux too), with the menu's compile in between and with a
+    compile that fails; what a session leaves compiles to the same code.
+    `ctest` runs no compile beside a game: those checks are scripts in
+    `build\measure\play102` (`notes102.md` there).
+  - **Their answers** (2026-12-24): it is "not affecting gameplay" as they
+    meant it; kept, committed and pushed; a release with it, 0.16, "Not
+    yet"; their folders to be given this commit's programs now, by the usual
+    update, the version still 0.15; processors with two fast cores and
+    slower ones left without it until one is measured.
+  - **The step after it, begun at their word before any release:** the
+    hottest code first (a fifth of a level's code is four fifths of its
+    time), and PCSX2's VU thread giving its plans and taking its code
+    itself, for the long frame a taking costs a computer that is behind. In
+    the working tree only, measured on copies, and put to them before
+    anything is committed.
+  - **The profile of play:** the tree a release is made from is built with
+    this step's own (`build\measure\play102\play102.profdata`, counted
+    because the step changes the dispatcher) until a release counts its
+    own: that file is not to be deleted meanwhile.
+    `build\pgo\runtime-windows.profdata` is still 0.15's, with which the
+    four functions that run most are compiled without their counts.
 - **Released:** 0.15, a pre-release, on 2026-12-24: the tag `v0.15` on
   `ed65680` (ADR 0101), with PCSX2 v2.9.198 and PS2Native's seven changes to
   its code, as 0.13 and 0.14. Published from its draft at the maintainer's
@@ -250,15 +295,16 @@ As of 2026-12-24. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,802 in the development trees on both systems; 1,884 (Windows)
-  and 1,883 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-23, in all four trees with ADR 0100 and again in those 0.15
-  was made from; as many since ADR 0097's `vu0clamp`, 2026-12-22; 1,741, 1,822
-  and 1,821 in those of 0.13; 1,569, 1,646 and 1,645 in those of 0.12).
-  `unit/wizard` holds ADR 0100's rules. Since ADR 0082 the trees a
-  release is made from have the `modules-swapped` kind, a test for each
-  program; since ADR 0084
-  `unit/host` holds the notice's rule.
+- **Tests:** 1,883 in the development trees on both systems; 1,965 (Windows)
+  and 1,964 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-24, with ADR 0102's 81 `images-added`; without them
+  1,802, 1,884 and 1,883, as 0.15 was made and as many
+  since ADR 0097's `vu0clamp`, 2026-12-22; 1,741, 1,822 and 1,821 in those of
+  0.13; 1,569, 1,646 and 1,645 in those of 0.12). `unit/wizard` holds ADR
+  0100's rules. Since ADR 0082 the trees a release is made from have the
+  `modules-swapped` kind, a test for each program; since ADR 0084 `unit/host`
+  holds the notice's rule, and since ADR 0102 when and where a game compiles
+  beside itself.
 - **Speed, as 0.14 has it** (0.15 runs the same code and was not timed again),
   on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games

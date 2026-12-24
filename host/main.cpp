@@ -13,6 +13,7 @@
 
 #include "disc.h"
 #include "compile_at_menu.h"
+#include "compile_beside.h"
 #include "frame_pacing.h"
 #include "host_state.h"
 #include "menu.h"
@@ -125,6 +126,9 @@ static ModuleLists s_module_lists;
 // be on the stack when it is put out of use.
 static std::deque<ModuleLists> s_swapped_lists;
 static bool SwapGameModules(const std::string& directory);
+// The module compiled beside the game there, loaded, and what puts it in use
+// beside those there are (docs/adr/0102).
+static ps2n::host::compile_beside::Loaded LoadMoreModule(const std::string& path, std::string* why);
 static const ps2n::ee::ImageInfo* const* ps2n_images = nullptr;
 static size_t ps2n_image_count = 0;
 static const ps2n::vu::ImageInfo* const* ps2n_vu_images = nullptr;
@@ -306,8 +310,11 @@ namespace
 		std::string stop_path; // with -progress: the run ends, as at its frame limit, once this file is there
 		u32 swap_frame = 0; // -swap-modules: at this frame, the modules of compiled code in swap_dir put in place of those in use
 		u64 swap_event = 0; // -swap-modules-event: the same at this event test
+		u64 add_event = 0; // -add-images-event: images withheld, then put in use beside the others; the IOP's at this event test
 		std::string swap_dir;
 		std::vector<u32> compile_frames; // -compile-at: at these frames, what a compile at the menu does (docs/adr/0082), for checks
+		std::optional<bool> compile_beside; // -compile-beside: what is met for the first time compiled beside the game
+		                                    // (docs/adr/0102); left out, in a window
 		bool window = false; // play in a window: the console's speed, sound, the keyboard, a controller, a memory card
 		bool mute = false; // with -window: no sound
 		bool osd = false; // with -window: let the core draw its messages and figures over the picture
@@ -854,6 +861,14 @@ namespace
 			"  -swap-modules-event <n> <dir>  The same at the run's event test n (the\n"
 			"                     first is 1), between two blocks: for test programs\n"
 			"                     too short for a frame.\n"
+			"  -add-images-event <n>  The compiled code a program ran outside its\n"
+			"                     executable, its micro code's and its IOP code's are\n"
+			"                     withheld (interpreted) and put in use while it runs,\n"
+			"                     beside the rest, as what is compiled while a game is\n"
+			"                     played is (docs/adr/0102): the IOP's at the run's event\n"
+			"                     test n, each of the others at the first event test\n"
+			"                     after code of its kind ran interpreted. The run goes on\n"
+			"                     as it would have. For checks.\n"
 			"  -compile-at <frames>  At that frame, or at each of several separated by\n"
 			"                     commas, what the menu's Compile new code does,\n"
 			"                     without the menu: what the run met written down among\n"
@@ -861,6 +876,11 @@ namespace
 			"                     (captures/paused-<time>), the folder's compile run on it\n"
 			"                     (ps2n-remake --paused), its modules put in place, the\n"
 			"                     machine held meanwhile. For checks.\n"
+			"  -compile-beside on|off  What the run meets for the first time compiled\n"
+			"                     while it goes on, by the compile of the game's folder\n"
+			"                     the host is in (ps2n-remake --more), and put in use\n"
+			"                     beside its modules (docs/adr/0102). As by default in a\n"
+			"                     window; without one, for checks.\n"
 			"  -modules <dir>     Before any other option: load the modules of compiled\n"
 			"                     code from <dir>, not from beside the host's executable.\n"
 			"  -module-counts <dir>  Before any other option: when the run is over, write\n"
@@ -1122,6 +1142,15 @@ namespace
 				return false;
 #endif
 			}
+			else if (is("-add-images-event") && has_value)
+			{
+				o.add_event = std::strtoull(argv[++i], nullptr, 10);
+				if (o.add_event == 0)
+				{
+					std::fputs("ps2n-host: -add-images-event takes an event test from 1 on\n", stderr);
+					return false;
+				}
+			}
 			else if (is("-compile-at") && has_value)
 			{
 #if defined(PS2N_GAME_MODULE)
@@ -1138,6 +1167,20 @@ namespace
 				}
 #else
 				std::fputs("ps2n-host: -compile-at is for a host whose compiled code is in modules\n", stderr);
+				return false;
+#endif
+			}
+			else if (is("-compile-beside") && has_value)
+			{
+				const std::string_view v = argv[++i];
+				if (v != "on" && v != "off")
+				{
+					std::fputs("ps2n-host: -compile-beside takes on or off\n", stderr);
+					return false;
+				}
+				o.compile_beside = v == "on";
+#if !defined(PS2N_GAME_MODULE)
+				std::fputs("ps2n-host: -compile-beside is for a host whose compiled code is in modules\n", stderr);
 				return false;
 #endif
 			}
@@ -1533,6 +1576,16 @@ namespace
 		if (o.selftest && (!o.boot_path.empty() || o.ee != EEProvider::Jit))
 		{
 			std::fputs("ps2n-host: -selftest takes no file to boot and needs PCSX2's EE recompiler (-ee jit)\n", stderr);
+			return false;
+		}
+		if (o.add_event && o.swap_event)
+		{
+			std::fputs("ps2n-host: -add-images-event and -swap-modules-event are each for a run of their own\n", stderr);
+			return false;
+		}
+		if (o.add_event && o.ee != EEProvider::Ps2n)
+		{
+			std::fputs("ps2n-host: -add-images-event needs PS2Native's EE provider (-ee ps2n): it puts the images in use\n", stderr);
 			return false;
 		}
 		if (o.window)
@@ -2767,6 +2820,26 @@ namespace
 		}
 	}
 
+	// Code the program loaded, as a capture has it.
+	void WriteOverlay(std::FILE* fp, const ps2n::ee::overlays::Overlay& overlay)
+	{
+		std::fprintf(fp,
+			"\n# Code the program loaded, what was in memory together, followed from where it ran: %zu runs of words.\n"
+			"[[overlay]]\n"
+			"entries = [\n",
+			overlay.runs.size());
+		for (const uint32_t pc : overlay.entries)
+			std::fprintf(fp, "  0x%08x,\n", pc);
+		std::fputs("]\n", fp);
+		for (const ps2n::ee::overlays::Run& run : overlay.runs)
+		{
+			std::fprintf(fp, "start = 0x%08x\nwords = [", run.start);
+			for (size_t i = 0; i < run.words.size(); i++)
+				std::fprintf(fp, "%s0x%08x,", (i % 8) ? " " : "\n  ", run.words[i]);
+			std::fputs("\n]\n", fp);
+		}
+	}
+
 	// What PS2Native's EE provider had to interpret of the executable, for the
 	// recompiler (ps2n-recomp compile --capture), written to `path`: where the
 	// executable has compiled code. At the run's end, and at the menu over the
@@ -2836,26 +2909,132 @@ namespace
 		// where it ran (ps2n-recomp compile --outside; runtime/overlays.h).
 		for (const ps2n::ee::overlays::Overlay& overlay : ps2n::ee::overlays::Get())
 		{
-			if (only_new && !overlay.is_new)
-				continue;
-			std::fprintf(fp,
-				"\n# Code the program loaded, what was in memory together, followed from where it ran: %zu runs of words.\n"
-				"[[overlay]]\n"
-				"entries = [\n",
-				overlay.runs.size());
-			for (const uint32_t pc : overlay.entries)
-				std::fprintf(fp, "  0x%08x,\n", pc);
-			std::fputs("]\n", fp);
-			for (const ps2n::ee::overlays::Run& run : overlay.runs)
-			{
-				std::fprintf(fp, "start = 0x%08x\nwords = [", run.start);
-				for (size_t i = 0; i < run.words.size(); i++)
-					std::fprintf(fp, "%s0x%08x,", (i % 8) ? " " : "\n  ", run.words[i]);
-				std::fputs("\n]\n", fp);
-			}
+			if (!only_new || overlay.is_new)
+				WriteOverlay(fp, overlay);
 		}
 		const bool written = std::ferror(fp) == 0;
 		return std::fclose(fp) == 0 && written;
+	}
+
+#if defined(PS2N_GAME_MODULE)
+	// What the run met since it was last asked that no compiled code was made
+	// from, taken for a compile of it alone beside the game
+	// (compile_beside::Runner; docs/adr/0102). CPU thread, between two frames;
+	// VU1's thread done with what it was given first, its plans being read.
+	u64 s_ee_taken = 0; // how much of the EE's code that such a compile is given had been met then (ee::Stats)
+	ps2n::host::compile_beside::Taken TakeNewCode()
+	{
+		using Clock = std::chrono::steady_clock;
+		const auto since = [](Clock::time_point* from) {
+			const Clock::time_point now = Clock::now();
+			const double ms = std::chrono::duration<double, std::milli>(now - *from).count();
+			*from = now;
+			return ms;
+		};
+		ps2n::host::compile_beside::Taken taken;
+		Clock::time_point at = Clock::now();
+		if (THREAD_VU1)
+			vu1Thread.WaitVU();
+		taken.waited = since(&at);
+		auto ee = std::make_shared<std::vector<ps2n::ee::overlays::Taken>>();
+		if (s_options.ee == EEProvider::Ps2n)
+		{
+			*ee = ps2n::ee::overlays::TakeNew();
+			const ps2n::ee::Stats& stats = ps2n::ee::GetStats();
+			s_ee_taken = stats.new_code - stats.new_code_left;
+		}
+		taken.ee = ee->size();
+		taken.took_ee = since(&at);
+		std::function<bool(const char*)> vu, iop;
+		std::function<void()> vu_back, iop_back;
+		if (s_options.vu_ps2n)
+			taken.vu = ps2n::vu::TakeNew(&vu, &vu_back);
+		taken.took_vu = since(&at);
+		if (s_options.iop_ps2n)
+			taken.iop = ps2n::iop::TakeNew(&iop, &iop_back);
+		taken.took_iop = since(&at);
+		// Where its compile fails or is stopped: each provider has it to give
+		// again. CPU thread.
+		taken.back = [ee, vu_back, iop_back]() {
+			ps2n::ee::overlays::GiveBack(*ee);
+			if (vu_back)
+				vu_back();
+			if (iop_back)
+				iop_back();
+		};
+		taken.write = [ee, vu, iop, has_vu = taken.vu != 0, has_iop = taken.iop != 0](const std::string& folder) {
+			bool written = true;
+			if (!ee->empty())
+			{
+				std::FILE* fp = FileSystem::OpenCFile(Path::Combine(folder, "capture.toml").c_str(), "wb");
+				if (!fp)
+					return false;
+				// (Made into overlays here, on the thread that writes them.)
+				for (const ps2n::ee::overlays::Taken& part : *ee)
+					WriteOverlay(fp, ps2n::ee::overlays::ToOverlay(part));
+				written = std::ferror(fp) == 0;
+				written = std::fclose(fp) == 0 && written;
+			}
+			if (has_vu)
+				written = vu(Path::Combine(folder, "vu-capture.toml").c_str()) && written;
+			if (has_iop)
+				written = iop(Path::Combine(folder, "iop-capture.toml").c_str()) && written;
+			return written;
+		};
+		return taken;
+	}
+#endif
+
+	// -add-images-event, for checks (docs/adr/0102): the compiled code withheld
+	// when the machine was set up, put in use beside the rest while the program
+	// runs, as what is compiled while a game is played is. The IOP's, which
+	// runs from the boot on, at the event test asked for; the vector units' and
+	// that of what the program runs outside its executable each at the first
+	// event test after code of its kind was carried out interpreted, so that a
+	// short program's is put in use while the program uses it and not after.
+	// Called at an event test; asks to be called at the next while anything is
+	// still withheld.
+	std::vector<const ps2n::ee::ImageInfo*> s_withheld_ee;
+	bool s_withheld[3] = {}; // the EE's, the vector units', the IOP's: still withheld
+	void AddWithheldImages()
+	{
+		using ull = unsigned long long;
+		const ps2n::ee::Stats& stats = ps2n::ee::GetStats();
+		if (s_withheld[0] && stats.new_code != 0)
+		{
+			const u32 functions = ps2n::ee::AddImages(s_withheld_ee.data(), s_withheld_ee.size());
+			s_withheld[0] = false;
+			std::fprintf(stderr,
+				"ps2n-host: event test %llu: the images withheld of the code run outside the executable put in use beside the others: %zu, "
+				"%u functions in use at once, after %llu pieces of it were met interpreted\n",
+				static_cast<ull>(stats.event_tests), s_withheld_ee.size(), functions, static_cast<ull>(stats.new_code));
+		}
+		if (s_withheld[1])
+		{
+			// (The vector units' provider's record is the CPU thread's to read and
+			// to change then.)
+			if (THREAD_VU1)
+				vu1Thread.WaitVU();
+			const u64 runs = ps2n::vu::Plans(0).interpretedRuns + ps2n::vu::Plans(1).interpretedRuns;
+			if (runs != 0)
+			{
+				ps2n::vu::AddImages(ps2n_vu_images, ps2n_vu_image_count);
+				s_withheld[1] = false;
+				std::fprintf(stderr,
+					"ps2n-host: event test %llu: the images withheld of micro code put in use beside the others, after %llu runs of its "
+					"blocks interpreted\n",
+					static_cast<ull>(stats.event_tests), static_cast<ull>(runs));
+			}
+		}
+		if (s_withheld[2] && stats.event_tests >= s_options.add_event)
+		{
+			ps2n::iop::AddImages(ps2n_iop_images, ps2n_iop_image_count);
+			s_withheld[2] = false;
+			std::fprintf(stderr, "ps2n-host: event test %llu: the images withheld of the IOP's code put in use beside the others\n",
+				static_cast<ull>(stats.event_tests));
+		}
+		if (s_withheld[0] || s_withheld[1] || s_withheld[2])
+			ps2n::ee::SetEventTestHook(stats.event_tests + 1, AddWithheldImages);
 	}
 
 	// The addresses in the BIOS at which PS2Native's interpreter formed a
@@ -2950,7 +3129,10 @@ namespace
 		if (THREAD_VU1)
 			vu1Thread.WaitVU();
 		if (s_options.ee == EEProvider::Ps2n)
+		{
 			met.ee = ps2n::ee::GetStats().new_code;
+			met.ee_left = ps2n::ee::GetStats().new_code_left;
+		}
 		for (int vu = 0; vu < 2; vu++)
 		{
 			if (s_options.vu_ps2n & (1u << vu))
@@ -2966,6 +3148,8 @@ namespace
 	// folder compiles at the menu (docs/adr/0082). CPU thread, the machine held.
 	bool WritePausedRecord(const std::string& folder)
 	{
+		// (It holds all the session met: what was being compiled beside the game too.)
+		ps2n::host::compile_beside::Stop();
 		if (THREAD_VU1)
 			vu1Thread.WaitVU();
 		bool written = true;
@@ -3000,6 +3184,21 @@ namespace
 		runner.write_record = WritePausedRecord;
 		runner.put_in_place = [](const std::string& modules) { return SwapGameModules(modules); };
 		ps2n::host::compile_at_menu::Set(std::move(runner));
+	}
+
+	// Compiling beside the game (compile_beside.h): in a window, and where it is
+	// asked for (-compile-beside), where the runtime is in a game's folder that
+	// can compile.
+	void SetUpCompileBeside()
+	{
+		if (!s_options.compile_beside.value_or(s_options.window) || !s_options.static_code)
+			return;
+		ps2n::host::compile_beside::Runner runner;
+		runner.folder = std::string(Path::GetDirectory(FileSystem::GetProgramPath()));
+		runner.take = TakeNewCode;
+		runner.load = [](const std::string& module, std::string* why) { return LoadMoreModule(module, why); };
+		runner.quiet = [] { return !THREAD_VU1 || vu1Thread.IsDone(); };
+		ps2n::host::compile_beside::Set(std::move(runner));
 	}
 #endif
 
@@ -3419,6 +3618,20 @@ namespace
 						std::fprintf(stderr, "ps2n-host: this host has no compiled image '%s'\n", s_options.image_id.c_str());
 						trace_ok = false;
 					}
+					// -add-images-event: the code the program ran outside its executable
+					// is given later, beside the rest (AddWithheldImages), the vector
+					// units' and the IOP's with it.
+					if (s_options.add_event != 0)
+					{
+						const auto outside = std::stable_partition(chosen.begin(), chosen.end(),
+							[](const ps2n::ee::ImageInfo* image) { return image->kind != ps2n::ee::kImageOutside; });
+						s_withheld_ee.assign(outside, chosen.end());
+						chosen.erase(outside, chosen.end());
+						s_withheld[0] = !s_withheld_ee.empty();
+						s_withheld[1] = s_options.vu_ps2n != 0 && ps2n_vu_image_count != 0;
+						s_withheld[2] = s_options.iop_ps2n && ps2n_iop_image_count != 0;
+						ps2n::ee::SetEventTestHook(1, AddWithheldImages);
+					}
 					ps2n::ee::SetImages(chosen.data(), chosen.size());
 					ps2n::ee::SetStaticCodeEnabled(s_options.static_code);
 					ps2n::ee::SetCallSitesEnabled(s_options.call_sites);
@@ -3446,7 +3659,7 @@ namespace
 				if (s_options.iop_ps2n)
 				{
 					ps2n::iop::SetCompiledBlocksEnabled(s_options.iop_static);
-					ps2n::iop::SetImages(ps2n_iop_images, ps2n_iop_image_count);
+					ps2n::iop::SetImages(ps2n_iop_images, s_options.add_event != 0 ? 0 : ps2n_iop_image_count);
 					psxCpu = ps2n::iop::Provider();
 					psxCpu->Reset();
 				}
@@ -3489,7 +3702,7 @@ namespace
 				ps2n::vu::SetCompiledBlocksEnabled(s_options.vu_static);
 				ps2n::vu::SetInterpreterWays(!s_options.vu_interpreter_reference, !s_options.vu_interpreter_generic,
 					!s_options.vu_interpreter_generic && !s_options.vu_interpreter_unpaired);
-				ps2n::vu::SetImages(ps2n_vu_images, ps2n_vu_image_count);
+				ps2n::vu::SetImages(ps2n_vu_images, s_options.add_event != 0 ? 0 : ps2n_vu_image_count);
 				for (int vu = 0; vu < 2; vu++)
 				{
 					if (!(s_options.vu_ps2n & (1u << vu)))
@@ -3525,6 +3738,7 @@ namespace
 
 #if defined(PS2N_GAME_MODULE)
 				SetUpCompileAtMenu();
+				SetUpCompileBeside();
 				// For checks: the modules in a folder put in place at an event test.
 				if (s_options.swap_event != 0 && s_options.ee == EEProvider::Ps2n)
 				{
@@ -3633,6 +3847,11 @@ namespace
 				// PCSX2's VU thread, where it carried VU1 out, is let finish what
 				// it was given before anything of the VUs is read.
 				ps2n::vu::Finish();
+#if defined(PS2N_GAME_MODULE)
+				// What was being compiled beside the game goes with it: the compile
+				// after the session has all of it (docs/adr/0102).
+				ps2n::host::compile_beside::Stop();
+#endif
 				std::fprintf(stderr, "ps2n-host: stopped at %s after %u frames, EE cycle %llu, EE %s, IOP %s, VU %s%s\n", reason,
 					s_frames, static_cast<unsigned long long>(cpuRegs.cycle), EEProviderName(s_options.ee),
 					s_options.iop_ps2n ? "ps2n" : s_options.iop_jit ? "jit" : "interp",
@@ -3753,6 +3972,22 @@ namespace
 						s_new_code.over, s_new_code.halves, first.c_str(), s_new_code.most_ee * 100.0, s_new_code.most_iop * 100.0,
 						s_new_code.most_vu * 100.0, s_new_code.behind, s_new_code.due, s_new_code.shown);
 				}
+#if defined(PS2N_GAME_MODULE)
+				if (ps2n::host::compile_beside::Available())
+				{
+					const ps2n::host::compile_beside::Report& r = ps2n::host::compile_beside::GetReport();
+					std::fprintf(stderr,
+						"ps2n-host: compiled beside the game: %u times, in %u modules, %zu pieces of the EE's code, %zu of micro code and %zu of the "
+						"IOP's; from taken to the first module in use %.1f s on average, the longest %.1f s, to all of it %.1f s, the longest %.1f s; "
+						"of the CPU thread's time, taking it %.2f ms in all, at most %.2f, putting it in use %.2f ms, at most %.2f; failed %u "
+						"times%s%s; taken %u times, a module of it in use %u times; the modules %.1f MB; put off %u frames in all for VU1's thread "
+						"to be done, and done %u times all the same; asked %u times with nothing new to take; given back %u times\n",
+						r.compiled, r.modules, r.ee, r.vu, r.iop, r.firsts ? r.first / r.firsts : 0.0, r.longest_first,
+						r.compiled ? r.seconds / r.compiled : 0.0, r.longest, r.taking, r.longest_taking, r.putting, r.longest_putting, r.failed,
+						r.failed ? ": " : "", r.why.c_str(), r.taken, r.firsts, static_cast<double>(r.bytes) / 1048576.0, r.put_off, r.waited_for,
+						r.nothing, r.given_back);
+				}
+#endif
 				if (!s_options.marks.empty() && s_frames > 0)
 				{
 					// The first frame, those asked for, and the last, each with its
@@ -4488,7 +4723,13 @@ static void WatchNewCode()
 	static bool s_have_last = false;
 	static ps2n::host::NewCodeNotice s_notice;
 	static u32 s_reboots_seen = 0;
-	if ((s_options.sessions_dir.empty() && s_options.input_path.empty()) || s_frames % 30 != 0)
+#if defined(PS2N_GAME_MODULE)
+	// (Or a run that compiles beside the game, which goes by these readings.)
+	const bool beside_set = ps2n::host::compile_beside::Available();
+#else
+	const bool beside_set = false;
+#endif
+	if ((s_options.sessions_dir.empty() && s_options.input_path.empty() && !beside_set) || s_frames % 30 != 0)
 		return;
 	const bool anew = std::exchange(s_new_code_counts_anew, false);
 	const bool rebooted = std::exchange(s_reboots_seen, s_reboots) != s_reboots;
@@ -4519,6 +4760,9 @@ static void WatchNewCode()
 		if (s_new_code.first_over == 0)
 			s_new_code.first_over = s_frames;
 	}
+#if defined(PS2N_GAME_MODULE)
+	ps2n::host::compile_beside::Read(s_frames, ee, iop, vu, s_latest_frame_time);
+#endif
 	const double console = static_cast<double>(GetVerticalFrequency());
 	const bool due = s_notice.Read(s_frames, s_latest_frame_time, new_code, console, std::chrono::steady_clock::now());
 	if (s_notice.Behind())
@@ -4534,7 +4778,15 @@ static void WatchNewCode()
 	if (!show)
 		return;
 	s_new_code.shown++;
+	// (Where it is being compiled beside the game, docs/adr/0102, the notice says
+	// so: it is slower only until that is done.)
+#if defined(PS2N_GAME_MODULE)
+	const bool beside = ps2n::host::compile_beside::Running();
+#else
+	const bool beside = false;
+#endif
 	ps2n::host::window::ShowNotice("Running code met for the first time, interpreted",
+		beside ? "It may be slower for a moment: PS2Native is compiling it while you play. Press Esc to compile it now." :
 		ps2n::host::compile_at_menu::Available() ?
 			"It may be slower now. Press Esc to compile it, or PS2Native compiles it when you close the game." :
 			"It may be slower now. PS2Native compiles it when you close the game.",
@@ -4724,6 +4976,13 @@ void ps2n::host::OnGuestFrame()
 	}
 	if (std::find(s_options.compile_frames.begin(), s_options.compile_frames.end(), s_frames) != s_options.compile_frames.end())
 		CompileAtFrame();
+	// What was compiled beside the game since (docs/adr/0102).
+	if (const unsigned did = ps2n::host::compile_beside::Frame(s_frames, s_latest_frame_time))
+	{
+		if (did & ps2n::host::compile_beside::kEnded)
+			ps2n::host::compile_at_menu::CompiledBeside(s_ee_taken);
+		s_new_code_counts_anew = true;
+	}
 #endif
 
 	// Scripted controller input: what the script has for the frames up to this
@@ -4917,6 +5176,52 @@ static void PublishGameModules(ModuleLists* lists)
 	ps2n_iop_images = lists->iop.data();
 }
 
+// What puts the lists of a module compiled beside the game (docs/adr/0102) in
+// use beside those there are, called on the CPU thread between two frames; and
+// whether it brings micro code of VU1's. The vector units' record of VU1 is
+// PCSX2's VU thread's while that has work, where the game has one: such a
+// module is given when it is done (compile_beside.cpp), and waits for it here.
+// The EE's and the IOP's code, and VU0's micro code, are the CPU thread's.
+static ps2n::host::compile_beside::Loaded PutMoreInUse(std::shared_ptr<ModuleLists> lists)
+{
+	bool micro = false;
+	for (const ps2n::vu::ImageInfo* const image : lists->vu)
+	{
+		for (uint32_t k = 0; k < image->block_count && !micro; k++)
+			micro = image->blocks[k].vu != 0;
+	}
+	ps2n::host::compile_beside::Loaded loaded;
+	loaded.micro = micro;
+	loaded.put = [lists, micro]() {
+		using Clock = std::chrono::steady_clock;
+		const auto since = [](Clock::time_point* from) {
+			const Clock::time_point now = Clock::now();
+			const double ms = std::chrono::duration<double, std::milli>(now - *from).count();
+			*from = now;
+			return ms;
+		};
+		Clock::time_point at = Clock::now();
+		if (micro && THREAD_VU1)
+			vu1Thread.WaitVU();
+		const double waited = since(&at);
+		if (s_options.ee == EEProvider::Ps2n)
+			ps2n::ee::AddImages(lists->ee.data(), lists->ee.size());
+		const double ee = since(&at);
+		if (s_options.vu_ps2n)
+			ps2n::vu::AddImages(lists->vu.data(), lists->vu.size());
+		const double vu = since(&at);
+		if (s_options.iop_ps2n)
+			ps2n::iop::AddImages(lists->iop.data(), lists->iop.size());
+		const double iop = since(&at);
+		// (What of the CPU thread's time it took, by its parts.)
+		std::fprintf(stderr,
+			"ps2n-host: frame %u: putting a module in use: %.2f ms waiting for VU1's thread, the EE's images %.2f, the micro code's %.2f, the "
+			"IOP's %.2f\n",
+			s_frames, waited, ee, vu, iop);
+	};
+	return loaded;
+}
+
 // The lists of modules just loaded while the machine runs, put in the place of
 // those in use (SwapGameModules): each provider given its list, as when the
 // machine was set up, and the EE's putting in use, in the place of each image
@@ -4931,6 +5236,9 @@ static void PutModulesInPlace(ModuleLists* lists)
 		lists->ee_chosen = ChooseEeImages(ps2n_images, ps2n_image_count, &found);
 		ps2n::ee::SetImages(lists->ee_chosen.data(), lists->ee_chosen.size());
 		ps2n::ee::ReplaceImagesInUse();
+		// (They were compiled from all the run met: none of it is left for a
+		// compile beside the game to be given, docs/adr/0102.)
+		static_cast<void>(ps2n::ee::overlays::TakeNew());
 	}
 	ps2n::vu::SetImages(ps2n_vu_images, ps2n_vu_image_count);
 	if (s_options.iop_ps2n)
@@ -5137,6 +5445,60 @@ static bool SwapGameModules(const std::string& directory)
 	PutModulesInPlace(&s_swapped_lists.emplace_back(std::move(lists)));
 	return true;
 }
+
+// The module compiled beside the game at `path`, loaded on the thread that
+// waited for its compile while the game goes on, and read once whole, so that
+// the game does not wait for a page of it. It stays loaded until the program
+// ends. Given back: what puts it in use (PutMoreInUse); nothing, with why, where
+// it cannot be loaded or was not built for this host.
+static ps2n::host::compile_beside::Loaded LoadMoreModule(const std::string& path, std::string* why)
+{
+	DWORD before = 0;
+	SetThreadErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX, &before);
+	const HMODULE module = LoadLibraryExW(
+		StringUtil::UTF8StringToWideString(path).c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+	const DWORD error = GetLastError();
+	SetThreadErrorMode(before, nullptr);
+	if (!module)
+	{
+		*why = fmt::format("{} cannot be loaded (error {})", path, error);
+		return {};
+	}
+	// Windows may answer with a module it has loaded already, of the same name,
+	// and every compile's are named alike: that is not the one asked for, and
+	// its code would be taken for in use where none of it is. (Those loaded so,
+	// this thread's alone; the others' lists do not change while it runs.)
+	static std::vector<HMODULE> s_more_modules;
+	const auto same = [module](HMODULE other) { return other == module; };
+	if (std::any_of(s_game_modules.begin(), s_game_modules.end(), [module](const auto& m) { return m.first == module; }) ||
+		std::any_of(s_swapped_modules.begin(), s_swapped_modules.end(), same) || std::any_of(s_more_modules.begin(), s_more_modules.end(), same))
+	{
+		*why = path + " came as a module loaded already, not as one of its own";
+		FreeLibrary(module);
+		return {};
+	}
+	const auto entry = reinterpret_cast<ps2n::GameModuleEntry>(GetProcAddress(module, ps2n::kGameModuleEntry));
+	auto lists = std::make_shared<ModuleLists>();
+	if (!entry || !TakeGameModule(entry, path, lists.get()))
+	{
+		*why = path + " is not a module for this host";
+		FreeLibrary(module);
+		return {};
+	}
+	const u8* at = reinterpret_cast<const u8*>(module);
+	MEMORY_BASIC_INFORMATION region;
+	while (VirtualQuery(at, &region, sizeof(region)) && region.AllocationBase == module)
+	{
+		if (region.State == MEM_COMMIT && !(region.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+		{
+			for (size_t i = 0; i < region.RegionSize; i += 4096)
+				static_cast<void>(*const_cast<const volatile u8*>(at + i));
+		}
+		at += region.RegionSize;
+	}
+	s_more_modules.push_back(module);
+	return PutMoreInUse(std::move(lists));
+}
 #endif
 
 // File names are only handled correctly on Windows when they arrive as UTF-16.
@@ -5280,6 +5642,38 @@ static bool SwapGameModules(const std::string& directory)
 	s_swapped_modules.insert(s_swapped_modules.end(), loaded.begin(), loaded.end());
 	PutModulesInPlace(&s_swapped_lists.emplace_back(std::move(lists)));
 	return true;
+}
+
+// The module compiled beside the game at `path`, as on Windows. Bound whole when
+// it is loaded (RTLD_NOW), as the others are.
+static ps2n::host::compile_beside::Loaded LoadMoreModule(const std::string& path, std::string* why)
+{
+	void* const module = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+	if (!module)
+	{
+		*why = fmt::format("{} cannot be loaded ({})", path, dlerror());
+		return {};
+	}
+	// (As on Windows: one loaded already, answered for the one asked for.)
+	static std::vector<void*> s_more_modules;
+	const auto same = [module](void* other) { return other == module; };
+	if (std::any_of(s_game_modules.begin(), s_game_modules.end(), [module](const auto& m) { return m.first == module; }) ||
+		std::any_of(s_swapped_modules.begin(), s_swapped_modules.end(), same) || std::any_of(s_more_modules.begin(), s_more_modules.end(), same))
+	{
+		*why = path + " came as a module loaded already, not as one of its own";
+		dlclose(module);
+		return {};
+	}
+	const auto entry = reinterpret_cast<ps2n::GameModuleEntry>(dlsym(module, ps2n::kGameModuleEntry));
+	auto lists = std::make_shared<ModuleLists>();
+	if (!entry || !TakeGameModule(entry, path, lists.get()))
+	{
+		*why = path + " is not a module for this host";
+		dlclose(module);
+		return {};
+	}
+	s_more_modules.push_back(module);
+	return PutMoreInUse(std::move(lists));
 }
 #endif
 

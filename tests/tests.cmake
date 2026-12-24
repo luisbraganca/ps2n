@@ -360,6 +360,17 @@ function(ps2n_add_program_tests suite name elf expected image)
 		endif()
 	endif()
 
+	# Images added: the program run compiled, and again with the compiled code it
+	# runs outside its executable, its micro code's and its IOP code's withheld
+	# until halfway, at an event test, and put in use there beside the rest, as
+	# what is compiled while a game is played is; the second run compared with
+	# the first at every event test (docs/adr/0102).
+	ps2n_add_guest_test("${suite}/images-added/${name}" 240 "${suite};images-added"
+		"-DELF=${elf}" -DIOP=ps2n -DVU=ps2n "-DIMAGE=${image}" -DADDED=1 ${ARGN})
+	if(PS2N_RUNTIME_LTO AND name IN_LIST ${suite_upper}_UNSTEADY_WITH_RUNTIME_LTO)
+		set_tests_properties("${suite}/images-added/${name}" PROPERTIES DISABLED TRUE)
+	endif()
+
 	# Same as stock: the program run under stock PCSX2 with its recompilers and
 	# then compiled, the second run compared with the first at every sync point
 	# (ADR 0011). Together with lockstep that holds the interpreted run to the

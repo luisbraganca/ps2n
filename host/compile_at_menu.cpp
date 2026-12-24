@@ -7,6 +7,7 @@
 #include "common/FileSystem.h"
 #include "common/Path.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -115,12 +116,21 @@ namespace ps2n::host::compile_at_menu
 			   FileSystem::FileExists(Path::Combine(s_runner.folder, "make.txt").c_str());
 	}
 
+	void CompiledBeside(uint64_t given)
+	{
+		// (The base's own count of those it is given, no lower than this.)
+		s_base.ee = std::max(s_base.ee, given + s_base.ee_left);
+	}
+
 	bool Pending()
 	{
 		if (!Available() || s_status.stage == Status::Stage::Running)
 			return false;
 		const Met now = s_runner.met();
-		return now.ee > s_base.ee || now.vu > s_base.vu || now.iop > s_base.iop;
+		// The EE's: pieces a compile beside the game is given, met since the last
+		// of them was compiled; and pieces it is not given, met since the last
+		// compile at the menu.
+		return now.ee - now.ee_left > s_base.ee - s_base.ee_left || now.ee_left > s_base.ee_left || now.vu > s_base.vu || now.iop > s_base.iop;
 	}
 
 	bool Start(std::string* why)

@@ -65,6 +65,11 @@ void usage() {
         "                         of its own beside <file>, <stem>_2.cpp and so on.\n"
         "                         Those of the code it loaded are <stem>_overlay_1.cpp,\n"
         "                         <stem>/<stem>_overlay_1_at00140000.cpp ...\n"
+        "      --outside-only     write --outside's images alone, not the executable's:\n"
+        "                         what one run met of the code it loaded, compiled\n"
+        "                         beside what is compiled already (docs/adr/0102). The\n"
+        "                         captures' [[code]] and entries inside the executable\n"
+        "                         are left out\n"
         "      --loaded-by <elf>  the executable is one that program loads itself (a\n"
         "                         game made of several executables): the image is\n"
         "                         used while memory holds its code, and takes from\n"
@@ -189,6 +194,7 @@ struct Args {
     std::optional<unsigned> vu0Clamp;
     unsigned parts = 1;
     bool outsideApart = false;
+    bool outsideOnly = false;
     std::optional<uint32_t> at, base;
     unsigned count = 32;
 };
@@ -214,6 +220,7 @@ Args parse(int argc, char** argv) {
         else if (arg == "--no-symbols") a.symbols = false;
         else if (arg == "--no-comments") a.comments = false;
         else if (arg == "--outside-apart") a.outsideApart = true;
+        else if (arg == "--outside-only") a.outsideOnly = true;
         else if (arg == "--cop2-decide" || arg == "--cop2-full-sync" || arg == "--cop2-flag-hack" || arg == "--fpu-full") {
             const std::string text = value();
             if (text != "on" && text != "off") throw Error(arg + " takes on or off, not '" + text + "'");
@@ -285,6 +292,9 @@ void printAnalysis(const ElfFile& elf, const Program& prog) {
 // functions in a file for each span of this many bytes of addresses in which
 // one begins (ADR 0074).
 constexpr size_t kOutsideApartFrom = 10000;
+// And how many instructions a file has of those that are compiled alone
+// (--outside-only).
+constexpr size_t kOutsideOnlyPart = 1200;
 constexpr uint32_t kOutsideSpan = 0x10000;
 
 // Takes away the files in `dir` that `earlier` says an earlier run may have
@@ -303,10 +313,10 @@ int compile(const Args& a) {
     if (a.positional.size() != 1) throw Error("compile takes one executable");
     if (a.out.empty()) throw Error("compile needs --out <file.cpp>");
     if (a.outsideApart && a.outside.empty()) throw Error("--outside-apart is for the image --outside writes");
+    if (a.outsideOnly && a.outside.empty()) throw Error("--outside-only is for the images --outside writes");
 
     const std::filesystem::path path = a.positional[0];
     const ElfFile elf = ElfFile::load(path);
-    const Program prog = analyze(elf, analysisOptions(a, elf));
 
     GenerateOptions go;
     go.id = a.id.empty() ? identifierFor(path.stem().string()) : a.id;
@@ -325,6 +335,8 @@ int compile(const Args& a) {
         go.crc = pcsx2Crc(ElfFile::load(a.loadedBy));
         go.programCrc = pcsx2Crc(elf);
     }
+    if (!a.outsideOnly) {
+    const Program prog = analyze(elf, analysisOptions(a, elf));
     GenerateStats stats;
     const std::vector<GeneratedFile> files = generateFiles(prog, go, &stats);
 
@@ -357,6 +369,7 @@ int compile(const Args& a) {
                 stats.instructions ? 100.0 * static_cast<double>(stats.delegated) / static_cast<double>(stats.instructions) : 0.0, stats.tails,
                 stats.tailInstructions, stats.leaves, stats.guards, stats.variants);
     for (const Note& n : prog.notes) std::printf("  note: %s\n", n.message.c_str());
+    }
 
     // The code the executable ran outside its own, as the captures hold it:
     // images of their own, with the executable's CRC, which the runtime uses
@@ -425,7 +438,10 @@ int compile(const Args& a) {
             og.together = images[k].overlays;
             if (k == 0) og.layerIds.assign(ids.begin() + 1, ids.end());
             const std::string fileStem = stem + names[k];
-            if (a.outsideApart && programs[k].instructionCount >= kOutsideApartFrom) og.addressSpan = kOutsideSpan;
+            // Compiled while a game waits for it as it plays: in files of a size
+            // that none takes long, for the longest is what it waits for.
+            if (a.outsideOnly) og.parts = static_cast<unsigned>(std::clamp<size_t>(programs[k].instructionCount / kOutsideOnlyPart, 1, 200));
+            else if (a.outsideApart && programs[k].instructionCount >= kOutsideApartFrom) og.addressSpan = kOutsideSpan;
             GenerateStats stats;
             const std::vector<GeneratedFile> files = generateFiles(programs[k], og, &stats);
             const size_t kind = images[k].overlays ? 2 : k ? 1 : 0;

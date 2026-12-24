@@ -106,6 +106,8 @@ struct IStep
 	uint32_t o[8];
 };
 
+struct ShadowBlock;
+
 // A plan, kept once however many blocks of the record have it: its steps,
 // the compiled function a build has for it, if any, and how often it ran.
 struct PlanRecord
@@ -119,7 +121,12 @@ struct PlanRecord
 	uint32_t at = 0;
 	std::vector<uint64_t> words;
 	bool captured = false; // written to the capture file already
+	bool taken = false; // given by TakeNew()
 	uint32_t xyz = 0; // of its IStep form's steps, those carried out by the function made for x, y and z (ForXyz)
+	// The blocks of the record that have it (PlanBlock), for AddImages(): they
+	// take its compiled function when a module brings one while the machine
+	// runs. Emptied with the record of programs (ResetVu).
+	std::vector<ShadowBlock*> blocks;
 };
 
 struct PlanKeyHash
@@ -457,6 +464,8 @@ void ResetVu(Vu& V) // mVUreset
 	V.writeGen = 0;
 	V.chunkWrite.assign(V.memSize / kWriteChunk, 0);
 	V.owned.clear();
+	for (auto& [key, record] : V.plans)
+		record->blocks.clear();
 	V.cur = nullptr;
 	V.cleared = 1;
 	V.isSame = -1;
@@ -3040,6 +3049,13 @@ void MakeISteps(PlanRecord& record, int vu);
 
 // A block's plan, made when the block is compiled: its own record if no block
 // before it had the same, and the compiled function a build has for it.
+// (The block listed with its plan by a function of its own, so that planning
+// a block, and Compile() with it, is the code it was: docs/adr/0102.)
+[[gnu::noinline]] void ListWithPlan(ShadowBlock& b)
+{
+	b.plan->blocks.push_back(&b);
+}
+
 void PlanBlock(Vu& V, ShadowBlock& b)
 {
 	b.plan = nullptr;
@@ -3078,6 +3094,7 @@ void PlanBlock(Vu& V, ShadowBlock& b)
 		it = V.plans.emplace(key, std::move(record)).first;
 	}
 	b.plan = it->second.get();
+	ListWithPlan(b);
 	FinishBlock(b);
 }
 
@@ -4299,6 +4316,74 @@ void SetImages(const ImageInfo* const* images, size_t count)
 		s_vu[vu].index = vu;
 		TakeCompiled(s_vu[vu]);
 	}
+}
+
+void AddImages(const ImageInfo* const* images, size_t count)
+{
+	for (size_t i = 0; i < count; i++)
+	{
+		const ImageInfo& image = *images[i];
+		for (uint32_t k = 0; k < image.block_count; k++)
+		{
+			const BlockInfo& block = image.blocks[k];
+			const int vu = block.vu ? 1 : 0;
+			const PlanKey key{block.key_a, block.key_b};
+			if (!s_compiled[vu].emplace(key, block.fn).second || !s_useCompiled)
+				continue;
+			const auto met = s_vu[vu].plans.find(key);
+			if (met == s_vu[vu].plans.end() || met->second->fn)
+				continue;
+			PlanRecord& record = *met->second;
+			record.fn = block.fn;
+			// The blocks that have it, of every program the record holds: those the
+			// interpreter carried out. (By the plan's own list, and not by every
+			// block of every program: this is asked between two frames of a game
+			// that is played.)
+			for (ShadowBlock* const b : record.blocks)
+			{
+				if (b->fn == &InterpretBlock)
+					b->fn = BlockFnOf(*b);
+			}
+		}
+	}
+}
+
+size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void()>* back)
+{
+	// The records themselves, and no copy of them: a plan's record stays where
+	// it is for as long as the program runs, and what is written of it (its
+	// steps, where it was first met and its pairs then) is as it was made,
+	// whatever either thread does with the record afterwards. A game may give
+	// more than a thousand plans at once.
+	auto taken = std::make_shared<std::vector<std::pair<int, const PlanRecord*>>>();
+	auto records = std::make_shared<std::vector<PlanRecord*>>();
+	for (int vu = 0; vu < 2; vu++)
+	{
+		for (const auto& [key, record] : s_vu[vu].plans)
+		{
+			if (!record->runs || record->fn || record->taken)
+				continue;
+			record->taken = true;
+			taken->push_back({vu, record.get()});
+			records->push_back(record.get());
+		}
+	}
+	*back = [records]() {
+		for (PlanRecord* const record : *records)
+			record->taken = false;
+	};
+	*write = [taken](const char* path) {
+		std::FILE* f = std::fopen(path, "wb");
+		if (!f)
+			return false;
+		for (const auto& [vu, plan] : *taken)
+		{
+			const std::string text = planText(vu, plan->steps.data(), plan->steps.size(), plan->at, plan->words.data(), plan->words.size());
+			std::fwrite(text.data(), 1, text.size(), f);
+		}
+		return std::fclose(f) == 0;
+	};
+	return taken->size();
 }
 
 void SetCompiledBlocksEnabled(bool enabled)

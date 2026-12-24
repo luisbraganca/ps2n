@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 
 class BaseVUmicroCPU;
 
@@ -89,6 +90,20 @@ void SetImages(const ImageInfo* const* images, size_t count);
 /// Whether compiled blocks are used at all (they are, unless switched off):
 /// off, every block is interpreted, as the reference to compare with.
 void SetCompiledBlocksEnabled(bool enabled);
+
+/// Compiled blocks beside those there are, while the machine runs
+/// (docs/adr/0102): the plans met that had none take theirs. PCSX2's VU thread,
+/// where it runs, done with what it was given.
+void AddImages(const ImageInfo* const* images, size_t count);
+
+/// The plans that ran interpreted and were not taken before, for a compile of
+/// them alone: how many, and, in `write`, what writes them to a path as
+/// WriteCapture() does, on any thread, whatever has become of the machine by
+/// then. As AddImages(). In `back`, what gives them back where that compile
+/// failed or was stopped, so that they are taken again: on the thread that
+/// asks this, whatever PCSX2's VU thread does (it never looks at what this
+/// changes).
+size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void()>* back);
 
 /// How many compiled blocks the host has for VU `vu`.
 size_t CompiledBlockCount(int vu);

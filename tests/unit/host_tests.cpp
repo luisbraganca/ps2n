@@ -2,9 +2,12 @@
 // The host's rules that need nothing of PCSX2: when the pointer hides over a
 // game's picture (host/pointer_hiding.h, docs/adr/0068), when the notice of
 // code met for the first time shows (host/new_code_notice.h, docs/adr/0084),
+// when such code is compiled beside the game and on which processors
+// (host/beside_plan.h, docs/adr/0102),
 // and the timing of guest frames (host/frame_pacing.h).
 #include "testing.h"
 
+#include "beside_plan.h"
 #include "frame_pacing.h"
 #include "new_code_notice.h"
 #include "pointer_hiding.h"
@@ -400,3 +403,227 @@ TEST_CASE(pacing_keeps_each_interval_with_its_frame_in_order) {
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }
+
+// ---- compiling beside the game (host/beside_plan.h) ------------------------------------------
+
+using ps2n::host::BesidePlan;
+using ps2n::host::LogicalProcessor;
+using ps2n::host::ProcessorsBeside;
+using ps2n::host::QuietTurn;
+
+TEST_CASE(beside_begins_once_new_code_has_been_worth_it_for_a_moment) {
+    BesidePlan plan;
+    CHECK(!plan.Read(0.30, 0.0, 0.0, t0));
+    CHECK(!plan.Read(0.30, 0.0, 0.0, t0 + 1000ms));
+    CHECK(plan.Read(0.30, 0.0, 0.0, t0 + BesidePlan::kSettle));
+}
+
+TEST_CASE(beside_leaves_what_is_not_worth_it_for_after_the_session) {
+    BesidePlan plan;
+    for (int i = 0; i < 1000; i++)
+        CHECK(!plan.Read(0.0099, 0.049, 0.0099, t0 + i * 500ms));
+}
+
+TEST_CASE(beside_takes_each_processors_part_as_worth_it) {
+    for (int which = 0; which < 3; which++) {
+        BesidePlan plan;
+        const double ee = which == 0 ? BesidePlan::kWorthEe : 0.0;
+        const double iop = which == 1 ? BesidePlan::kWorthIop : 0.0;
+        const double vu = which == 2 ? BesidePlan::kWorthVu : 0.0;
+        CHECK(!plan.Read(ee, iop, vu, t0));
+        CHECK(plan.Read(ee, iop, vu, t0 + BesidePlan::kSettle));
+    }
+}
+
+TEST_CASE(beside_forgets_what_was_over_before_it_settled) {
+    BesidePlan plan;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0));
+    CHECK(!plan.Read(0.0, 0.0, 0.0, t0 + 500ms));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + BesidePlan::kSettle));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + BesidePlan::kSettle * 2));
+}
+
+TEST_CASE(beside_runs_one_at_a_time_and_waits_between_two) {
+    BesidePlan plan;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s));
+    plan.Began();
+    CHECK(plan.Running());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 60s));
+    plan.Ended(true, t0 + 60s);
+    CHECK(!plan.Running());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 60s));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 60s + BesidePlan::kApart - 1ms));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 60s + BesidePlan::kApart));
+}
+
+TEST_CASE(beside_asks_again_later_where_there_was_nothing_to_compile) {
+    BesidePlan plan;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s));
+    plan.Nothing(t0 + 2s);
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 2500ms));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 6s));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s + BesidePlan::kApart));
+}
+
+TEST_CASE(beside_gives_up_after_three_failures_in_a_row) {
+    BesidePlan plan;
+    auto now = t0;
+    const auto fail = [&] {
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+        CHECK(plan.Read(0.5, 0.0, 0.0, now + 2s));
+        plan.Began();
+        plan.Ended(false, now + 2s);
+        now += 600s;
+    };
+    fail();
+    fail();
+    CHECK(!plan.GaveUp());
+    // One that compiles in between: counted from the start again.
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    CHECK(plan.Read(0.5, 0.0, 0.0, now + 2s));
+    plan.Began();
+    plan.Ended(true, now + 2s);
+    now += 600s;
+    fail();
+    fail();
+    CHECK(!plan.GaveUp());
+    fail();
+    CHECK(plan.GaveUp());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now + 600s));
+}
+
+TEST_CASE(beside_ends_at_the_most_code_a_session_may_be_given) {
+    BesidePlan plan;
+    auto now = t0;
+    // Compiled, each time a module short of the most: it goes on.
+    for (int i = 0; i < 3; i++) {
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+        now += BesidePlan::kSettle + BesidePlan::kApart;
+        CHECK(plan.Read(0.5, 0.0, 0.0, now));
+        plan.Began();
+        plan.Loaded(BesidePlan::kMostBytes / 4);
+        plan.Ended(true, now);
+        CHECK(!plan.GaveUp());
+        now += BesidePlan::kApart;
+    }
+    // The module that takes it to the most: no more in this session.
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
+    CHECK(plan.Read(0.5, 0.0, 0.0, now));
+    plan.Began();
+    plan.Loaded(BesidePlan::kMostBytes / 4);
+    plan.Ended(true, now);
+    CHECK(plan.GaveUp());
+    for (int i = 1; i < 100; i++)
+        CHECK(!plan.Read(0.9, 0.9, 0.9, now + i * 60s));
+}
+
+TEST_CASE(beside_stopped_from_outside_is_no_failure) {
+    BesidePlan plan;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s));
+    plan.Began();
+    plan.Stopped();
+    CHECK(!plan.Running());
+    CHECK(!plan.GaveUp());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 3s));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 5s));
+}
+
+TEST_CASE(beside_asks_less_often_while_there_is_nothing_to_compile) {
+    BesidePlan plan;
+    auto now = t0;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
+    // Worth a compile all along, and nothing to take each time: the next asking
+    // no sooner than the least time apart, then twice as long each time, up to
+    // sixteen times it.
+    for (int i = 0; i <= BesidePlan::kNothingDoublings + 2; i++) {
+        CHECK(plan.Read(0.5, 0.0, 0.0, now));
+        plan.Nothing(now);
+        const auto apart = BesidePlan::kApart * (1 << std::min(i, BesidePlan::kNothingDoublings));
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now + apart - 1ms));
+        now += apart;
+    }
+    CHECK(plan.Read(0.5, 0.0, 0.0, now));
+    // One that finds something: from the least again.
+    plan.Began();
+    plan.Ended(true, now);
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    now += BesidePlan::kApart;
+    CHECK(plan.Read(0.5, 0.0, 0.0, now));
+    plan.Nothing(now);
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kApart - 1ms));
+    CHECK(plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kApart));
+}
+
+TEST_CASE(beside_waits_a_turn_for_the_vu_thread_to_be_done) {
+    // Done at once where the thread is done with its work.
+    QuietTurn at_once;
+    CHECK(at_once.Now(true));
+    CHECK(at_once.Frames() == 0);
+    // Put off a frame at a time while the thread is at work, and done at the
+    // first frame it is not.
+    QuietTurn turn;
+    for (int i = 0; i < 10; i++)
+        CHECK(!turn.Now(false));
+    CHECK(turn.Now(true));
+    CHECK(turn.Frames() == 10);
+    // After the most frames, whatever the thread does.
+    QuietTurn late;
+    for (unsigned i = 0; i < QuietTurn::kMostFrames; i++)
+        CHECK(!late.Now(false));
+    CHECK(late.Now(false));
+    CHECK(late.Frames() == QuietTurn::kMostFrames);
+}
+
+namespace {
+
+// `cores` cores of `threads` logical processors each, numbered on from `first`.
+void AddCores(std::vector<LogicalProcessor>& all, uint32_t cores, uint32_t threads, uint32_t kind) {
+    for (uint32_t c = 0; c < cores; c++) {
+        const auto core = static_cast<uint32_t>(all.size());
+        for (uint32_t t = 0; t < threads; t++)
+            all.push_back({static_cast<uint32_t>(all.size()), core, kind});
+    }
+}
+
+} // namespace
+
+TEST_CASE(beside_is_kept_to_the_slower_cores) {
+    // Six cores of two threads and eight slower ones: an i5-14600KF.
+    std::vector<LogicalProcessor> all;
+    AddCores(all, 6, 2, 1);
+    AddCores(all, 8, 1, 0);
+    CHECK(ProcessorsBeside(all) == (std::vector<uint32_t>{12, 13, 14, 15, 16, 17, 18, 19}));
+}
+
+TEST_CASE(beside_takes_a_third_of_cores_that_are_alike) {
+    std::vector<LogicalProcessor> six, eight, four;
+    AddCores(six, 6, 2, 0);
+    AddCores(eight, 8, 1, 0);
+    AddCores(four, 4, 2, 0);
+    CHECK(ProcessorsBeside(six) == (std::vector<uint32_t>{8, 9, 10, 11}));
+    CHECK(ProcessorsBeside(eight) == (std::vector<uint32_t>{6, 7}));
+    CHECK(ProcessorsBeside(four) == (std::vector<uint32_t>{6, 7}));
+}
+
+TEST_CASE(beside_needs_three_cores_left_for_the_game) {
+    std::vector<LogicalProcessor> two, three;
+    AddCores(two, 2, 2, 0);
+    AddCores(three, 3, 2, 0);
+    CHECK(ProcessorsBeside(two).empty());
+    CHECK(ProcessorsBeside(three).empty());
+    CHECK(ProcessorsBeside({}).empty());
+    // Two fast cores and eight slow ones: the slow ones cannot be told to be
+    // the game's or the compile's, so there is none.
+    std::vector<LogicalProcessor> small;
+    AddCores(small, 2, 2, 1);
+    AddCores(small, 8, 1, 0);
+    CHECK(ProcessorsBeside(small).empty());
+}

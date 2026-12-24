@@ -66,6 +66,7 @@ namespace ps2n::iop
 			// counts those runs as interpreted.
 			bool interpreted = false;
 			uint64_t interpreted_runs = 0;
+			bool taken = false; // given by TakeNew()
 		};
 
 		struct KeyHash
@@ -87,6 +88,13 @@ namespace ps2n::iop
 
 		std::vector<std::unique_ptr<ShapeRecord>> s_shapes;
 		std::unordered_map<r3::Key, uint32_t, KeyHash> s_shape_index;
+		// Those formed since TakeNew() last looked. (Told by a function of its
+		// own, so that forming a block is the code it was.)
+		std::vector<uint32_t> s_new_shapes;
+		[[gnu::noinline]] void NoteShape(uint32_t index)
+		{
+			s_new_shapes.push_back(index);
+		}
 		// The compiled blocks of the images given (SetImages), by key: the
 		// function, and the id of the image it is in (GetFunctionsRan).
 		struct Compiled
@@ -426,6 +434,7 @@ namespace ps2n::iop
 				}
 				found = s_shape_index.emplace(key, static_cast<uint32_t>(s_shapes.size())).first;
 				s_shapes.push_back(std::move(record));
+				NoteShape(found->second);
 			}
 			b->shape = found->second;
 			ShapeRecord& record = *s_shapes[b->shape];
@@ -1082,6 +1091,95 @@ namespace ps2n::iop
 				b->flags &= ~kCompiled;
 			}
 		}
+	}
+
+	void AddImages(const ImageInfo* const* images, size_t count)
+	{
+		std::vector<uint8_t> given(s_shapes.size(), 0);
+		bool any = false;
+		for (size_t i = 0; i < count; i++)
+		{
+			const ImageInfo* image = images[i];
+			for (uint32_t k = 0; k < image->block_count; k++)
+			{
+				const BlockInfo& info = image->blocks[k];
+				const r3::Key key{info.key_a, info.key_b};
+				if (!s_compiled.emplace(key, Compiled{info.fn, image->id}).second)
+					continue;
+				const auto met = s_shape_index.find(key);
+				if (met == s_shape_index.end() || s_shapes[met->second]->fn)
+					continue;
+				ShapeRecord& record = *s_shapes[met->second];
+				record.fn = info.fn;
+				record.image = image->id;
+				record.interpreted_runs = record.runs;
+				given[met->second] = 1;
+				any = true;
+			}
+		}
+		if (!any || !s_compiled_enabled)
+			return;
+		// What ran interpreted until now is kept for the capture, as SetImages()
+		// keeps it.
+		for (Block* b : s_blocks)
+		{
+			if (!given[b->shape])
+				continue;
+			s_shapes[b->shape]->interpreted_runs += b->runs;
+			b->fn = s_shapes[b->shape]->fn;
+			b->flags |= kCompiled;
+		}
+		for (size_t i = 0; i < given.size(); i++)
+		{
+			if (given[i])
+				s_shapes[i]->interpreted = s_shapes[i]->interpreted_runs != 0;
+		}
+	}
+
+	size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void()>* back)
+	{
+		// Only the shapes formed since it last looked: this is asked between two
+		// frames of a game that is played, and there are tens of thousands of
+		// blocks. (A shape is formed with a block that is about to run.)
+		// (The records themselves, and no copy: a shape's record stays where it
+		// is for as long as the program runs, and where it was first formed and
+		// its words are as they were made.)
+		auto taken = std::make_shared<std::vector<const ShapeRecord*>>();
+		auto shapes = std::make_shared<std::vector<uint32_t>>();
+		for (const uint32_t index : s_new_shapes)
+		{
+			ShapeRecord& record = *s_shapes[index];
+			if (record.taken || (record.fn && s_compiled_enabled))
+				continue;
+			record.taken = true;
+			taken->push_back(&record);
+			shapes->push_back(index);
+		}
+		s_new_shapes.clear();
+		// (Given back: looked at again the next time, as if formed since.)
+		*back = [shapes]() {
+			for (const uint32_t index : *shapes)
+			{
+				s_shapes[index]->taken = false;
+				s_new_shapes.push_back(index);
+			}
+		};
+		*write = [taken](const char* path) {
+			std::FILE* f = std::fopen(path, "wb");
+			if (!f)
+				return false;
+			for (const ShapeRecord* const record : *taken)
+			{
+				const uint32_t pc = record->pc;
+				const std::vector<uint32_t>& words = record->words;
+				std::fprintf(f, "\n[[block]]\npc = 0x%08X\nwords = [", pc);
+				for (size_t i = 0; i < words.size(); i++)
+					std::fprintf(f, "%s0x%08X", i == 0 ? "" : (i % 8 == 0 ? ",\n\t" : ", "), words[i]);
+				std::fputs("]\n", f);
+			}
+			return std::fclose(f) == 0;
+		};
+		return taken->size();
 	}
 
 	void SetCompiledBlocksEnabled(bool enabled)

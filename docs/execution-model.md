@@ -1018,6 +1018,99 @@ of theirs may be on the stack below the event test, and blocks may still point
 into their tables. `-swap-modules <frame> <folder>` does it at a frame, for
 checks: a session run so is the session at every fingerprint.
 
+### Images added while the machine runs
+
+What a game meets for the first time is compiled while it is played, by the
+game's folder, into modules of that code alone (ADR 0102). Their images are put
+in use beside those there are. Nothing in use is replaced, no frame of compiled
+code is left, and nothing of the machine or of the record changes: the blocks
+PCSX2 would have formed stay as they were formed, and from then on compiled
+code carries out those it was made from.
+
+- **What the runtime gives** for such a compile, between two frames, and only
+  what it did not give before:
+  - **The code the program loaded that nothing was compiled from**
+    (`ee::overlays::TakeNew`), kept as for the session's capture (`[[overlay]]`):
+    the words met since, and whole every block that began there since, so that
+    what is compiled of this alone can run each. Only the pages with words
+    since are looked at: a session of hours asks as little as its first minute.
+    They are given as pages, each with which of its words are wanted
+    (`overlays::Taken`), and made into runs of words on the thread that writes
+    them down (`ToOverlay`): the CPU thread copies and marks, and no more.
+  - **The blocks of the executable's own code that begin where its compiled
+    code cannot be entered** (`overlays::MetAlone`, told by `RecordMissing` the
+    first time each is noted): each by itself, and nothing it leads to, which is
+    compiled.
+  - **The plans of micro code that ran interpreted** (`vu::TakeNew`), PCSX2's
+    VU thread, where the game has one, having first done what it was given:
+    VU1's plans are that thread's while it has work. The host puts the taking
+    off while it has, a frame at a time (`host/beside_plan.h`, `QuietTurn`).
+  - **The shapes of the IOP's blocks formed since that have no compiled
+    function** (`iop::TakeNew`): a shape is formed with a block that is about
+    to run. Only those formed since are looked at (`NoteShape`).
+
+  What was given for a compile that then failed or was stopped is given back
+  (`overlays::GiveBack`, and the `back` of the other two): its words count as
+  not given, its blocks as begun anew, its plans and shapes as not taken, so
+  that the next asking gives them again with what was met since. A compile at
+  the menu compiles all the run met: once its modules are in place, all of it
+  counts as given (`PutModulesInPlace`).
+
+  The session's own capture is not touched by it: it has all the session met,
+  for the compile after the session, the same words, plans and blocks as
+  without. One thing differs: a block that first runs when its code is already
+  in use compiled is not met as new, and where it begins is then not listed
+  among its overlay's block starts. The recompiler finds that place from the
+  others, as the compile beside the game did, or the block could not have run
+  compiled; what the folder generates from the capture is the same code
+  (Gran Turismo 3's first session: 18 block starts fewer, and the same C++ in
+  every file).
+- **The EE** (`ee::AddImages`): images of code the program ran outside its
+  executable (`kImageOutside`) and their layers. One made for the executable in
+  memory (its CRC) is put in use at once beside the others; one made for another
+  when that one reaches its entry point (`SelectImage`). The caches of what
+  compiled code may enter are emptied (`FlushCache`). A block that was nobody's
+  (`kBodyNone`) is looked at again when compiled code next asks about it: each
+  block keeps how many additions there had been when its `body` was decided
+  (`Block::looked`). Of two images that hold a block, the one whose code memory
+  holds is chosen as before (`Identify`). An image so added is no part of the
+  order of functions a session writes (`MarkRan`): it is in none of the modules
+  that order is for. Nor has it a record of the block starts it lacks
+  (`InUse::added`): where a block had to be interpreted is noted of the other
+  images (`RecordMissing`), as before it came, so that what the run counts as
+  new code (`Stats::new_code`) does not depend on what was added; of that
+  count, `Stats::new_code_left` is what such a compile is never given.
+  A session may be given hundreds of such images, one to three a compile,
+  and what the provider asks of the images in use must not grow with them:
+  the function to enter at an address not in the cache is looked for, among
+  the added ones, by the page (`s_outside_on_page`, as `Identify` finds
+  them), in those with a function there alone; whether an image is in use
+  is remembered by where it was found the last time (`InUseImage`), which
+  compiled code asks whenever it asks about a block; and what is asked of
+  executables' images alone (`HeldByLoaded`, `LoadedAt`) passes them over.
+- **The vector units** (`vu::AddImages`): each plan met that had no compiled
+  function takes the one given for its key, and the blocks of those plans, in
+  every program the record holds, theirs: each plan lists the blocks that have
+  it (`PlanRecord::blocks`, `ListWithPlan`), so that only those are touched.
+  Only the interpreter counts a plan's runs, so the capture still has every
+  plan that ran interpreted. VU1's are given with PCSX2's VU thread done, as
+  they are taken.
+- **The IOP** (`iop::AddImages`): the same for the shapes and their blocks, the
+  runs interpreted until then kept (`ShapeRecord::interpreted`), for the capture.
+
+A compile at the menu afterwards (`ee::ReplaceImagesInUse`) leaves the images
+added out of use: the modules that take the place of those in use were compiled
+from all the session met. The modules added stay loaded until the program ends,
+as those replaced do.
+
+`-add-images-event <n>` does it for checks without a compile: the images of
+those three kinds are withheld when the machine is set up, their code
+interpreted, and put in use while the program runs; the IOP's at the run's
+event test `n`, the others each at the first event test after code of its kind
+ran interpreted, so that a short program's is put in use while the program uses
+it. The `images-added` tests hold such a run to the run with all of it from the
+start, at every event test.
+
 ## What is not compiled, and how it shows
 
 Nothing is interpreted or delegated silently. `ps2n-host` prints after a run:

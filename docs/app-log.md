@@ -17076,3 +17076,274 @@ in no file until the folders had it:
   motion: nothing wider than the screen, the links and checksums 0.15's,
   `#updates` opening its answer; what still says 0.14 is its measurements and the
   line for who has an earlier version. With JavaScript off, its top.
+
+## What a game meets for the first time, compiled while it is played (ADR 0102)
+
+The maintainer's question of 2026-12-24, with 0.15 published: "What should we
+improve next? For context, don't improve compile time (compile frequency
+during gameplay sure). Gameplay performance should be a priority over compile
+speed." Their own folders' records of play said where their games had been
+slow: in 97 of the 113 slow stretches of 30 hours an interpreter was carrying
+out code not compiled yet, and they had stopped to compile at the menu 43
+times, 37 minutes in all. The session proposed to compile such code while the
+game goes on; their answers: "Ok let's work on it.", and then "What if we keep
+the same behavior (alert when new code is found, if FPS decrease or slowdown
+is noticed, have the "compile now" menu option if there are pending
+compilations) but, during gameplay, compile the code making sure it doesn't
+affect gameplay (compile slower if needed)? Maybe we would also need to
+improve the interpreter performance?" ADR 0102 has how they are read, what was
+measured and the session's choices; docs/development.md and
+docs/execution-model.md ("Images added while the machine runs") how it works.
+Built, checked and timed on copies on 2026-12-24 (`build\measure\play102`,
+`notes102.md` there the record as it went), and kept and committed at their
+word the same day ("The maintainer's answers", below); in no release yet.
+
+### What was built (2026-12-24)
+
+- **The runtime gives what it met since it was last asked**
+  (`ee::overlays::TakeNew`, `vu::TakeNew`, `iop::TakeNew`), and takes it back
+  where its compile fails or is stopped (`GiveBack`): the words of loaded code
+  met since and every block that began there since, by the page; the
+  executable's own blocks that begin where its compiled code cannot be
+  entered; the plans of micro code that ran interpreted; the shapes of the
+  IOP's blocks formed since.
+- **Compiled code put in use beside what is in use** (`ee::AddImages`,
+  `vu::AddImages`, `iop::AddImages`), where a compile at the menu puts
+  modules in the place of those in use. What the EE's provider asks of the
+  images in use no longer grows with their number.
+- **`ps2n-remake --more`** (`wizard/more.cpp`): the folder's own compile of
+  such a record alone, at idle priority on the processors named, the micro
+  code and the IOP's code first, into one module, then the EE's into another
+  (`ps2n-recomp compile --outside-only`).
+- **`host/compile_beside.cpp`,** with its rules apart from the core and the
+  system (`host/beside_plan.h`, unit tests): when a compile begins, on which
+  processors, how long a taking waits for PCSX2's VU thread, what follows a
+  compile that fails.
+- **For checks:** `ps2n-host -compile-beside`, `-add-images-event` and a new
+  kind of test, `images-added`, for the 81 programs the `interpreters` kind
+  runs.
+
+### What was found while it was tried (2026-12-24)
+
+Each found by a check or a timing, and corrected, but for the second and
+the eighth: those are a reader's, given the change and nothing of what the
+session thought of it.
+
+- **The first `images-added` test passed without testing.** It put all the
+  withheld code in use at one event test, halfway: 23,804 of a test
+  program's 26,232 event tests are the BIOS's boot, so the code the program
+  loads was in use before its first instruction ran, and halfway through
+  the program's own run comes after all of it has run. As it is, the IOP's
+  code is put in use halfway, which is in the boot it runs through, and the
+  micro code and the loaded code each at the first event test after code of
+  its kind ran interpreted.
+- **And then it could not tell an addition that works from one that does
+  nothing,** the two runs being the same by design. It now reads the host's
+  report: the IOP's blocks must have run interpreted before, more often than
+  with all of it from the start, and compiled after (for one program,
+  1,654,670 and 809,762 runs where 64,783 and 2,399,649). The Linux trees
+  have next to none of this BIOS's IOP code compiled (1 block of 1,936), so
+  there the test says so and asks only for the same run.
+- **The session's record is not "the same file with it and without",** as a
+  first draft of the execution model said. Gran Turismo 3's lists 18 block
+  starts fewer: a block that first runs when its code is already in use
+  compiled is not met as new. The compile after the session generates the
+  same C++ from both.
+- **A run's pictures along the way were not compared in two of the first
+  gates.** `game.ps1` leaves the pictures' lines out where a run has more
+  than 60 lines beginning "frame", meant for a picture a frame; the lines
+  the host now writes when it takes code and puts a module in use begin so
+  too. It counts the pictures' lines alone now, and both gates were made
+  again.
+- **The timing script of "the compile's load alone" made the game's folder
+  only for the first scene asked for,** so Ratchet & Clank 2's runs of two
+  parts of a night's chain never started. Corrected, and made again.
+- **On the efficiency cores alone, taking code cost the game 55 to 61 ms and
+  putting one module in use 50 ms.** The CPU thread waited for PCSX2's VU
+  thread, which is far behind there, to be done with what it had: for a
+  module without micro code, for nothing. Taking and the modules with micro
+  code of VU1's now wait their turn a frame at a time while that thread is
+  at work (`QuietTurn`); the others wait for nothing.
+- **Putting micro code in use walked every block of every program,** 3 to 6
+  ms in Killzone on this computer, 10 to 13 on the efficiency cores, each
+  time a late frame there. Each plan now lists its blocks: 0.0 to 0.3 ms.
+- **The reader's ten points** (ADR 0102, "Checked"): code taken for a
+  compile that then failed was never given again, so one file that does not
+  compile left a level interpreted to the session's end; the menu stopped
+  offering "Compile new code" while code only it compiles was still
+  interpreted; where nothing a compile helps is interpreted, the runtime was
+  asked every five seconds for the whole session; each image added took a
+  megabyte of memory for a record nothing read; a compile at the menu was
+  followed by a second compile of what it had just compiled; a compile that
+  hangs, and one that outlives a crashed game on Linux; and smaller ones.
+- **Three searches in the EE's provider were as long as the images in use,**
+  found while the reader's fifth point was looked into: whether an image is
+  in use, which compiled code asks whenever it asks about a block; the
+  function to enter at an address not in the cache; what is asked of
+  executables' images. A session of hours has an image more for every
+  compile. None is now.
+- **The profile of play did not fit any more.** That last change is in the
+  dispatcher, and with 0.15's profile the build said that the counts of the
+  four functions that run most were not used (`ProviderExecute`: up to
+  4,680,418,679). The profile was counted again on this code
+  (`build\measure\play102\play102.profdata`, the seven training runs), and
+  everything checked and timed from there on is of the runtime built with
+  it.
+- **A game that loads its code as a thousand small pieces:** Jak and
+  Daxter's gate showed one taking of 20 ms (1,558 pieces of the EE's code and
+  1,398 plans at once), where a page of 4 KB was copied for every page a
+  piece has words on and every plan's steps were copied. The words wanted
+  alone are copied now, and plans and IOP shapes are given by their records,
+  which never change once made: 3.2 ms for the same taking, the computer
+  busy.
+- **A turn of 120 frames was too long.** In a run as fast as the machine
+  goes, which is a computer that is behind, VU1's thread is at work at every
+  frame's end: the taking was put off the whole turn and then waited 24 ms.
+  The turn is 30 frames.
+
+### What was measured (2026-12-24)
+
+The development computer, sessions of the maintainer's run again from a new
+player's folder as 0.15's wizard makes it, drawn with Vulkan at three times
+the PS2's resolution, VU1 on PCSX2's VU thread, held to the console's pace;
+in turns. A late frame is one more than half a millisecond over the
+console's frame. ADR 0102 has the tables.
+
+- **Killzone's first fight** (54 s, six rounds): compiled beside the game,
+  the CPU thread 19.336 s where 20.406 without (−5.24% ± 0.22), the VU thread
+  10.023 where 26.820, the GS thread 10.778 where 26.844; 6.67 late frames
+  where 3.50 without and 7.50 with the scene compiled beforehand. The scene
+  has more late frames with its micro code compiled than interpreted, with
+  0.15's own runtime too (7.33).
+- **Ratchet & Clank 2's first level** (115 s, four rounds): **13.75 late
+  frames where 479.5 without,** and 18.75 with the level compiled beforehand;
+  the CPU thread 44.169 s where 79.572 (−44.49% ± 0.10). The level's own code
+  is in use 29.4 s after it was taken, interpreted until then.
+- **Against 0.15's own runtime, nothing new to either** (the same folders,
+  compiled beforehand): Killzone's CPU thread +0.74% ± 0.72 (one round of six
+  is all of it), Ratchet & Clank 2's −0.29% ± 0.73; late frames the same.
+- **No late frame at any of 78 takings and puttings in use** of those ten
+  runs; a taking 0.05 to 0.87 ms of the CPU thread, a module put in use 0.04
+  to 0.58 ms.
+- **Whole sessions,** once each way, on the night's build: Ratchet & Clank
+  2's recorded session of 66 minutes, 944 late frames where 8,057, the CPU
+  thread 1,211 s where 2,272, 1.41% of the EE's cycles interpreted where
+  42.58% (19 compiles, 34 modules; each of its four levels interpreted for
+  27 to 30 s, with 11 late frames in those stretches together); Jak 3's
+  first session of 14 minutes, 187 late frames where 173, the CPU thread
+  6.2% less (8 compiles).
+- **An hour of Jak 3's second session,** the session of 158 minutes the
+  maintainer played on 2026-12-09, from a new player's folder: ten compiles,
+  twenty modules, 30.5 MB; 5.7 ms of takings and 3.0 ms of puttings in use in
+  the whole hour, no late frame at any of the 30; 700 late frames of 215,999,
+  no more at the hour's end than at its start; 0.18% of the EE's cycles
+  interpreted, 18 of 720 stretches with 1% or more of anything interpreted
+  (their own play of those frames, with 0.11: 5.69%, and 266 of 720).
+- **The compile's load alone** (0.15's runtime, nothing getting faster,
+  compiles one after the other for the whole scene): Killzone, no late frame
+  added and the game's threads 1 to 3% more processor time; Ratchet & Clank
+  2's level interpreted whole, 411 late frames where 269, on half the cores
+  319, the threads 3 to 6% more. On every processor at idle priority,
+  Killzone: 46 late frames where 1. As the step works that level's compile
+  is over in 29 s, and the scene has 13.75 late frames.
+- **A slower computer,** by keeping everything to the eight efficiency
+  cores: Killzone's fight takes 55.5 s where 93.3 without and 56.5 with all
+  of it compiled beforehand; Ratchet & Clank 2's level 136 s where 183, and
+  117 compiled beforehand: its own code was not compiled in two minutes on
+  the two cores the compile is given there. One taking there still costs a
+  frame of 60 to 75 ms, waiting for PCSX2's VU thread.
+- **The interpreters,** the maintainer's question: while that level is
+  interpreted 86% of the CPU thread's time is in them, spread over every
+  step; and of the level's own time, compiled, half is in 14 of its 2,171
+  functions and four fifths in 146, a fifth of its code. The hottest code
+  first would have it in use after 6 s where the whole takes 30. Not built.
+
+### Checked (2026-12-24)
+
+- **The same run with it and without,** VU1 on the CPU thread and the
+  fingerprint of the machine at every event test (`proto102.ps1 -Gate`,
+  `games102.ps1`): Killzone's first fight (91,565,734 event tests,
+  `5F90D1A482F2F254`), Ratchet & Clank 2's first level (572,124,233,
+  `D3E991AB022AC474`), Jak 3's first session to frame 27,300 (75,664,926,
+  `2EFBEDCB517A9404`), and from folders made from the disc alone Gran
+  Turismo 3's first session (92,133,317, `1F9CFD343CC7C5DA`), Agent Under
+  Fire's (57,081,564, `3D75AF0B421084FD`) and Jak and Daxter's (81,219,031,
+  `BCE16FF4F78F232A`, on Windows and inside WSL 2), with the pictures and
+  the sound along the way. The six fingerprints are what the night's first
+  build gave: nothing found since changed a run.
+- **With the menu's compile in between** (`menu102.ps1`, `-compile-at`), and
+  **with a compile that fails** (`fail102.ps1`: the folder's compiler taken
+  away as the run starts): Killzone's run, the same; the failed compile's
+  code given back and compiled at the next try, 482 plans, 241 IOP blocks
+  and 2 pieces of the EE's code in all, as many as where nothing fails.
+- **What a session leaves** (`life102.ps1`): Killzone's record the same byte
+  for byte with it and without, the C++ generated after it the same in all
+  121 files, the session again taking nothing; Ratchet & Clank 2's and Gran
+  Turismo 3's likewise on the night's build (141 and 137 files; Gran
+  Turismo 3's record 18 block starts shorter).
+- **In a window, as its launcher starts it** (`folder102.ps1`, Gran Turismo
+  3 from the disc alone, the hidden desktop): four modules in use 3 to 18 s
+  after their code was taken, the notice once, in the boot; 59.24 frames a
+  second where the console shows 60.00, and 59.23 in the second session,
+  where nothing was new and nothing was taken.
+- **Linux inside WSL 2:** a folder made from the tree, its wizard's Jak and
+  Daxter, the same run with it and without; and the game ended from outside
+  while a compile ran beside it: no process of the compile left three
+  seconds later.
+- **The menu's offer, photographed** (`menuwin102.ps1`, the same folder in a
+  window drawn with Direct3D 12): "Compile new code" among the menu's items
+  while a compile beside the game is under way; not there in a session where
+  nothing is new; there again late in a first session, for three IOP blocks
+  met since, under what a compile beside the game begins for.
+- **Every test,** none skipped, none disabled: 1,883 in the development
+  trees on both systems, 1,965 (Windows) and 1,964 (Linux) in the trees a
+  release is made from, the 81 `images-added` among each.
+- **Which build:** all of it on the build of 10:46, the last change to what
+  a game runs; the build that was timed (11:42) differs by one number, the
+  turn of 30 frames, and on it every test of the four trees, the menu's
+  compile, the compile that fails, Killzone's and Jak 3's gates, the window
+  and the Linux folder's gate were run again once the timings were over.
+
+### The maintainer's answers (2026-12-24)
+
+To the report's questions: "1. Yes 2. Yes […] 4. Not yet 5. Yes 6. Yes 7.
+Yes"; and, asked what "Not yet" to a release meant for their folders and for
+the step after: "Now, from the commit (Recommended)" and "Start now
+(Recommended)". ADR 0102 has the questions and how the answers are read:
+
+- it is "not affecting gameplay" as they meant it;
+- kept, committed to `main` and pushed;
+- no release yet;
+- their PS2Native folders and their game folders given the commit's
+  programs now, by the usual update, the version still 0.15;
+- the step after it, the hottest code first and PCSX2's VU thread giving
+  its plans and taking its code itself, begun before any release;
+- processors with two fast cores and slower ones left without it until one
+  is measured.
+
+### What is left (2026-12-24)
+
+- **Their folders' update,** after the commit (`update-games`), and its
+  record.
+- **The profile of play:** the tree a release is made from stays built with
+  this step's own (`build\measure\play102\play102.profdata`) until a release
+  counts its own.
+- **For a release,** when the maintainer asks for one: both systems'
+  profiles counted on the released code;
+  the timings against stock PCSX2 and against 0.15 in turns; a first session
+  that compiles beside the game in the release's own check (its check
+  session now runs from a folder made with the opening, and interprets
+  nothing).
+- **Not measured:** a computer with two fast cores and slower ones, where
+  nothing is compiled beside the game for now; a compile's disk work beside
+  a game that streams from a slow disk (the disc images were in the system's
+  memory in every run); Linux beyond WSL 2.
+- **Begun at their word, not done:** the hottest code first; VU1's thread
+  giving its plans and taking its code itself, which would take away the one
+  frame a taking costs a computer that is behind.
+- **The measurement folder** `build\measure\play102` (18.7 GB: the copies of
+  three games' folders and of 0.15's PS2Native, the worktree `src` and
+  `play102.patch`), the window checks' `build\game\p102-*`, and
+  `~/ps2n/build/measure/play102-linux` inside WSL: kept for the step after,
+  which measures on the same copies; then to delete at the maintainer's
+  word, their scripts and logs and `play102.profdata` kept.

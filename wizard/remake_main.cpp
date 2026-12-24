@@ -42,6 +42,7 @@
 // the folder up to date with change of the game (docs/adr/0100), so that the
 // game's next start does not wait for that: likewise, the wizard showing it.
 
+#include "more.h"
 #include "pipeline.h"
 #include "platform.h"
 #include "recipe.h"
@@ -644,9 +645,12 @@ namespace
 
 int main(int argc, char* argv[])
 {
-	// Compiling at the menu over the game, or for the wizard: no window.
+	// Compiling at the menu over the game, beside it, or for the wizard: no
+	// window.
 	for (int i = 1; i < argc; i++)
 	{
+		if (std::strcmp(argv[i], "--more") == 0)
+			return ps2n::wizard::RunMore(argc, argv);
 		const bool paused = std::strcmp(argv[i], "--paused") == 0;
 		if (paused || std::strcmp(argv[i], "--now") == 0)
 			return RunWithoutWindow(argc, argv, paused);

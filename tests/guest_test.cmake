@@ -169,6 +169,9 @@
 #              code in the folder put in the place of those in use, as a game's
 #              folder compiling at the menu does (ps2n-host -swap-modules;
 #              docs/adr/0082)
+#   COMPILE_BESIDE  on or off: what the run meets for the first time compiled
+#              while it goes on, by the game's folder the host is in, and put in
+#              use beside its modules (ps2n-host -compile-beside; docs/adr/0102)
 #   COMPILE_AT a frame: there, what the menu's Compile new code does, without
 #              the menu, in the game's folder the host is in (ps2n-host
 #              -compile-at; docs/adr/0082)
@@ -177,6 +180,13 @@
 #              another folder halfway, at an event test, and put in the place of
 #              those in use; the second run is compared with the first at every
 #              event test (docs/adr/0082)
+#   ADDED      the program run compiled, then again with the compiled code it
+#              runs outside its executable, its micro code's and its IOP code's
+#              withheld, and so interpreted, and put in use beside the rest
+#              while it runs (ps2n-host -add-images-event): the IOP's at the
+#              event test halfway (ADDED_AT: at that one), the others once code
+#              of theirs has run; the second run is compared with the first at
+#              every event test (docs/adr/0102)
 #   SYNC       also write sync.txt in the scratch directory: the run's record of
 #              sync points (ps2n-host -sync), which a stock run can write too
 #   SYNC_AGAINST  the sync.txt of an earlier run, to compare this run with; what
@@ -213,7 +223,7 @@ foreach(required IN ITEMS HOST WORK_DIR)
 		message(FATAL_ERROR "guest_test.cmake: ${required} is not set")
 	endif()
 endforeach()
-foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SWAP SAME_AS_STOCK)
+foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SWAP ADDED SAME_AS_STOCK)
 	if(NOT DEFINED ${flag})
 		set(${flag} 0)
 	endif()
@@ -562,6 +572,9 @@ endif()
 if(DEFINED COMPILE_AT AND NOT "${COMPILE_AT}" STREQUAL "")
 	list(APPEND limits -compile-at "${COMPILE_AT}")
 endif()
+if(DEFINED COMPILE_BESIDE AND NOT "${COMPILE_BESIDE}" STREQUAL "")
+	list(APPEND limits -compile-beside "${COMPILE_BESIDE}")
+endif()
 
 # PS2Native's VU provider, in the runs PS2Native makes (never the stock run
 # another is compared with). The core underneath is given its recompiler,
@@ -697,6 +710,118 @@ if(SWAP)
 
 	file(REMOVE "${WORK_DIR}/reference.trace" "${WORK_DIR}/swapped.trace")
 	message("The run with the modules swapped at event test ${halfway} and the run without are the same, event test by event test")
+	return()
+endif()
+
+if(ADDED)
+	# The program run compiled, then again with the compiled code it runs outside
+	# its executable, its micro code's and its IOP code's withheld until its event
+	# test halfway, where they are put in use beside the rest, as what is compiled
+	# while a game is played is (docs/adr/0102); the second run is held to the
+	# first at every event test.
+	message("--- compiled ---")
+	ps2n_run("-reference"
+		-out "${WORK_DIR}/guest-reference.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		-trace "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The compiled run ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). Log: ${WORK_DIR}/core-reference.log")
+	endif()
+	# How often the micro code's compiled blocks ran in it: a program that runs
+	# some must run some in the second run too (below).
+	set(reference_vu_compiled 0)
+	foreach(n 0 1)
+		if(host_report MATCHES "VU${n}'s blocks of micro code: [^\n]*compiled ahead of time \\(this host has [0-9]+\\), which ran ([0-9]+) times")
+			math(EXPR reference_vu_compiled "${reference_vu_compiled} + ${CMAKE_MATCH_1}")
+		endif()
+	endforeach()
+	set(reference_iop_compiled 0)
+	set(reference_iop_interpreted 0)
+	if(host_report MATCHES "the IOP's blocks: [^\n]*compiled ahead of time \\(this host has [0-9]+\\), which ran ([0-9]+) times; [0-9]+ interpreted, which ran ([0-9]+) times")
+		set(reference_iop_compiled "${CMAKE_MATCH_1}")
+		set(reference_iop_interpreted "${CMAKE_MATCH_2}")
+	endif()
+
+	# Halfway for the IOP's code, which runs from the boot on. The boot is most
+	# of a short program's event tests, and its own micro code and the code it
+	# loads run in a few of them: the host puts theirs in use once code of
+	# theirs has run.
+	file(STRINGS "${WORK_DIR}/reference.trace" tests REGEX "^[0-9]")
+	list(LENGTH tests event_tests)
+	math(EXPR halfway "(${event_tests} + 1) / 2")
+	if(halfway LESS 1)
+		set(halfway 1)
+	endif()
+	if(DEFINED ADDED_AT AND NOT "${ADDED_AT}" STREQUAL "")
+		set(halfway "${ADDED_AT}")
+	endif()
+
+	message("--- compiled, some of it withheld: the IOP's until event test ${halfway} of ${event_tests}, the rest until code of its kind has run ---")
+	ps2n_run(""
+		-out "${WORK_DIR}/guest.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		-add-images-event ${halfway}
+		-trace "${WORK_DIR}/added.trace"
+		-trace-against "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The run with compiled code put in use as it went ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). "
+			"Records of both runs: ${WORK_DIR}/reference.trace, ${WORK_DIR}/added.trace. Log: ${WORK_DIR}/core.log")
+	endif()
+	if(NOT host_report MATCHES "event test ${halfway}: the images withheld of the IOP's code put in use beside the others")
+		message(FATAL_ERROR "The IOP's compiled code was not put in use at event test ${halfway} (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core.log")
+	endif()
+	# The two runs are the same whatever carries the blocks out, so the record
+	# alone does not say that the code put in use was used. The host's report
+	# does, where this host has the IOP's code of this BIOS compiled at all (in
+	# the first run its blocks ran compiled more often than interpreted; a tree
+	# whose capture of it is of another BIOS runs next to none): the blocks ran
+	# interpreted before, more often than in the first run, and compiled after.
+	if(reference_iop_compiled GREATER reference_iop_interpreted)
+		if(NOT host_report MATCHES "the IOP's blocks: [^\n]*compiled ahead of time \\(this host has [0-9]+\\), which ran ([0-9]+) times; [0-9]+ interpreted, which ran ([0-9]+) times")
+			message(FATAL_ERROR "The host did not say how the IOP's blocks ran (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core.log")
+		endif()
+		if(CMAKE_MATCH_1 EQUAL 0 OR NOT CMAKE_MATCH_2 GREATER reference_iop_interpreted)
+			message(FATAL_ERROR "The IOP's compiled code was put in use at event test ${halfway}, yet its blocks ran compiled ${CMAKE_MATCH_1} times and "
+				"interpreted ${CMAKE_MATCH_2} times (the first run: compiled ${reference_iop_compiled} times, interpreted ${reference_iop_interpreted} times): "
+				"they must run interpreted before and compiled after. Log: ${WORK_DIR}/core.log")
+		endif()
+		message("The IOP's blocks ran interpreted ${CMAKE_MATCH_2} times and compiled ${CMAKE_MATCH_1} times (all of it from the start: ${reference_iop_interpreted} and ${reference_iop_compiled})")
+	else()
+		message("This host has next to none of this BIOS's IOP code compiled (${reference_iop_compiled} runs compiled, ${reference_iop_interpreted} interpreted): what the IOP's images put in use were used for is not looked at")
+	endif()
+	# The micro code's, where the program runs compiled micro code often: put in
+	# use, and run.
+	if(reference_vu_compiled GREATER 99)
+		set(vu_compiled 0)
+		foreach(n 0 1)
+			if(host_report MATCHES "VU${n}'s blocks of micro code: [^\n]*compiled ahead of time \\(this host has [0-9]+\\), which ran ([0-9]+) times")
+				math(EXPR vu_compiled "${vu_compiled} + ${CMAKE_MATCH_1}")
+			endif()
+		endforeach()
+		if(NOT host_report MATCHES "the images withheld of micro code put in use beside the others" OR vu_compiled EQUAL 0)
+			message(FATAL_ERROR "The micro code's compiled blocks ran ${reference_vu_compiled} times in the first run, and ${vu_compiled} times in the one "
+				"with them withheld and put in use as it went: they must be put in use and run (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core.log")
+		endif()
+	endif()
+	# The code run outside the executable: where its images were put in use,
+	# they must have brought functions.
+	if(host_report MATCHES "the images withheld of the code run outside the executable put in use beside the others: [0-9]+, ([0-9]+) functions in use at once")
+		if(CMAKE_MATCH_1 EQUAL 0)
+			message(FATAL_ERROR "The images of the code run outside the executable were put in use and brought no function (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core.log")
+		endif()
+	endif()
+
+	execute_process(
+		COMMAND "${CMAKE_COMMAND}" -E compare_files "${WORK_DIR}/guest-reference.txt" "${WORK_DIR}/guest.txt"
+		RESULT_VARIABLE differs)
+	if(NOT differs STREQUAL "0")
+		message(FATAL_ERROR "The two runs printed different output: ${WORK_DIR}/guest-reference.txt, ${WORK_DIR}/guest.txt")
+	endif()
+
+	file(REMOVE "${WORK_DIR}/reference.trace" "${WORK_DIR}/added.trace")
+	message("The run with compiled code put in use as it went and the run with all of it from the start are the same, event test by event test")
 	return()
 endif()
 

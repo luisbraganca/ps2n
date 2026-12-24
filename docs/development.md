@@ -643,6 +643,77 @@ the run's record into it when the run has ended
 (`build\measure\merge84-check.ps1`). Made only after the run, as ADR 0082's
 check made it, the folder hid ADR 0084's defect.
 
+A game compiles what it meets for the first time while it is played, and plays
+it compiled from then on, without being asked (ADR 0102;
+`host/compile_beside.cpp`, its rules in `host/beside_plan.h` with unit tests;
+`ps2n-remake --more`, `wizard/more.cpp`). In a window, where the game's folder
+can compile and the computer has processors to spare:
+- **When:** at a reading of what the interpreters carried out (every 30
+  frames, `WatchNewCode`), where that was 1% or more of the EE's cycles or of
+  the vector units' blocks, or 5% of the IOP's blocks, and still is a second
+  and a half later. One at a time, the next no sooner than five seconds after
+  the last; after three in a row that failed, none in that session, and none
+  once the modules loaded so in a session come to 1 GB. Less than that is left
+  to the compile after the session. Where the runtime then has nothing new to
+  give (what is interpreted is code a compile does not help), it is asked
+  again twice as long after each time in a row, up to 80 s.
+- **What:** the runtime gives what it met since it was last asked
+  (`TakeNewCode` in `host/main.cpp`; docs/execution-model.md, "Images added
+  while the machine runs"), between two frames. A thread of its own writes it
+  down, as a session's record is written, into `work\more-<time>-<n>\record`.
+  VU1's plans are PCSX2's VU thread's while that has work, where the game has
+  one: the taking is put off a frame at a time while it is at work, and after
+  30 frames waits for it (`QuietTurn`). On a computer that keeps the game's
+  pace the thread is done at most frames' ends; on one that is behind, the
+  CPU thread would wait a frame or more for it.
+- **The compile:** the folder's own, `ps2n-remake --more <folder> <that folder>
+  --processors <list>`, without a window, at the lowest priority and kept to
+  those processors with everything it starts: the slower cores where the
+  processor has four or more of them and three faster ones; otherwise the last
+  third of its cores, at least one, where that leaves the game three; where
+  neither, nothing is compiled beside the game (`ProcessorsBeside`). It
+  translates what was written down and nothing else (`ps2n-recomp vu`, `iop`
+  and `compile --outside-only`), as many files at a time as it has processors,
+  and links the micro code and the IOP's code first, into `ps2n-more-first`,
+  then the EE's into `ps2n-more-ee`, saying each on its output as soon as it is
+  there (`ready <module>`; `failed <why>`). What a module was made from is
+  deleted once it is linked. It is run as the compile at the menu is
+  (`host/child_process.cpp`), and ends with the game: stopped where the game
+  ends or compiles at the menu, and ended by the system where the game ends
+  without stopping it (Windows: the job object it is in; Linux: it asks to be
+  told of its parent's end, and ends its process group then). One that has
+  not ended after an hour is stopped as one that failed. **What was taken for
+  a compile that fails or is stopped is given back to the runtime**
+  (`compile_beside::Taken::back`), and taken again with the next: after one
+  that failed no sooner than a minute later, longer each time.
+- **Put in use:** each module is loaded on that thread, on Windows read whole so
+  that the game waits for no page of it, and its images put in use between two
+  frames beside those there are (`PutMoreInUse`: `ee::AddImages`,
+  `vu::AddImages`, `iop::AddImages`). Nothing in use is replaced. The run goes
+  on as it would have, and a session in which code was compiled so runs again
+  as itself. A module with micro code of VU1's waits its turn for PCSX2's VU
+  thread as the taking does; the EE's and the IOP's code and VU0's micro code
+  are the CPU thread's, and are given at once.
+- **The notice and the menu** are as they were. The notice shows where the game
+  falls behind while it runs such code (ADR 0084), and says then that the code
+  is being compiled. "Compile new code" is offered where anything the session
+  met is not in use compiled; chosen, it stops a compile beside the game and
+  compiles all the session met. What a compile beside the game is not given (a
+  block start in an executable the program loads itself, code in a function's
+  place: `ee::Stats::new_code_left`) keeps the offer there until the menu or
+  the compile after the session compiles it.
+- **After the session:** its record holds what it would have held, and the
+  compile after it makes the game's modules from it, as before, the same code.
+  The folders `work\more-*` are deleted at the game's next start.
+
+For checks: `ps2n-host -compile-beside on|off` (`game.ps1 -CompileBeside`,
+`tests/guest_test.cmake`'s `COMPILE_BESIDE`); without a window it is off unless
+asked for, so that a session run again is as before. The run's report has what
+was compiled so, how long it took to be in use, and what taking it and putting
+it in use took of the CPU thread's time. `-add-images-event <n>` withholds
+compiled code and puts it in use while the program runs, without a compile
+(the `images-added` tests).
+
 The game never starts with anything left to compile: before the
 runtime, the launcher runs `ps2n-remake --before-play`, which compiles
 what is left in the same window (and waits for a compile already
@@ -1047,7 +1118,16 @@ event test), in the trees that make modules `modules-swapped` (ADR 0082: the
 program run compiled, then again with the tree's modules, copied once into
 `ps2n\bin\swap-modules`, put in the place of those in use at the event test
 halfway, `ps2n-host -swap-modules-event`; the second run compared with the
-first at every event test), `same-as-stock`
+first at every event test), `images-added` (ADR 0102: the program run compiled,
+then again with the compiled code it runs outside its executable, its micro
+code's and its IOP code's withheld and put in use while it runs, beside the
+rest, `ps2n-host -add-images-event`: the IOP's at the event test halfway, the
+others once code of theirs has run; the second run compared with the first at
+every event test; and, the two runs being the same whatever carries the
+blocks out, required by the host's report to have run the IOP's blocks
+interpreted before and compiled after, where the tree has that BIOS's IOP
+code compiled at all, and its compiled micro code where the program runs
+it often), `same-as-stock`
 (ADR 0011: the compiled run compared with a stock run at every sync
 point: place, cycle count, the IOP's PC and cycle count, and the
 registers, VU0's, VU1's and the IOP's among them), for the `programs`
@@ -1145,8 +1225,8 @@ fifty pages, on a thread whose stack Windows commits a page at a time.
 A failing test's files are in `build\windows-clang\ps2n\tests\<test name>`:
 `core.log` (PCSX2's log), `guest.txt`, `actual.txt`.
 
-A `lockstep`, `interpreters` or `modules-swapped` failure names the event test where the runs
-part, a `same-as-stock` failure the sync point. The execution model's "Comparing
+A `lockstep`, `interpreters`, `modules-swapped` or `images-added` failure names the event test
+where the runs part, a `same-as-stock` failure the sync point. The execution model's "Comparing
 two runs" says how to go from there (`ps2n-host -sync`, `-sync-against`,
 `-sync-detail`; they work under stock PCSX2 too).
 

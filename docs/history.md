@@ -1498,3 +1498,29 @@ it in place, on both systems. Their folders took it, nothing to compile in any o
 the eleven games', and 0.14's release files and the copies ADR 0100 was tried on,
 73.5 GB on the two systems, were deleted, their logs kept. docs/app-log.md, "0.15
 (ADR 0101)".
+
+**2026-12-24 (ADR 0102).** With 0.15 out, the maintainer asked what to improve
+next, play before compile time. Their own folders' records of 30 hours said
+where play had been slow: in code not compiled yet, in 97 of 113 slow stretches,
+and they had stopped to compile it at the menu 43 times. At their word, and as
+they then turned it (the notice and the menu as they are, a compile during play
+only if it costs the play nothing), a game now compiles what it meets while it
+is played: the runtime gives what is new, the folder's own compile makes modules
+of that alone at idle priority on spare processors, and their code is put in use
+beside the rest between two frames, the run staying the run it would have been.
+Ratchet & Clank 2's first level, a new player's first visit, had 14 late frames
+where 480, no more than a folder that had it compiled beforehand, and its
+recorded session of 66 minutes 944 where 8,057; with nothing new the runtime does
+what 0.15's does. Checks found a test that passed without testing, a taking that
+cost a slow computer three frames, and searches that grew with a session's
+compiles; a reader given only the code found that a failed compile's code was
+never tried again. Each was corrected, and the profile of play counted again.
+Every test passed on both systems (1,883 in each development tree, 1,965 and
+1,964 in a release's), none skipped. The maintainer's question about the
+interpreters was answered with a profile: their time is spread over every step,
+and a fifth of a level's code is four fifths of its time, so the hottest code
+first was put to them as the step after. Their answers the same day: it is what
+they meant by not affecting gameplay; kept and committed; their folders given it
+from the commit; a release not yet; and the step after begun at once.
+docs/app-log.md, "What a game meets for the first time, compiled while it is
+played (ADR 0102)".

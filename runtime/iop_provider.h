@@ -27,6 +27,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 struct R3000Acpu;
@@ -84,6 +85,13 @@ namespace ps2n::iop
 	/// Writes the blocks that ran interpreted to `path`, for the recompiler
 	/// (ps2n-recomp iop). With `all`, every block formed.
 	bool WriteCapture(const char* path, bool all = false);
+
+	/// Compiled blocks beside those there are, while the machine runs, and the
+	/// blocks that ran interpreted not taken before, for a compile of them
+	/// alone: as the vector units' (vu_interp.h; docs/adr/0102). On the CPU
+	/// thread, between two blocks; `back` too.
+	void AddImages(const ImageInfo* const* images, size_t count);
+	size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void()>* back);
 
 	/// The compiled blocks whose code ran, by image (its id) and key, those
 	/// that ran most first: what the IOP module's functions are placed by, the

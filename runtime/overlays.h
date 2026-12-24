@@ -13,8 +13,10 @@
 // as an image of its own.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace ps2n::ee::overlays
@@ -46,4 +48,41 @@ namespace ps2n::ee::overlays
 	/// What was kept so far, in the order it was met.
 	std::vector<Overlay> Get();
 	size_t Count();
+
+	/// A block over [start, end) of the executable's own code ran that begins
+	/// where the code compiled of it cannot be entered: kept for TakeNew() alone,
+	/// itself and nothing it leads to, which is compiled.
+	void MetAlone(uint32_t start, uint32_t end);
+
+	/// Of the code kept because nothing was compiled from it, what was not taken
+	/// before: the words met since, and with them the whole of every block that
+	/// began there since, so that what is compiled of this alone can run each
+	/// (docs/adr/0102). Only what is new is looked at: a session of hours asks as
+	/// little as its first minute. And it is given as it is kept, by the page,
+	/// which costs the thread that asks a copy of the words wanted and no more
+	/// (a game may load its code as a thousand small pieces at once): this is
+	/// asked between two frames of a game that is played. ToOverlay() makes an
+	/// overlay of each, on any thread.
+	struct Taken
+	{
+		struct Page
+		{
+			uint32_t number; // its address / 4 KB
+			std::array<uint64_t, 16> wanted; // which of its 1,024 words
+			std::array<uint64_t, 16> first; // of those, the ones given for the first time (GiveBack)
+			std::vector<uint32_t> words; // those wanted, in their order
+		};
+		std::vector<uint32_t> entries; // where blocks of it began since, in no order
+		std::vector<Page> pages; // by number
+		/// For GiveBack(): those blocks, each from its start to the end of its
+		/// words, and whether they are of the executable's own (MetAlone).
+		std::vector<std::pair<uint32_t, uint32_t>> blocks;
+		bool alone = false;
+	};
+	std::vector<Taken> TakeNew();
+	Overlay ToOverlay(const Taken& taken);
+	/// What TakeNew() gave is not compiled after all (its compile failed, or
+	/// was stopped): it is for TakeNew() again, with what was met since. The
+	/// thread that asks TakeNew().
+	void GiveBack(const std::vector<Taken>& all);
 } // namespace ps2n::ee::overlays

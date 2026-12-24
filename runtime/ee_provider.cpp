@@ -133,6 +133,10 @@ namespace
 	struct InUse
 	{
 		const ImageInfo* image;
+		// Put in use beside the others while the machine ran (UseAdded,
+		// docs/adr/0102): what it lacks is noted of the others alone
+		// (RecordMissing), as it was before it came.
+		bool added = false;
 	};
 	std::vector<InUse> s_in_use;
 	bool s_bios_looked_for = false;
@@ -392,12 +396,23 @@ namespace
 		return s_image && (pc - s_image->text_start) < (s_image->text_end - s_image->text_start);
 	}
 
+	// (Where each was found the last time, if it is still there: a session that
+	// compiles as it is played, docs/adr/0102, has an image more in use for
+	// every compile, and compiled code asks this each time it asks about a
+	// block. Looked through only where that fails.)
 	bool InUseImage(const ImageInfo* image)
 	{
-		for (const InUse& u : s_in_use)
+		static u32 s_found[64];
+		u32& at = s_found[(reinterpret_cast<uintptr_t>(image) * 0x9E3779B97F4A7C15ull) >> 58];
+		if (at < s_in_use.size() && s_in_use[at].image == image)
+			return true;
+		for (size_t i = 0; i < s_in_use.size(); i++)
 		{
-			if (u.image == image)
+			if (s_in_use[i].image == image)
+			{
+				at = static_cast<u32>(i);
 				return true;
+			}
 		}
 		return false;
 	}
@@ -412,15 +427,18 @@ namespace
 	{
 		const ImageInfo* image;
 		u64 standing = 0;
+		bool added = false; // put in use beside the others while the machine ran (UseAdded)
 	};
 	std::vector<std::unique_ptr<Outside>> s_outside;
 	std::unordered_map<u32, std::vector<Outside*>> s_outside_on_page;
+	std::unordered_map<const ImageInfo*, Outside*> s_outside_of; // each by its image
 	u64 s_standing = 0;
 
-	void AddOutside(const ImageInfo& image)
+	void AddOutside(const ImageInfo& image, bool added = false)
 	{
-		s_outside.push_back(std::make_unique<Outside>(Outside{&image}));
+		s_outside.push_back(std::make_unique<Outside>(Outside{&image, 0, added}));
 		Outside* const outside = s_outside.back().get();
+		s_outside_of[&image] = outside;
 		for (u32 i = 0; i < image.function_count; i++)
 		{
 			for (u32 page = image.functions[i].start >> 12; page <= (image.functions[i].end - 1) >> 12; page++)
@@ -435,8 +453,15 @@ namespace
 	void ForgetOutside()
 	{
 		s_outside_on_page.clear();
+		s_outside_of.clear();
 		s_outside.clear();
 	}
+
+	// The images put in use beside those the host gave at first, while the
+	// machine ran (AddImages), in that order; and how often any were: a block
+	// that was nobody's before is looked at again.
+	std::vector<const ImageInfo*> s_added;
+	u32 s_additions = 0;
 
 	// Puts `image` in use. Nothing is known of any of its blocks yet.
 	void Use(const ImageInfo& image)
@@ -494,6 +519,29 @@ namespace
 		return other_functions;
 	}
 
+	// Puts those of s_added that are of the executable's code in use beside what
+	// is. The caches are emptied once, by whoever calls this. Returns how many
+	// functions they have.
+	u32 UseAdded(size_t from = 0)
+	{
+		u32 functions = 0;
+		for (size_t i = from; i < s_added.size(); i++)
+		{
+			const ImageInfo& image = *s_added[i];
+			if (!s_image || image.crc != s_image->crc || InUseImage(&image))
+				continue;
+			for (u32 k = 0; k < image.function_count; k++)
+				std::memset(image.functions[k].blocks, 0, image.functions[k].leader_count * sizeof(u32));
+			// (No record of what it lacks, a bit to each instruction from its
+			// first function to its last: a session may be given hundreds of
+			// such images, each megabytes wide.)
+			s_in_use.push_back({&image, true});
+			AddOutside(image, true);
+			functions += image.function_count;
+		}
+		return functions;
+	}
+
 	// Chooses the image of the executable that has just reached its entry
 	// point. The BIOS's stay in use.
 	void SelectImage()
@@ -537,6 +585,8 @@ namespace
 					fmt::format("; other versions of it at the same addresses: {} images, {} functions", outside->layer_count, other_functions).c_str() :
 					"");
 		}
+		if (UseAdded())
+			FlushCache();
 		for (const ImageInfo* loaded : s_loaded)
 		{
 			Console.WriteLn(Color_StrongGreen, "ps2n: and of %s, which it may load itself (CRC %08X): %u functions at %08X-%08X, used while in memory",
@@ -659,14 +709,34 @@ namespace
 					return e;
 				}
 			}
+			// Those the host gave at first, in their order; then those put in use
+			// beside them since (docs/adr/0102), in theirs, of which only the ones
+			// with a function on that page are looked at: there may be hundreds.
 			for (const InUse& u : s_in_use)
 			{
+				if (u.added)
+					continue;
 				const s32 index = FindEntry(*u.image, pc);
 				if (index >= 0)
 				{
 					e.index = index;
 					e.image = u.image;
-					break;
+					return e;
+				}
+			}
+			if (const auto page = s_outside_on_page.find(pc >> 12); page != s_outside_on_page.end())
+			{
+				for (const Outside* const outside : page->second)
+				{
+					if (!outside->added)
+						continue;
+					const s32 index = FindEntry(*outside->image, pc);
+					if (index >= 0)
+					{
+						e.index = index;
+						e.image = outside->image;
+						return e;
+					}
 				}
 			}
 		}
@@ -713,6 +783,11 @@ namespace
 	// holds `pc` (asked once for each block it runs, by blockStart()).
 	void MarkRan(const ImageInfo& image, u32 pc)
 	{
+		// (What was compiled beside the game, docs/adr/0102, is in none of the
+		// modules the order is for: the compile after the session has it as
+		// another image's.)
+		if (std::strncmp(image.id, "more_", 5) == 0)
+			return;
 		const FunctionInfo* f = FunctionOf(image, pc);
 		if (!f)
 			return;
@@ -744,7 +819,8 @@ namespace
 	{
 		for (const InUse& u : s_in_use)
 		{
-			if (u.image->kind == ps2n::ee::kImageLoaded && FunctionOf(*u.image, pc))
+			// (One put in use beside the others is of code outside the executables.)
+			if (!u.added && u.image->kind == ps2n::ee::kImageLoaded && FunctionOf(*u.image, pc))
 				return true;
 		}
 		return false;
@@ -766,12 +842,26 @@ namespace
 
 	bool CodeInMemory(const ImageInfo& image, u32 pc, bool its_own = false);
 
+	// A block of the executable's own code begins at `pc`, where the code
+	// compiled of it cannot be entered, noted for the first time: kept by
+	// itself, for what is compiled while the game is played (docs/adr/0102).
+	[[gnu::noinline]] bool KeepAlone(u32 pc)
+	{
+		const Block* const block = blocks::Find(pc);
+		if (!block || block->start != pc)
+			return false;
+		ps2n::ee::overlays::MetAlone(pc, std::max(block->nominal_end, pc + block->size * 4));
+		return true;
+	}
+
 	void RecordMissing(u32 pc)
 	{
 		if (!s_dispatching)
 			return;
 		for (const InUse& u : s_in_use)
 		{
+			if (u.added)
+				continue;
 			const u32 offset = pc - u.image->text_start;
 			if (offset < u.image->text_end - u.image->text_start)
 			{
@@ -781,9 +871,17 @@ namespace
 					return;
 				const u32 bit = offset / 4;
 				u64& bits = s_missing[u.image][bit / 64];
-				if (!(bits & (1ull << (bit % 64))) && u.image->kind != ps2n::ee::kImageBios)
+				const bool first = !(bits & (1ull << (bit % 64)));
+				if (first && u.image->kind != ps2n::ee::kImageBios)
 					s_stats.new_code++;
 				bits |= 1ull << (bit % 64);
+				// (Kept alone, a compile beside the game is given it; any other is
+				// left for the compile at the menu or after the session.)
+				bool kept = false;
+				if (first && u.image == s_image)
+					kept = KeepAlone(pc);
+				if (first && !kept && u.image->kind != ps2n::ee::kImageBios)
+					s_stats.new_code_left++;
 				return;
 			}
 		}
@@ -838,6 +936,7 @@ namespace
 		}
 		s_captured.push_back(std::move(code));
 		s_stats.new_code++;
+		s_stats.new_code_left++;
 	}
 
 	// Whether memory holds `image`'s code at `pc`: the words of the segment
@@ -874,7 +973,7 @@ namespace
 	{
 		for (const InUse& u : s_in_use)
 		{
-			if (u.image->kind == ps2n::ee::kImageLoaded && FunctionOf(*u.image, pc))
+			if (!u.added && u.image->kind == ps2n::ee::kImageLoaded && FunctionOf(*u.image, pc))
 				return u.image;
 		}
 		return nullptr;
@@ -930,7 +1029,7 @@ namespace
 			return;
 		for (const InUse& u : s_in_use)
 		{
-			if (u.image->kind == ps2n::ee::kImageLoaded && CodeInMemory(*u.image, pc))
+			if (!u.added && u.image->kind == ps2n::ee::kImageLoaded && CodeInMemory(*u.image, pc))
 				return;
 		}
 		for (const ImageInfo* image : s_loaded)
@@ -2447,6 +2546,12 @@ namespace
 	// How lately `image` was found to be in memory (Outside::standing).
 	u64 StandingOf(const ImageInfo* image)
 	{
+		// (By its image where there are many: docs/adr/0102.)
+		if (s_outside.size() > 4)
+		{
+			const auto found = s_outside_of.find(image);
+			return found != s_outside_of.end() ? found->second->standing : 0;
+		}
 		for (const std::unique_ptr<Outside>& outside : s_outside)
 		{
 			if (outside->image == image)
@@ -2864,6 +2969,8 @@ void ps2n::ee::ReplaceImagesInUse()
 	ForgetOutside();
 	s_image = nullptr;
 	s_loaded.clear();
+	// (The images that take their place were compiled from all the run met.)
+	s_added.clear();
 
 	// The BIOS's, as UseBios() chose them: by the CRC of the ROM, once it has
 	// looked.
@@ -2942,6 +3049,32 @@ void ps2n::ee::ReplaceImagesInUse()
 		s_image ? fmt::format("{}, {} functions", s_image->name, s_image->function_count).c_str() : "no executable's",
 		outside_functions ? fmt::format(", and {} functions of the code it ran outside its executable", outside_functions).c_str() : "",
 		bios);
+}
+
+uint32_t ps2n::ee::AddImages(const ImageInfo* const* images, size_t count)
+{
+	const size_t from = s_added.size();
+	for (size_t i = 0; i < count; i++)
+	{
+		const ImageInfo* const image = images[i];
+		if (!image || image->kind != ps2n::ee::kImageOutside)
+			continue;
+		if (image->function_count)
+			s_added.push_back(image);
+		for (u32 k = 0; k < image->layer_count; k++)
+		{
+			if (image->layers[k]->function_count)
+				s_added.push_back(image->layers[k]);
+		}
+	}
+	const u32 functions = UseAdded(from);
+	if (functions)
+	{
+		s_additions++;
+		s_dispatching = s_static_enabled;
+		FlushCache();
+	}
+	return functions;
 }
 
 void ps2n::ee::SetEventTestHook(uint64_t event_test, void (*hook)())
@@ -3359,6 +3492,9 @@ u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out)
 		if (block->body != kBodyUnknown && block->owner && block->owner != &image &&
 			!InUseImage(static_cast<const ImageInfo*>(block->owner))) [[unlikely]]
 			block->body = kBodyUnknown;
+		// Nobody's, before images were put in use beside those there were.
+		if (block->body == kBodyNone && block->looked != s_additions) [[unlikely]]
+			block->body = kBodyUnknown;
 
 		// Two images of code the program loaded may hold the same block, what is
 		// the same in two of a game's levels: the one whose code was found to be
@@ -3378,6 +3514,7 @@ u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out)
 			const Holder holder = block->start == addr ? Identify(image, *block, index) : Holder{&image, kBodyNone};
 			block->body = holder.body;
 			block->owner = holder.image;
+			block->looked = s_additions;
 			s_stats.blocks_checked++;
 			if (block->start == addr && holder.body == kBodyNone)
 			{

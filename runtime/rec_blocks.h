@@ -123,6 +123,8 @@ namespace ps2n::ee::blocks
 		                     // one instruction a cycle
 		uint8_t body = kBodyUnknown; // which compiled code its words are, for the provider: not looked at yet, none,
 		                             // or a number the provider gives
+		uint32_t looked = 0; // for the provider: how often images had been put in use beside others (AddImages) when
+		                     // `body` was decided
 		const void* owner = nullptr; // for the provider: the image whose code `body` names (ee_provider.cpp)
 		uint32_t* cache = nullptr; // where compiled code keeps what it knows of the block; zeroed when the block goes
 		Told told; // what its own compiled code was told, where its label asks at every execution

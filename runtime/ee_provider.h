@@ -42,6 +42,17 @@ namespace ps2n::ee
 	/// stay where they are until the machine stops.
 	void ReplaceImagesInUse();
 
+	/// While the machine runs: images of code the executable loaded, compiled
+	/// from what of it the run met so far (overlays::TakeNew), put in use beside
+	/// those in use (docs/adr/0102). Nothing in use is replaced and no frame is
+	/// left: what ran compiled goes on so, and what an interpreter carried out
+	/// for want of compiled code is looked for again. They are used until
+	/// ReplaceImagesInUse(), a reboot among it. Images of another executable's
+	/// code are passed over. On the CPU thread, between two blocks; they must
+	/// stay where they are until the machine stops. Returns how many functions
+	/// were put in use.
+	uint32_t AddImages(const ImageInfo* const* images, size_t count);
+
 	/// For checks: `hook` is called once, at event test number `event_test` of
 	/// the run (the first is 1), before the core's event test: between two
 	/// blocks, the IOP between two of its own, where modules can be put in the
@@ -232,6 +243,11 @@ namespace ps2n::ee
 		/// is interpreted without being recorded, every time; this does not
 		/// count it (the notice over the picture: docs/adr/0055, 0057).
 		uint64_t new_code = 0;
+		/// Of those, the ones a compile beside the game is not given
+		/// (docs/adr/0102; overlays::TakeNew): a block start in an executable
+		/// the program loaded itself, code in the place of a function. The
+		/// compile at the menu and the one after the session take them in.
+		uint64_t new_code_left = 0;
 		/// Times compiled frames were abandoned because another executable started.
 		uint64_t forced_unwinds = 0;
 		/// Times they were abandoned because the host stack had grown too deep.

@@ -152,6 +152,8 @@ add_executable(ps2n-remake WIN32
 	"${CMAKE_CURRENT_LIST_DIR}/merge_plan.h"
 	"${CMAKE_CURRENT_LIST_DIR}/recipe.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/recipe.h"
+	"${CMAKE_CURRENT_LIST_DIR}/more.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/more.h"
 	"${CMAKE_CURRENT_LIST_DIR}/remake_main.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/toolchain.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/toolchain.h"

@@ -27,6 +27,7 @@ namespace ps2n::host::compile_at_menu
 	struct Met
 	{
 		uint64_t ee = 0; // pieces of the EE's code recorded for the next compile (ee::Stats::new_code)
+		uint64_t ee_left = 0; // of those, the ones a compile beside the game is not given (ee::Stats::new_code_left)
 		uint64_t vu = 0; // plans of micro code that ran interpreted
 		uint64_t iop = 0; // IOP blocks, by their instructions, that ran interpreted
 	};
@@ -44,6 +45,12 @@ namespace ps2n::host::compile_at_menu
 	/// Whether the folder can compile at all: its compile and how its modules
 	/// are made (make.txt) are there.
 	bool Available();
+
+	/// Of the EE's pieces the session had met that a compile beside the game is
+	/// given (Met::ee less Met::ee_left), the first so many are compiled so
+	/// (docs/adr/0102): what is left to offer is what it met since, and what
+	/// such a compile is not given.
+	void CompiledBeside(uint64_t given);
 
 	/// Whether the session has met code that is not compiled yet, since the
 	/// machine started or since modules were last put in place.

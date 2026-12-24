@@ -28,8 +28,8 @@ The numbers are the records' own; each is in the list below.
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game) |
-| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it), 0100 (compiled there and then where the wizard brings it up to date) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it) |
+| The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it), 0100 (compiled there and then where the wizard brings it up to date), 0102 (what a game meets for the first time compiled while it is played, into modules put in use beside those in use) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it), 0102 (new code no longer interpreted until the session ends or its player stops to compile it) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096, 0099, 0100 (PS2Native finds a newer release and installs it at its user's word; what a release keeps for the earlier ones), 0101 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation) |
@@ -1922,3 +1922,55 @@ The numbers are the records' own; each is in the list below.
     game folders given it, nothing to compile in any ("2. Yes"); 0.14's release
     files ("3. Yes, keep the logs") and ADR 0100's copies deleted, their logs
     kept; the records, the website and the README committed and pushed ("4. Yes").
+- [ADR 0102](0102-what-a-game-meets-for-the-first-time-is-compiled-while-it-is-played.md):
+  the maintainer's "What should we improve next? ... Gameplay performance
+  should be a priority over compile speed." of 2026-12-24, their "Ok let's
+  work on it." to the session's proposal, and their own turn of it: "keep the
+  same behavior (alert ..., "compile now" menu option ...) but, during
+  gameplay, compile the code making sure it doesn't affect gameplay (compile
+  slower if needed)? Maybe we would also need to improve the interpreter
+  performance?"
+  - **For a player:** code a game meets for the first time is compiled while
+    they play, on processors the game does without, and put in use by itself
+    a second to half a minute later, between two frames. The notice and the
+    menu's "Compile new code" are as they were, and so is the compile after
+    the session. ADR 0037's and ADR 0082's "never while it plays" are changed
+    for a compile that costs the play nothing, and for no other.
+  - **How:** the runtime gives what it met since it was last asked, the
+    folder's own `ps2n-remake --more` compiles that alone at idle priority
+    into modules of its own, and their images are put in use beside those
+    there are: nothing replaced, the run the run it would have been. No
+    compiler in the game's process; the module version stays 9.
+  - **Measured** on the development computer, sessions run again from a new
+    player's folder at the console's pace: Ratchet & Clank 2's first level
+    13.75 late frames where 479.5, and no more than a folder that had it all
+    compiled (18.75); its recorded session of 66 minutes 944 where 8,057, half
+    the CPU thread's time. Killzone and Jak 3 keep their pace either way, with
+    5% and 3% less of the CPU thread. No late frame at any of 78 takings and
+    puttings in use (under a millisecond each); with nothing new, the same as
+    0.15's runtime. A compile's load costs the game's threads 1 to 6% of
+    processor time while it runs, a late frame only where the game is at its
+    limit. On the efficiency cores alone, a slower computer's stand-in, a
+    level's code is not compiled in two minutes.
+  - **The interpreters:** no work on them. While a level is interpreted 86%
+    of the game thread's time is theirs, spread over every step; what counts
+    is how long code stays interpreted, and a fifth of a level's code is four
+    fifths of its time: the hottest code first, which is the step after.
+  - **Checked:** the same run with it and without at every event test in six
+    games, one of them on Linux too; with the menu's compile in between; with
+    a compile that fails; what a session leaves compiles to the same code; a
+    new kind of test, `images-added`. Read by a second reviewer, whose ten
+    points were corrected, and three searches that grew with a session's
+    compiles with them, after which the profile of play was counted again.
+    Every test passing on both systems, none skipped or disabled (1,883 in
+    the development trees, 1,965 and 1,964 in a release's).
+  - **The session's choices:** the thresholds and the processors (every
+    efficiency core; none on processors with two fast cores and slower ones,
+    for now); on by default in a window, no switch in the menu.
+  - **The maintainer's answers** (2026-12-24): "1. Yes" to whether it is
+    "not affecting gameplay" as they meant it; kept, committed and pushed;
+    a release with it "Not yet"; their folders given the commit's programs
+    now ("Now, from the commit"); the step after it, the hottest code first
+    and PCSX2's VU thread giving its plans itself, begun before any release
+    ("Start now"); processors with two fast cores and slower ones left
+    without it until one is measured.

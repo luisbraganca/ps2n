@@ -7,10 +7,13 @@
 # own directory is CMAKE_CURRENT_LIST_DIR.
 
 add_executable(ps2n-host
+	"${CMAKE_CURRENT_LIST_DIR}/beside_plan.h"
 	"${CMAKE_CURRENT_LIST_DIR}/child_process.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/child_process.h"
 	"${CMAKE_CURRENT_LIST_DIR}/compile_at_menu.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/compile_at_menu.h"
+	"${CMAKE_CURRENT_LIST_DIR}/compile_beside.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/compile_beside.h"
 	"${CMAKE_CURRENT_LIST_DIR}/disc.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/disc.h"
 	"${CMAKE_CURRENT_LIST_DIR}/game_settings.cpp"

@@ -208,7 +208,10 @@ param(
     [string]$SwapModules = '',
     # A frame, or several separated by commas: there, what the menu's Compile new code does, without the menu (ps2n-host -compile-at;
     # docs/adr/0082): with -Runtime, in that game's folder.
-    [string]$CompileAt = ''
+    [string]$CompileAt = '',
+    # on or off: what the run meets for the first time compiled while it goes on, by the game's folder -Runtime is in, and
+    # put in use beside its modules (ps2n-host -compile-beside; docs/adr/0102). Left out: off without a window.
+    [ValidateSet('', 'on', 'off')][string]$CompileBeside = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -422,6 +425,7 @@ if ($SwapModules) {
     $arguments += "-DSWAP_MODULES=$($Matches[1]);$(ForCMake (Resolve-Path -LiteralPath $Matches[2]).Path)"
 }
 if ($CompileAt) { $arguments += "-DCOMPILE_AT=$CompileAt" }
+if ($CompileBeside) { $arguments += "-DCOMPILE_BESIDE=$CompileBeside" }
 if ($TimeProfile) { $arguments += '-DPROFILE=1' }
 if ($FunctionsRan) { $arguments += '-DFUNCTIONS_RAN=1' }
 if ($IopFunctionsRan) { $arguments += '-DIOP_FUNCTIONS_RAN=1' }
@@ -470,11 +474,14 @@ $ErrorActionPreference = 'Stop'
 $watch.Stop()
 
 # The lines for the frames fingerprinted along the way are left out when
-# there are very many of them (-FrameEvery 1); the driver compares them.
-$frameLines = @($output | Where-Object { $_ -match '^ps2n-host: frame \d+:' }).Count
+# there are very many of them (-FrameEvery 1); the driver compares them. Only
+# those: what else the host says of a frame (new code taken, a module put in
+# use, the game behind its pace) is always shown.
+$pictureLine = '^ps2n-host: frame \d+: (\d+x\d+, fingerprint |nothing on display)'
+$frameLines = @($output | Where-Object { $_ -match $pictureLine }).Count
 $output | Where-Object {
     $_ -match '^(ps2n-host:|---|The compiled run|First difference|  recorded:|  this run:|  stock:|  compiled:|CMake Error|  )' -and
-    ($frameLines -le 60 -or $_ -notmatch '^ps2n-host: frame \d+:')
+    ($frameLines -le 60 -or $_ -notmatch $pictureLine)
 } | ForEach-Object { Write-Host $_ }
 Write-Host ("{0}: {1:N1} s; files in {2}" -f $Config, $watch.Elapsed.TotalSeconds, $work)
 
