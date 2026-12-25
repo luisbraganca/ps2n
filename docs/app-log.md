@@ -17321,10 +17321,40 @@ the step after: "Now, from the commit (Recommended)" and "Start now
 - processors with two fast cores and slower ones left without it until one
   is measured.
 
+### Their folders given it (2026-12-24)
+
+After the commit, `f6778a3`, at the maintainer's "Now, from the commit
+(Recommended)" (`build\measure\update-games-102.log`; ADR 0102 has it).
+
+- **A trial first,** on copies of Killzone's, Jak 3's and Ratchet & Clank
+  2's folders with a PS2Native folder made from the commit: each "Made with
+  another build of PS2Native 0.15. Brought up to date (PS2Native 0.15).",
+  nothing to compile, the four modules linked again in 5 to 21 s; 900 frames
+  of a session of each the session at 18 of 18 fingerprints; the memory
+  cards the bytes they were.
+- **Their eleven game folders,** the PS2Native folder made again from the
+  commit, its runtime the build that was timed: the same in each. Nothing to
+  compile in any (77 to 899 files as they were), the modules linked again in
+  4 to 19 s; 900 frames of a session of each of the ten that have one, 18 of
+  18 fingerprints; asked again, each up to date and nothing changed; every
+  memory card the bytes it was. The six that count once more after their
+  next session still do. The version they show is still 0.15.
+- **Inside WSL:** the clone at the commit, `build/PS2Native` made again from
+  it, no games there; its runtime is built with Linux's profile of play as
+  0.15 has it.
+- **A folder whose loaded code is compiled from single blocks** (Jak 3's,
+  Jak II's and Ratchet & Clank 2's until their next session) had been tried
+  with none of this: checked that evening on the copies (`legacy102.ps1`),
+  every block of loaded code on an odd page of 4 KB taken out of the
+  capture and the folder compiled so, then the gate. Jak 3's first session
+  to frame 27,300 (201,497 of its 367,419 blocks taken out): the same run,
+  75,664,926 event tests, `2EFBEDCB517A9404`, 46 pictures, five compiles
+  beside the game, none failed. Ratchet & Clank 2's first level (25,611 of
+  50,814): the same run, 572,124,233 event tests, `D3E991AB022AC474`, 55
+  pictures, one compile, none failed.
+
 ### What is left (2026-12-24)
 
-- **Their folders' update,** after the commit (`update-games`), and its
-  record.
 - **The profile of play:** the tree a release is made from stays built with
   this step's own (`build\measure\play102\play102.profdata`) until a release
   counts its own.

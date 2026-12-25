@@ -3,7 +3,7 @@
 - Date: 2026-12-24
 - Status: accepted. Worked on at the maintainer's word and as they then
   asked for it (below); built, checked and measured on copies; kept and
-  committed at their word, their folders to be given it from the commit, no
+  committed at their word, their folders given it from the commit, no
   release yet, and the step after it begun ("What was put to the maintainer,
   and their answers"), all on 2026-12-24. How it is done is the session's
   choice, listed near the end for the maintainer to decide otherwise.
@@ -658,3 +658,48 @@ How they are read:
 - **The interpreters:** the report said "I recommend no work there." with
   its reasons, outside the numbered questions. Nothing was answered to it:
   it stays the session's choice.
+
+## Their folders given it (2026-12-24)
+
+After the commit (`f6778a3`), by the usual update (`update-games`;
+`build\measure\update-games-102.log`).
+
+- **A trial first,** on copies of three of their folders (Killzone, Jak 3,
+  Ratchet & Clank 2) with a PS2Native folder made from the commit: each
+  "Made with another build of PS2Native 0.15. Brought up to date (PS2Native
+  0.15)."; nothing to compile (Jak 3: "the 899 files are as they were"), the
+  four modules linked again in 5 to 21 s; 900 frames of a session of each
+  the session at 18 of 18 fingerprints; the memory cards the bytes they
+  were.
+- **Their eleven game folders** (`build\kit\games`), the PS2Native folder
+  made again from the commit, its runtime the build that was timed (SHA-256
+  47EDC0B052F7): the same in each. Nothing to compile in any (77 to 899
+  files as they were), the modules linked again in 4 to 19 s; 900 frames of
+  a session of each of the ten that have one, 18 of 18 fingerprints
+  (Resident Evil – Code: Veronica X has none); asked again, each up to date
+  and nothing changed; every memory card the bytes it was. The six that
+  count once more after their next session of three minutes still do.
+- **Inside WSL:** the clone at the commit and `build/PS2Native` made again
+  from it; no games there. Its runtime is built with Linux's profile of
+  play as 0.15 has it, which lacks the counts of what this step changes.
+- **A folder whose loaded code is compiled from single blocks,** which no
+  folder the step was tried on had been: Jak 3's, Jak II's and Ratchet &
+  Clank 2's are so until their next session (docs/execution-model.md, "What
+  was captured as single blocks is captured again"). Checked the same
+  evening on the copies of Jak 3's and Ratchet & Clank 2's
+  (`legacy102.ps1`): every block of loaded code that begins on an odd page
+  of 4 KB taken out of the folder's capture (Jak 3: 201,497 of 367,419
+  blocks; Ratchet & Clank 2: 25,611 of 50,814) and the folder compiled so,
+  as if it had never met that code, so that a session meets new code in the
+  middle of code held as single blocks; then the gate, compiling beside the
+  game and not. Jak 3's first session to frame 27,300: the same run in
+  all 94 lines, 46 pictures among them (75,664,926 event tests,
+  `2EFBEDCB517A9404`), with five compiles beside the game, five modules,
+  1,978 pieces of the EE's code, none failed. Ratchet & Clank 2's first
+  level, to frame 33,000: the same run in all 112 lines, 55 pictures among
+  them (572,124,233 event tests, `D3E991AB022AC474`), with one compile, one
+  module of 14 pieces, none failed.
+- **What they get:** the version shown is still 0.15. From its next start
+  in a window, each game compiles what it meets beside itself; the
+  PS2Native folders are made from the tree and no longer hold a release's
+  downloaded files.

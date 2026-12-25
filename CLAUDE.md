@@ -77,8 +77,8 @@ As of 2026-12-24. This section is replaced when it changes, never added to.
     `build\measure\play102` (`notes102.md` there).
   - **Their answers** (2026-12-24): it is "not affecting gameplay" as they
     meant it; kept, committed and pushed; a release with it, 0.16, "Not
-    yet"; their folders to be given this commit's programs now, by the usual
-    update, the version still 0.15; processors with two fast cores and
+    yet"; their folders given this commit's programs the same day, by the
+    usual update, the version still 0.15; processors with two fast cores and
     slower ones left without it until one is measured.
   - **The step after it, begun at their word before any release:** the
     hottest code first (a fifth of a level's code is four fifths of its
@@ -252,10 +252,13 @@ As of 2026-12-24. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eleven game folders have 0.15's programs since 2026-12-24, at the
-  maintainer's word; the PS2Native folders are made from its commit,
-  `ed65680`, and hold the downloads' files. No game folder had anything to
-  compile at that update; at 0.14's, the day before, each had compiled its EE
+  their eleven game folders have the programs of ADR 0102's commit,
+  `f6778a3`, since 2026-12-24, at the maintainer's word, ahead of a release:
+  the version they show is still 0.15, and the PS2Native folders are made
+  from the tree (`kit.ps1`, `kit.sh`), no longer a release's downloaded
+  files. Each game compiles what it meets beside itself from its next start
+  in a window. No game folder had anything to compile at that update, nor at
+  0.15's the same day; at 0.14's, the day before, each had compiled its EE
   code again and been given its VU0 clamp mode in its `make.txt` (`extra` for
   both of Agent Under Fire's, `none` for Killzone's). Each links its IOP module
   in the order of its next session, at that session's
