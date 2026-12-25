@@ -409,7 +409,6 @@ int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }
 using ps2n::host::BesidePlan;
 using ps2n::host::LogicalProcessor;
 using ps2n::host::ProcessorsBeside;
-using ps2n::host::QuietTurn;
 
 TEST_CASE(beside_begins_once_new_code_has_been_worth_it_for_a_moment) {
     BesidePlan plan;
@@ -463,8 +462,98 @@ TEST_CASE(beside_asks_again_later_where_there_was_nothing_to_compile) {
     CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s));
     plan.Nothing(t0 + 2s);
     CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 2500ms));
-    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 6s));
-    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s + BesidePlan::kApart));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 2s + BesidePlan::kNothingApart - 1ms));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s + BesidePlan::kNothingApart));
+}
+
+TEST_CASE(beside_asks_as_soon_again_for_what_comes_first_however_often_there_was_nothing) {
+    // What there is to take for the compiles that come first changes from one
+    // second to the next: the wait after a taking of nothing is the same every
+    // time, and the counts begin anew at the first reading after it.
+    BesidePlan plan;
+    auto now = t0;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
+    for (int i = 0; i < 12; i++) {
+        CHECK(plan.Read(0.5, 0.0, 0.0, now));
+        plan.Nothing(now);
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now + 500ms));
+        CHECK(plan.Counts());
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kNothingApart - 1ms));
+        now += BesidePlan::kNothingApart;
+    }
+    CHECK(plan.Read(0.5, 0.0, 0.0, now));
+}
+
+TEST_CASE(beside_counts_from_the_first_reading_worth_a_compile) {
+    BesidePlan plan;
+    // What the interpreter spends its time in is counted from the first reading
+    // worth a compile, and from no other until one was not worth it.
+    CHECK(!plan.Read(0.0, 0.0, 0.0, t0));
+    CHECK(!plan.Counts());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 500ms));
+    CHECK(plan.Counts());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 1000ms));
+    CHECK(!plan.Counts());
+    CHECK(!plan.Read(0.0, 0.0, 0.0, t0 + 1500ms));
+    CHECK(!plan.Counts());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 2000ms));
+    CHECK(plan.Counts());
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2000ms + BesidePlan::kSettle));
+    CHECK(!plan.Counts());
+}
+
+TEST_CASE(beside_goes_on_at_once_after_one_that_brought_code) {
+    BesidePlan plan;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 2s));
+    plan.Began();
+    plan.Ended(true, t0 + 5s);
+    // What is left is still worth one: the next begins two readings later, with
+    // no moment to settle, and the counts go on from the one before.
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 5500ms));
+    CHECK(!plan.Counts());
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 5s + BesidePlan::kApart));
+    CHECK(!plan.Counts());
+    plan.Began();
+    plan.Ended(true, t0 + 8s);
+    // Not worth one at a reading in between: from the start again.
+    CHECK(!plan.Read(0.0, 0.0, 0.0, t0 + 8500ms));
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 9s));
+    CHECK(plan.Counts());
+    CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 10s));
+    CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 9s + BesidePlan::kSettle));
+    plan.Began();
+    plan.Ended(true, t0 + 12s);
+    // And only for a moment after it: later, from the start again.
+    const auto late = t0 + 12s + BesidePlan::kApart + BesidePlan::kAgain + 500ms;
+    CHECK(!plan.Read(0.5, 0.0, 0.0, late));
+    CHECK(plan.Counts());
+    CHECK(plan.Read(0.5, 0.0, 0.0, late + BesidePlan::kSettle));
+}
+
+TEST_CASE(beside_owes_all_of_the_code_once_blocks_of_it_were_compiled) {
+    // The plan of the compiles of all the EE's code met: five seconds apart, and
+    // never one on from the last at once.
+    BesidePlan whole(BesidePlan::kWholeApart, BesidePlan::Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings);
+    // Not worth one by the readings, and owed one: after the moment to settle.
+    CHECK(!whole.Read(0.0, 0.0, 0.0, t0));
+    whole.Owe();
+    CHECK(!whole.Read(0.0, 0.0, 0.0, t0 + 500ms));
+    CHECK(whole.Read(0.0, 0.0, 0.0, t0 + 500ms + BesidePlan::kSettle));
+    whole.Began();
+    whole.Ended(true, t0 + 30s);
+    // Owed no longer; worth one by the readings, five seconds after the last.
+    CHECK(!whole.Read(0.5, 0.0, 0.0, t0 + 31s));
+    CHECK(!whole.Read(0.5, 0.0, 0.0, t0 + 30s + BesidePlan::kWholeApart - 1ms));
+    CHECK(whole.Read(0.5, 0.0, 0.0, t0 + 30s + BesidePlan::kWholeApart));
+    CHECK(!whole.Read(0.0, 0.0, 0.0, t0 + 36s));
+    // Owed, and nothing to take after all: owed no longer.
+    whole.Owe();
+    CHECK(!whole.Read(0.0, 0.0, 0.0, t0 + 37s));
+    CHECK(whole.Read(0.0, 0.0, 0.0, t0 + 37s + BesidePlan::kSettle));
+    whole.Nothing(t0 + 39s);
+    CHECK(!whole.Read(0.0, 0.0, 0.0, t0 + 39s + BesidePlan::kWholeNothingApart + 10s));
 }
 
 TEST_CASE(beside_gives_up_after_three_failures_in_a_row) {
@@ -499,19 +588,18 @@ TEST_CASE(beside_ends_at_the_most_code_a_session_may_be_given) {
     BesidePlan plan;
     auto now = t0;
     // Compiled, each time a module short of the most: it goes on.
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
     for (int i = 0; i < 3; i++) {
-        CHECK(!plan.Read(0.5, 0.0, 0.0, now));
-        now += BesidePlan::kSettle + BesidePlan::kApart;
         CHECK(plan.Read(0.5, 0.0, 0.0, now));
         plan.Began();
         plan.Loaded(BesidePlan::kMostBytes / 4);
         plan.Ended(true, now);
         CHECK(!plan.GaveUp());
+        CHECK(!plan.Read(0.5, 0.0, 0.0, now));
         now += BesidePlan::kApart;
     }
     // The module that takes it to the most: no more in this session.
-    CHECK(!plan.Read(0.5, 0.0, 0.0, now));
-    now += BesidePlan::kSettle;
     CHECK(plan.Read(0.5, 0.0, 0.0, now));
     plan.Began();
     plan.Loaded(BesidePlan::kMostBytes / 4);
@@ -531,10 +619,21 @@ TEST_CASE(beside_stopped_from_outside_is_no_failure) {
     CHECK(!plan.GaveUp());
     CHECK(!plan.Read(0.5, 0.0, 0.0, t0 + 3s));
     CHECK(plan.Read(0.5, 0.0, 0.0, t0 + 5s));
+    // And what waited is forgotten: a wait after there was nothing, one owed.
+    BesidePlan whole(BesidePlan::kWholeApart, BesidePlan::Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings);
+    CHECK(!whole.Read(0.5, 0.0, 0.0, t0));
+    CHECK(whole.Read(0.5, 0.0, 0.0, t0 + 2s));
+    whole.Nothing(t0 + 2s);
+    whole.Owe();
+    whole.Stopped();
+    CHECK(!whole.Read(0.0, 0.0, 0.0, t0 + 3s));
+    CHECK(!whole.Read(0.5, 0.0, 0.0, t0 + 3500ms));
+    CHECK(whole.Read(0.5, 0.0, 0.0, t0 + 3500ms + BesidePlan::kSettle));
 }
 
 TEST_CASE(beside_asks_less_often_while_there_is_nothing_to_compile) {
-    BesidePlan plan;
+    // The plan of the compiles of all the code met.
+    BesidePlan plan(BesidePlan::kWholeApart, BesidePlan::Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings);
     auto now = t0;
     CHECK(!plan.Read(0.5, 0.0, 0.0, now));
     now += BesidePlan::kSettle;
@@ -544,7 +643,7 @@ TEST_CASE(beside_asks_less_often_while_there_is_nothing_to_compile) {
     for (int i = 0; i <= BesidePlan::kNothingDoublings + 2; i++) {
         CHECK(plan.Read(0.5, 0.0, 0.0, now));
         plan.Nothing(now);
-        const auto apart = BesidePlan::kApart * (1 << std::min(i, BesidePlan::kNothingDoublings));
+        const auto apart = BesidePlan::kWholeNothingApart * (1 << std::min(i, BesidePlan::kNothingDoublings));
         CHECK(!plan.Read(0.5, 0.0, 0.0, now));
         CHECK(!plan.Read(0.5, 0.0, 0.0, now + apart - 1ms));
         now += apart;
@@ -554,32 +653,12 @@ TEST_CASE(beside_asks_less_often_while_there_is_nothing_to_compile) {
     plan.Began();
     plan.Ended(true, now);
     CHECK(!plan.Read(0.5, 0.0, 0.0, now));
-    now += BesidePlan::kApart;
+    now += BesidePlan::kWholeApart;
     CHECK(plan.Read(0.5, 0.0, 0.0, now));
     plan.Nothing(now);
     CHECK(!plan.Read(0.5, 0.0, 0.0, now));
-    CHECK(!plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kApart - 1ms));
-    CHECK(plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kApart));
-}
-
-TEST_CASE(beside_waits_a_turn_for_the_vu_thread_to_be_done) {
-    // Done at once where the thread is done with its work.
-    QuietTurn at_once;
-    CHECK(at_once.Now(true));
-    CHECK(at_once.Frames() == 0);
-    // Put off a frame at a time while the thread is at work, and done at the
-    // first frame it is not.
-    QuietTurn turn;
-    for (int i = 0; i < 10; i++)
-        CHECK(!turn.Now(false));
-    CHECK(turn.Now(true));
-    CHECK(turn.Frames() == 10);
-    // After the most frames, whatever the thread does.
-    QuietTurn late;
-    for (unsigned i = 0; i < QuietTurn::kMostFrames; i++)
-        CHECK(!late.Now(false));
-    CHECK(late.Now(false));
-    CHECK(late.Frames() == QuietTurn::kMostFrames);
+    CHECK(!plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kWholeNothingApart - 1ms));
+    CHECK(plan.Read(0.5, 0.0, 0.0, now + BesidePlan::kWholeNothingApart));
 }
 
 namespace {

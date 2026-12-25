@@ -1524,3 +1524,39 @@ they meant by not affecting gameplay; kept and committed; their folders given it
 from the commit; a release not yet; and the step after begun at once.
 docs/app-log.md, "What a game meets for the first time, compiled while it is
 played (ADR 0102)".
+
+**2026-12-24 to 25 (ADR 0103).** The step after it, begun that evening at the
+maintainer's word. ADR 0102 compiles all a game has met as one module, and
+the game interprets it for as long as that takes: half a minute for a level
+of Ratchet & Clank 2, more than two minutes on the stand-in for a slower
+computer. A log of what the interpreter carries out, block by block, said
+that nine tenths of it is 4% of a level's code, known within a second or two.
+So the blocks the interpreter spends its time in are now compiled first, by
+themselves, and in use a second or two later, again and again while it is
+worth it, with all of the code compiled beside them as before and taking their
+place when it comes. The hot blocks alone had been tried and left the game 8%
+over "compiled beforehand" for the rest of a level. PCSX2's VU thread now
+hands over its plans and takes its code itself, so that nothing waits for it.
+Against ADR 0102 as committed, in turns: the CPU thread 8.7% less in that
+level on the development computer, and on the stand-in for a slower one the
+level takes 118 s where 135 s, with a third of the late frames. A reader given
+only the code found that a hot block cut short where another begins could not
+run from a module of itself alone, and that the notice could no longer be
+worked out; both were corrected, with the rest. The checks, which held six
+games' sessions to themselves with it and without, found two things besides.
+A session that compiled beside itself writes down fewer block starts, those of
+blocks that first ran compiled: ADR 0102's record had said Ratchet & Clank 2's
+was the same file, from a run that never used what it had compiled, and was
+corrected; what is compiled from such a record is the same code. And the
+linker gives one of two programs from the same object files, a stretch of
+seldom-run functions in another order, so that a program's SHA-256 names a
+link and not its code. A second reader and two long sessions followed, and
+the sessions showed what the scene's totals had hidden: once a level is
+compiled, the CPU thread works 0.9% more than with ADR 0102 in Ratchet &
+Clank 2, where the level's first half minute costs a fifth less. A night's
+looking did not find where; two corrections tried in turns did not show and
+were not kept. The maintainer's answers on 2026-12-25: kept and committed,
+with that cost as the record states it; their folders given it from the
+commit; a release not yet; and what was found and left a step of its own,
+begun at once. docs/app-log.md, "The code a game spends its time in, compiled
+first (ADR 0103)".

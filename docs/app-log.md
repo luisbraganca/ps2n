@@ -17377,3 +17377,287 @@ After the commit, `f6778a3`, at the maintainer's "Now, from the commit
   `~/ps2n/build/measure/play102-linux` inside WSL: kept for the step after,
   which measures on the same copies; then to delete at the maintainer's
   word, their scripts and logs and `play102.profdata` kept.
+
+## The code a game spends its time in, compiled first (ADR 0103)
+
+The step after ADR 0102, begun the same day at the maintainer's "6. Yes" and
+"Start now (Recommended)". ADR 0102 compiles all a game has met as one
+module: Ratchet & Clank 2's first level stays interpreted for the 29 s that
+takes on the development computer, and for more than two minutes where
+everything is kept to its efficiency cores, the stand-in for a slower
+computer. ADR 0103 has what was decided, the design and the tables;
+docs/development.md and docs/execution-model.md how it works. Built, checked
+and timed on copies on 2026-12-24 (`build\measure\hot103`, `notes103.md`
+there the record as it went). Kept at the maintainer's word on 2026-12-25
+("The maintainer's answers" below).
+
+### What was measured first (2026-12-24)
+
+- **What the interpreter carries out, block by block** (a log for the
+  trial, taken out since; `hot.pl`): in Ratchet & Clank 2's first level, of
+  17,962 blocks of 114,790 instructions that ran, half of what is
+  interpreted is in 20 blocks (594 instructions), 80% in 181 (4,197), 90% in
+  485 (8,211), 99% in 3,355 (36,718). Jak 3's first session: 90% in 178
+  blocks (2,956 instructions). Killzone's first fight interprets next to
+  nothing of the EE's.
+- **Simulated on that log:** the hot blocks taken again each time the module
+  before is in use, each in use 3 s after it was taken, leave 22% of what
+  Ratchet & Clank 2 interprets until all of the level's code is compiled 30
+  s after it was met, and 5% where that takes two minutes.
+- **Where a compile's time goes** (`ps2n-remake --more` now says how far it
+  is): a file costs 0.7 s or more whatever it holds, and about 80 KB of C++
+  a second and core after that, 92 bytes to an instruction; and the EE's
+  files waited for the micro code's and the IOP's, 2.5 to 6.3 s.
+
+### What was built (2026-12-24)
+
+- **The blocks the EE's interpreter spends its time in, given first**
+  (`ee::MarkHot`, `ee::TakeHot`, `ee::GiveBackHot`; the choice in
+  `ps2n/hot_blocks.h`, with unit tests): each block counts the instructions
+  of it the interpreter carried out since the counts began; one that comes
+  to its own two hundred times over is listed; a taking chooses among those
+  listed and gives an overlay of them alone (`overlays::OfBlocks`), each with
+  the block compiled code needs right after it.
+- **Two compiles, each with a thread and a plan of its own**
+  (`host/compile_beside.cpp`, `Lane`; `host/beside_plan.h`): the hot blocks
+  with the micro code and the IOP's code met, again and again while it is
+  worth it; and all of the EE's code met, as ADR 0102 has it, whose images
+  take over the blocks compiled by themselves (`ee::AddImages`' `partial`).
+  The second starts no compiler while the first runs
+  (`work\more-first-busy`, `ps2n-remake --more --yield-to`).
+- **`ps2n-remake --more`** compiles the files of both its modules together
+  and links each as soon as its own are done.
+- **Nothing waits for PCSX2's VU thread:** the thread that carries VU1 out
+  lists the plans it makes and takes the compiled functions brought for it
+  itself (`runtime/vu_interp.cpp`: `s_made`, `s_brought`, `TakeBrought`). ADR
+  0102's `QuietTurn` is gone.
+- **A child process gets its own three handles alone** on Windows
+  (`host/child_process.cpp`).
+
+### What was found while it was tried (2026-12-24)
+
+- **The hot blocks alone are not enough.** Tried first without the compile
+  of all the code: on the slower computer's stand-in the scene took 119 s
+  where 136 s, with 1,575 late frames where 4,164; but on the development
+  computer 0.5 to 2% of the EE's cycles stayed interpreted for the rest of
+  the level, in thousands of blocks that each run too seldom, and the CPU
+  thread worked 8% more in the scene's last half minute than with the level
+  compiled beforehand (21% more with a block listed only after two thousand
+  runs). With both compiles: 1% more.
+- **A taking looked at every block of new code,** 18,000 in that level: 0.35
+  to 0.8 ms of the CPU thread. The interpreter now lists a block itself when
+  it comes to its count, and a taking looks at those listed.
+- **A compile for a plan or two every two seconds:** with the plan going on
+  for as long as the EE is at 1%, each taking found a plan of micro code or
+  an IOP block met in passing: 31 compiles in one scene, 25 of them for next
+  to nothing. Such a taking is given back.
+- **"cannot open ...\record\capture.toml":** with two compiles begun in the
+  same frame, one thread was writing its record while the other started its
+  `ps2n-remake`, which inherited that handle with every other and kept the
+  file from everyone. A child now gets its own handles alone.
+- **Late frames of one hour cannot be compared with another's.** A build of
+  the evening had 51 to 59 in the scene where the committed step had had
+  13.75 in the morning: 0.15's own runtime, run again then from the folder
+  compiled beforehand, had 61 where 17.5. What is compared is run in turns.
+- **The reader's points** (the change given to a reader with what it has to
+  keep and not what the session thought of it; nothing against the same run,
+  the words a block runs on or the threads): a hot block cut
+  short where another begins could not run from an image of itself alone,
+  was asked about at every run and interpreted all the same, and never given
+  again; the wait after a taking of nothing doubled up to 80 s for the first
+  compile too, where "nothing" now also means that no block is hot yet; the
+  notice's readings began anew at every module put in use, which with a
+  module every second or two left it without the seven it needs; the first
+  compile's priority, one step above the lowest, was the class every batch
+  here runs the game at; and smaller ones. Each corrected.
+
+### What was measured (2026-12-24)
+
+The development computer, the scenes and folders of ADR 0102's timings, at
+the console's pace, in turns: ADR 0102's programs as committed, this step's,
+and the scene compiled beforehand (`time103.ps1`, `pairs103.pl`). The build:
+`ps2n-host` 9A50003A4194, the tree a release is made from with the profile
+of play counted again on this code. ADR 0103 has the tables.
+
+- **Ratchet & Clank 2's first level** (115 s, three rounds): the CPU thread
+  40.501 s where 44.365 s (−8.70% ± 0.78), and 36.823 s compiled beforehand:
+  what a new level costs it is halved. In the scene's first 35 s it works
+  13.4 to 13.9 s where 17.5 and 10.4; from there on as ADR 0102's does. 1.23%
+  of the EE's cycles interpreted where 3.46%. 7 or 8 compiles of hot blocks
+  (25,455 to 35,160 instructions), the first module of each in use 2.0 s
+  after it was taken on average; the level's own code whole in use 36 to 39
+  s after it was taken, where 29 s alone.
+- **Late frames there: 44.7 where 51.3** (−6.7 ± 11.1), and 62.3 compiled
+  beforehand: that evening's rounds cannot tell them apart. No late frame at
+  or right after any of 87 takings and puttings in use; a taking of hot
+  blocks 0.44 ms of the CPU thread at most, one of all the code 0.67, a
+  putting in use 0.48.
+- **The same level again after midnight** (2026-12-25, 00:34 to 00:57,
+  nothing else at work on the computer; `time103.ps1 -Parts a,j -Tag N`),
+  three rounds: the CPU thread 40.810 s where 44.122 s (−7.51% ± 0.18), late
+  frames 35.7 (40, 8, 59) where 47.0 (44, 47, 50), −11.3 ± 14.3; over the
+  six rounds of both sittings −9.0 ± 8.2. The scene compiled beforehand, in
+  the one round it ran (its folder had been renamed for another check, and
+  the first two rounds left it out): 37.309 s and 76 late frames. So it is
+  not other work that gives every side more late frames than the morning of
+  ADR 0102's timing had (19 compiled beforehand): what it is was not found.
+- **Jak 3's first session** (295 s, two rounds, 00:57 to 01:21): the CPU
+  thread 104.36 s where 104.26 s (+0.09% ± 0.07), late frames 128.5 where
+  136.5 (−8.0 ± 5.0), 0.13% of the EE's cycles interpreted where 0.20%: the
+  same.
+- **An hour of Jak 3's second session** (02:33 to 03:33, ADR 0102's "part
+  L" with this step's programs): 12 compiles of hot code in 22 modules and
+  12 of all the code, 24 takings 6.3 ms of the CPU thread in all and 34
+  puttings in use 4.1 ms, 0.14% of the EE's cycles interpreted where 0.18%.
+  By ten minutes the CPU thread 0.7 to 1.2% over ADR 0102's run of the
+  afternoon in every stretch, the first as the last, with the GS thread
+  3.4% over it in each: the sitting. Nothing grows.
+- **Ratchet & Clank 2's whole session of 67 minutes** (03:36 to 04:43): 34
+  compiles of hot code in 55 modules and 23 of all the code, 57 takings 12.1
+  ms in all (0.75 at most) and 78 puttings in use 9.2 ms (0.52 at most), no
+  late frame at any of the 135; 0.47% of the EE's cycles interpreted where
+  1.41%; the CPU thread 1,200.6 s where ADR 0102's morning run had 1,211.
+  By 3,000 frames: −17% and −21% where a level is new, and in play with
+  nothing new +0.3 to +2% in the first levels, +0.3 rising to +3.1% in the
+  last.
+- **That led to the scene's parts in turns: after a level is compiled this
+  step's CPU thread works 0.87% ± 0.17 more than ADR 0102's** (26.80 s where
+  26.57 in the scene's last 80 s, six rounds; −21.6% ± 0.8 in its first 35
+  s). The record's draft had them "the same to a hundredth". Looked into
+  until 06:40 and not found:
+  - the calls one image passes on to another (a trial's log of them): 3.7 of
+    4 million between the images of blocks in the first 40 s, none of that
+    kind afterwards;
+  - the second reader's blocks that an image of blocks keeps: a correction
+    in `AddImages` tried in turns, +0.77% ± 0.20 with it, what is interpreted
+    the same to the last digit;
+  - a profile of the CPU thread over the last 80 s (`-profile-from`): 0.19%
+    of the samples in `TakeBrought`, called at every run of a vector unit;
+    with the test in `Provider::Execute` instead and the profile of play
+    counted again (`hot104.profdata`), +0.72% ± 0.20;
+  - four sides in turns: this step's runtime with nothing new 0.5% ± 0.4
+    over ADR 0102's; code compiled beside the game 2.2 to 2.4% over the same
+    compiled beforehand with either.
+  Neither correction kept; the tree is the code that was checked, with four
+  comments more.
+- **Killzone's first fight** (54 s, three rounds), whose new code is micro
+  code: the CPU thread 19.416 s where 19.443 (−0.14% ± 0.25).
+- **A slower computer,** everything on the eight efficiency cores, the
+  compiles on two (two rounds): Ratchet & Clank 2's level **118.2 s where
+  135.3 s** (−12.60% ± 0.09; 117.6 s compiled beforehand), **1,274.5 late
+  frames where 4,082.5** (−2,808 ± 21), the CPU thread 89.4 s where 117.6 s.
+  12 and 13 compiles of hot blocks, 2,000 instructions each at most, the
+  first module in use 7.6 to 8.0 s after it was taken; the compile of all
+  the level's code still not over when the run ended. Killzone there: 56.6 s
+  where 56.7 s, 892 late frames where 874 (+18 ± 31).
+- **"Compiled beforehand" has more late frames than this step on that
+  stand-in** (1,998.5), with a CPU thread that works less: its frames come
+  in pairs of 20 to 25 ms and under 15, a thread that sleeps half of each
+  frame woken late on those cores. There the two compiling sides are
+  compared by late frames, and each with it by the scene's time.
+
+### Checked (2026-12-24 and the night after)
+
+On the build that was timed (`ps2n-host` 9A50003A4194), or on a tree built
+from its sources; ADR 0103's "Checked" has each check.
+
+- **The same run with it and without,** at every event test, VU1 on the CPU
+  thread: Killzone's first fight (91,565,734 event tests,
+  `5F90D1A482F2F254`), Jak 3's first session (75,664,926,
+  `2EFBEDCB517A9404`), Ratchet & Clank 2's first level (572,124,233,
+  `D3E991AB022AC474`), Gran Turismo 3's first session (92,133,317,
+  `1F9CFD343CC7C5DA`), Agent Under Fire's (57,081,564, `3D75AF0B421084FD`),
+  Jak and Daxter's (81,219,031, `BCE16FF4F78F232A`), and Jak and Daxter's on
+  Linux inside WSL 2 (the same numbers): the runs ADR 0102's gates gave.
+  Killzone's with the menu's compile three times in between, and with a
+  compile that fails for want of its compiler: the same run.
+- **Every test,** none skipped, none disabled: 1,883 and 1,965 on Windows,
+  1,883 and 1,964 on Linux inside WSL 2. Three unit tests more of the choice
+  of hot blocks, three more of the two plans.
+- **What a session leaves** (`life102.ps1`). Killzone: the record the same
+  byte for byte, the C++ generated after it the same in all 121 files.
+  Ratchet & Clank 2's recorded session whole at the console's pace: its
+  `capture.toml` has 3,241 of 22,043 block starts fewer than without, those
+  of blocks that first ran when their code was in use compiled; after the
+  compile after it the C++ is the same but for the comment over five
+  functions, the modules the same sizes, and the session again interprets
+  the same 152 EE cycles.
+- **ADR 0102's record had that wrong for Ratchet & Clank 2.** With its
+  programs as committed the same check gives 3,715 block starts fewer. Its
+  record says "the same files byte for byte": that run had not been held to
+  the console's pace, and nothing compiled beside the game had run in it.
+  Corrected in ADR 0102 and in docs/execution-model.md.
+- **As a player gets it** (`folder102.ps1`, Gran Turismo 3 from the disc
+  alone, a window on the hidden desktop): three compiles of hot code and one
+  of all the code in the first session, six modules, the notice once in the
+  boot, 59.24 frames a second where the console shows 60.00; nothing
+  interpreted and nothing taken in the second, 59.23. **The menu,
+  photographed:** "Compile new code" offered in a first session, not in one
+  where nothing is new.
+- **The update of a folder, tried on copies** (`update-trial.log`,
+  `legacy-L3.log`): a PS2Native folder made from the tree brought the copies
+  of three of the maintainer's folders up to date, which have ADR 0102's
+  programs as theirs have: nothing to compile, nothing to link, 900 frames
+  of a session each at 18 of 18 fingerprints, the memory cards as they were.
+  The gates from the copies whose loaded code is compiled from single
+  blocks, as three of their folders are: Jak 3's and Ratchet & Clank 2's
+  the same run with it and without (3,480 and 171 hot blocks compiled, 1,981
+  and 17 pieces of all the code).
+- **Read again by another,** as it was after the first reader's
+  corrections: nothing against a run, the words a block runs on or the
+  threads; about speed, an image of all the code that takes a hot block it
+  cannot carry out (the record had said the opposite), lists of images on a
+  page that only grow, a block dropped from the list of those given, and
+  smaller ones; and documents that said more than the code. The documents
+  and four comments corrected; the rest left for the step after.
+- **A link of the same objects gives one of two programs on this
+  computer.** A change to the record's block starts was begun after the
+  checks and taken out again before it ran; the tree was then linked eight
+  times from the same object files (`ee_provider.cpp.obj` and
+  `ps2n-runtime.lib` the same SHA-256 each time). Four times `ps2n-host.exe`
+  was the timed build but for its time stamp, four times 124,019 bytes
+  apart: 190 KB near the end of `.text`, functions that run seldom, in
+  another order. The tree was left with the first kind. So a program's
+  SHA-256 names a link, not its code. Not looked into.
+
+### The maintainer's answers (2026-12-25)
+
+Asked whether to keep it, commit it and push, whether their folders are
+given the commit's programs, whether 0.16 is released with both steps, and
+whether what was found and left gets a step of its own: "1. Yes", "2. Yes",
+"3. Not yet", "4. Yes" (ADR 0103 has the questions as they were put and how
+the answers are read). Committed to `main` and pushed in two commits, the
+record of their folders' update to ADR 0102's commit first, as it was
+written on 2026-12-24.
+
+### What is left (2026-12-25)
+
+- **Their folders' update,** after the commit (`update-games`), and its
+  record.
+- **A release,** 0.16, with both steps: "Not yet".
+- **A step of its own for what this one left,** at their "4. Yes", begun
+  the same day: the 0.9% below, what the second reader found (ADR 0103,
+  "Checked"), the two things older than this step, and the link that gives
+  one of two programs.
+- **The profile of play:** the tree a release is made from is built with
+  this step's own (`build\measure\hot103\hot103.profdata`); ADR 0102's is
+  `build\measure\play102\play102.profdata`.
+- **The 0.9% after a level is compiled,** in Ratchet & Clank 2: not found.
+  The two trials are `ee_provider.cpp.with-release-fix` and
+  `vu_interp.cpp.with-brought-fix` in `build\measure\hot103`.
+- **Why the morning of ADR 0102's timing had fewer late frames** on every
+  side than the evening and the night after (19 compiled beforehand, where
+  62 and 76), and the GS and VU threads 3 to 4% less work: not known. The
+  two steps are not told apart by late frames.
+- **Not timed:** Linux beyond its checks; the two long sessions in turns.
+- **Older than this step, found by the reader:** `ps2n-remake --more`
+  compiles for the game's first executable alone; the wizard's opening run
+  reads VU1's plans without waiting for PCSX2's VU thread (`-progress-met`).
+- **Found by the checks, left:** the block starts a session's record lacks
+  (ADR 0102's own; nothing compiled differs), and why a link of the same
+  objects gives one of two programs.
+- **The measurement folders** `build\measure\hot103` and
+  `build\measure\play102` (the copies and scenes both steps were timed on,
+  ADR 0102's programs in `kit-trial`, the copies of three of their folders
+  in `trial` and `legacy`): to delete at the maintainer's word, their
+  scripts, logs and the two profiles kept.

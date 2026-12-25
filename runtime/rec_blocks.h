@@ -92,6 +92,8 @@ namespace ps2n::ee::blocks
 		kCutShort = 1 << 6, // it ends where the scan for its end stopped, not at a branch or an instruction that ends one
 		kInterpreted = 1 << 7, // the interpreter has carried it out whole (for the provider's report)
 		kMpegSkip = 1 << 8, // not run: v0 becomes 1 and the PC ra's, in one cycle (PCSX2's MPEG skip game fix)
+		kNewCode = 1 << 9, // for the provider: no compiled code was made from it (TakeHot() may give it)
+		kGivenHot = 1 << 10, // for the provider: TakeHot() gave it to a compile beside the game
 	};
 
 	// What the provider told compiled code about a block at one of its labels
@@ -142,6 +144,17 @@ namespace ps2n::ee::blocks
 		uint64_t missing_noted = 0;
 		uint8_t where = 0;
 		uint8_t bios_place = 0;
+		// For the provider, which gives the blocks its interpreter spends its
+		// time in to be compiled first while a game is played (ee_provider.cpp,
+		// CountRecSteps, TakeHot): the instructions of it the interpreter has
+		// carried out since the counts last began anew (`hot_epoch` says for
+		// which beginning `hot_ran` counts), how many make it such a block, for
+		// which beginning it was listed as one, and which taking has it.
+		uint64_t hot_ran = 0;
+		uint64_t hot_at = 0;
+		uint32_t hot_epoch = 0;
+		uint32_t hot_listed = 0;
+		uint32_t hot_taking = 0; // the taking it is in already, where another block of it needs it
 		// The block the interpreter went on to after this one, the last time it
 		// looked one up, and at which PC: still the block at that PC, with no
 		// compiled code to enter there, while blocks::epoch and what the provider

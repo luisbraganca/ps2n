@@ -28,6 +28,7 @@
 #include <cstring>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -116,18 +117,31 @@ struct PlanRecord
 	std::vector<Step> steps;
 	std::vector<IStep> isteps; // the same, as the interpreter carries them out
 	BlockFn fn = nullptr; // compiled ahead of time; null: the steps are interpreted
-	uint64_t runs = 0;
+	// Whether it has one, for TakeNew() on the CPU thread, which may not read
+	// `fn` itself while the other thread gives VU1's plans theirs (Bring).
+	std::atomic<bool> has_fn{false};
+	// How often its steps were interpreted. Counted by the thread that carries
+	// the unit out alone; TakeNew(), on the CPU thread, only asks whether it is
+	// zero, whatever the other thread does meanwhile (Ran()).
+	std::atomic<uint64_t> runs{0};
 	// Where it was first met and what its pairs were then, for a capture.
 	uint32_t at = 0;
 	std::vector<uint64_t> words;
 	bool captured = false; // written to the capture file already
-	bool taken = false; // given by TakeNew()
+	bool taken = false; // given by TakeNew(), or compiled without it (TakeCompiled): the CPU thread's
 	uint32_t xyz = 0; // of its IStep form's steps, those carried out by the function made for x, y and z (ForXyz)
 	// The blocks of the record that have it (PlanBlock), for AddImages(): they
 	// take its compiled function when a module brings one while the machine
 	// runs. Emptied with the record of programs (ResetVu).
 	std::vector<ShadowBlock*> blocks;
 };
+
+// `plan`'s steps were interpreted `times` more: one thread counts, so nothing
+// is locked.
+inline void Ran(PlanRecord& plan, uint64_t times)
+{
+	plan.runs.store(plan.runs.load(std::memory_order_relaxed) + times, std::memory_order_relaxed);
+}
 
 struct PlanKeyHash
 {
@@ -449,6 +463,25 @@ Vu s_vu[2];
 // whether they are used.
 std::unordered_map<PlanKey, BlockFn, PlanKeyHash> s_compiled[2];
 bool s_useCompiled = true;
+
+// What the CPU thread and the thread that carries VU1 out hand each other while
+// a game compiles beside itself (docs/adr/0102), so that neither waits for the
+// other: PCSX2's VU thread, where the game has one, is at work for most of a
+// frame, and on a computer that is behind for all of it.
+//  - `s_made`: the plans made since TakeNew() last asked, each as its record
+//    is made (PlanBlock), by whichever thread carries the unit out. A record
+//    stays where it is for as long as the program runs.
+//  - `s_brought`: the compiled functions for VU1's plans that AddImages() was
+//    given: taken where a run of VU1 next begins (Provider::Execute), by the
+//    thread that carries it out, whose VU1's records, blocks and s_compiled[1]
+//    are while the machine runs.
+std::mutex s_hand_mutex;
+std::vector<PlanRecord*> s_made[2];
+std::vector<std::pair<PlanKey, BlockFn>> s_brought;
+std::atomic<bool> s_any_brought{false};
+// The CPU thread's: the plans made and not given by TakeNew() yet.
+std::vector<PlanRecord*> s_untaken[2];
+void TakeBrought(int vu);
 
 constexpr uint32_t kWriteChunk = 128; // sixteen pairs
 
@@ -3056,6 +3089,16 @@ void MakeISteps(PlanRecord& record, int vu);
 	b.plan->blocks.push_back(&b);
 }
 
+// A plan was made: one that no build has compiled is for TakeNew(), which asks
+// on the CPU thread. (A function of its own, as ListWithPlan().)
+[[gnu::noinline]] void NoteMade(int vu, PlanRecord* record)
+{
+	if (record->fn)
+		return;
+	std::lock_guard lock(s_hand_mutex);
+	s_made[vu].push_back(record);
+}
+
 void PlanBlock(Vu& V, ShadowBlock& b)
 {
 	b.plan = nullptr;
@@ -3089,9 +3132,13 @@ void PlanBlock(Vu& V, ShadowBlock& b)
 		{
 			const auto compiled = s_compiled[V.index].find(key);
 			if (compiled != s_compiled[V.index].end())
+			{
 				record->fn = compiled->second;
+				record->has_fn.store(true, std::memory_order_relaxed);
+			}
 		}
 		it = V.plans.emplace(key, std::move(record)).first;
+		NoteMade(V.index, it->second.get());
 	}
 	b.plan = it->second.get();
 	ListWithPlan(b);
@@ -3106,6 +3153,10 @@ void TakeCompiled(Vu& V)
 	{
 		const auto found = s_compiled[V.index].find(key);
 		record->fn = (s_useCompiled && found != s_compiled[V.index].end()) ? found->second : nullptr;
+		record->has_fn.store(record->fn != nullptr, std::memory_order_relaxed);
+		// (Compiled without TakeNew(): no longer for it to give.)
+		if (record->fn)
+			record->taken = true;
 	}
 	for (const std::unique_ptr<Program>& prog : V.owned)
 	{
@@ -3520,7 +3571,7 @@ PS2N_VU_INTERP_PLACE const Link* PS2N_VU_CC InterpretBlock(Ctx& c, const Link* b
 {
 	const ShadowBlock& block = *static_cast<const ShadowBlock*>(b);
 	PlanRecord& plan = *block.plan;
-	plan.runs++;
+	Ran(plan, 1);
 	c.interpreted++;
 	c.base = b->base;
 	std::memset(c.h, 0, sizeof(c.h)); // the host registers hold nothing (reset)
@@ -3561,12 +3612,12 @@ PS2N_VU_OP bool Stays(const WaitLoop& w, const VURegs& R)
 {
 	if (!x.plan->fn)
 	{
-		x.plan->runs += here;
+		Ran(*x.plan, here);
 		c.interpreted += here;
 	}
 	if (x.wait.other != &x && !x.wait.other->plan->fn)
 	{
-		x.wait.other->plan->runs += there;
+		Ran(*x.wait.other->plan, there);
 		c.interpreted += there;
 	}
 }
@@ -4175,6 +4226,9 @@ public:
 		const bool threaded = OnVuThread(m_Idx != 0);
 		if (!threaded && !(VU0.VI[REG_VPU_STAT].UL & (m_Idx ? 0x100u : 0x1u)))
 			return;
+		// What was compiled for VU1 while the game is played: taken here, by
+		// the thread that carries VU1 out (AddImages).
+		TakeBrought(m_Idx);
 		if (!V.unsupported.empty())
 			return; // stopped at what it does not carry out
 		R.VI[REG_TPC].UL <<= 3;
@@ -4301,6 +4355,12 @@ void SetImages(const ImageInfo* const* images, size_t count)
 {
 	for (auto& map : s_compiled)
 		map.clear();
+	{
+		// (What AddImages() brought and VU1 has not taken: these are all there is now.)
+		std::lock_guard lock(s_hand_mutex);
+		s_brought.clear();
+		s_any_brought.store(false, std::memory_order_release);
+	}
 	for (size_t i = 0; i < count; i++)
 	{
 		const ImageInfo& image = *images[i];
@@ -4318,34 +4378,72 @@ void SetImages(const ImageInfo* const* images, size_t count)
 	}
 }
 
+namespace
+{
+// A compiled function for the plan `key` of unit `vu`, brought while the
+// machine runs: the plan's record and its blocks take it. By the thread that
+// carries the unit out.
+void Bring(int vu, const PlanKey& key, BlockFn fn)
+{
+	if (!s_compiled[vu].emplace(key, fn).second || !s_useCompiled)
+		return;
+	const auto met = s_vu[vu].plans.find(key);
+	if (met == s_vu[vu].plans.end() || met->second->fn)
+		return;
+	PlanRecord& record = *met->second;
+	record.fn = fn;
+	record.has_fn.store(true, std::memory_order_relaxed);
+	// The blocks that have it, of every program the record holds: those the
+	// interpreter carried out. (By the plan's own list, and not by every block
+	// of every program: this is done between two runs of a game that is played.)
+	for (ShadowBlock* const b : record.blocks)
+	{
+		if (b->fn == &InterpretBlock)
+			b->fn = BlockFnOf(*b);
+	}
+}
+
+// What AddImages() brought for VU1, taken by the thread that carries VU1 out,
+// where a run of it begins. (A function of its own, called at every run of
+// either unit, so that Provider::Execute is the code it was.)
+[[gnu::noinline]] void TakeBrought(int vu)
+{
+	if (!vu || !s_any_brought.load(std::memory_order_relaxed)) [[likely]]
+		return;
+	std::vector<std::pair<PlanKey, BlockFn>> brought;
+	{
+		std::lock_guard lock(s_hand_mutex);
+		brought.swap(s_brought);
+		s_any_brought.store(false, std::memory_order_release);
+	}
+	for (const auto& [key, fn] : brought)
+		Bring(1, key, fn);
+}
+} // namespace
+
 void AddImages(const ImageInfo* const* images, size_t count)
 {
+	// VU0's at once: it is the CPU thread's. VU1's are left for the thread that
+	// carries VU1 out, which may be at work on its records now.
+	std::vector<std::pair<PlanKey, BlockFn>> later;
 	for (size_t i = 0; i < count; i++)
 	{
 		const ImageInfo& image = *images[i];
 		for (uint32_t k = 0; k < image.block_count; k++)
 		{
 			const BlockInfo& block = image.blocks[k];
-			const int vu = block.vu ? 1 : 0;
 			const PlanKey key{block.key_a, block.key_b};
-			if (!s_compiled[vu].emplace(key, block.fn).second || !s_useCompiled)
-				continue;
-			const auto met = s_vu[vu].plans.find(key);
-			if (met == s_vu[vu].plans.end() || met->second->fn)
-				continue;
-			PlanRecord& record = *met->second;
-			record.fn = block.fn;
-			// The blocks that have it, of every program the record holds: those the
-			// interpreter carried out. (By the plan's own list, and not by every
-			// block of every program: this is asked between two frames of a game
-			// that is played.)
-			for (ShadowBlock* const b : record.blocks)
-			{
-				if (b->fn == &InterpretBlock)
-					b->fn = BlockFnOf(*b);
-			}
+			if (block.vu)
+				later.push_back({key, block.fn});
+			else
+				Bring(0, key, block.fn);
 		}
 	}
+	if (later.empty())
+		return;
+	std::lock_guard lock(s_hand_mutex);
+	s_brought.insert(s_brought.end(), later.begin(), later.end());
+	s_any_brought.store(true, std::memory_order_release);
 }
 
 size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void()>* back)
@@ -4355,22 +4453,46 @@ size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void(
 	// steps, where it was first met and its pairs then) is as it was made,
 	// whatever either thread does with the record afterwards. A game may give
 	// more than a thousand plans at once.
+	// And they are asked of the list each thread adds to as it makes them
+	// (s_made), not of the units' own records, which VU1's thread may be at
+	// work on: nothing here waits for it.
 	auto taken = std::make_shared<std::vector<std::pair<int, const PlanRecord*>>>();
-	auto records = std::make_shared<std::vector<PlanRecord*>>();
-	for (int vu = 0; vu < 2; vu++)
+	auto records = std::make_shared<std::vector<std::pair<int, PlanRecord*>>>();
 	{
-		for (const auto& [key, record] : s_vu[vu].plans)
+		std::lock_guard lock(s_hand_mutex);
+		for (int vu = 0; vu < 2; vu++)
 		{
-			if (!record->runs || record->fn || record->taken)
-				continue;
-			record->taken = true;
-			taken->push_back({vu, record.get()});
-			records->push_back(record.get());
+			s_untaken[vu].insert(s_untaken[vu].end(), s_made[vu].begin(), s_made[vu].end());
+			s_made[vu].clear();
 		}
 	}
+	for (int vu = 0; vu < 2; vu++)
+	{
+		std::vector<PlanRecord*>& untaken = s_untaken[vu];
+		size_t kept = 0;
+		for (PlanRecord* const record : untaken)
+		{
+			// Compiled since: by a compile of all the session met; or by a module
+			// of a compile whose other module then failed, which gave all of it back.
+			if (record->taken || record->has_fn.load(std::memory_order_relaxed))
+				continue;
+			if (!record->runs.load(std::memory_order_relaxed))
+			{
+				untaken[kept++] = record; // made, and not carried out yet
+				continue;
+			}
+			record->taken = true;
+			taken->push_back({vu, record});
+			records->push_back({vu, record});
+		}
+		untaken.resize(kept);
+	}
 	*back = [records]() {
-		for (PlanRecord* const record : *records)
+		for (const auto& [vu, record] : *records)
+		{
 			record->taken = false;
+			s_untaken[vu].push_back(record);
+		}
 	};
 	*write = [taken](const char* path) {
 		std::FILE* f = std::fopen(path, "wb");

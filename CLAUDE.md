@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-24. This section is replaced when it changes, never added to.
+As of 2026-12-25. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -80,18 +80,82 @@ As of 2026-12-24. This section is replaced when it changes, never added to.
     yet"; their folders given this commit's programs the same day, by the
     usual update, the version still 0.15; processors with two fast cores and
     slower ones left without it until one is measured.
-  - **The step after it, begun at their word before any release:** the
-    hottest code first (a fifth of a level's code is four fifths of its
-    time), and PCSX2's VU thread giving its plans and taking its code
-    itself, for the long frame a taking costs a computer that is behind. In
-    the working tree only, measured on copies, and put to them before
-    anything is committed.
-  - **The profile of play:** the tree a release is made from is built with
-    this step's own (`build\measure\play102\play102.profdata`, counted
-    because the step changes the dispatcher) until a release counts its
-    own: that file is not to be deleted meanwhile.
+  - **The step after it** is ADR 0103, below. ADR 0102's own profile of play
+    is `build\measure\play102\play102.profdata` (counted because the step
+    changes the dispatcher), and its programs as committed are kept in
+    `build\measure\play102\kit-trial`, to time a later step against.
     `build\pgo\runtime-windows.profdata` is still 0.15's, with which the
     four functions that run most are compiled without their counts.
+- **Kept, at the maintainer's word** (ADR 0103, 2026-12-25), **and in no
+  release yet: the code a game spends its time in is compiled first.** The
+  step after ADR 0102, at their "6. Yes" and "Start now (Recommended)".
+  - **How:** two compiles where there was one. First the blocks the EE's
+    interpreter spends its time in, which it counts as it carries them out
+    (`ee::TakeHot`, the choice in `ps2n/hot_blocks.h`), with the micro code
+    and the IOP's code met: in use a second or two later, and again while it
+    is worth it. Beside it all of the EE's code met, as ADR 0102 has it,
+    whose images take over the blocks compiled by themselves. Nothing waits
+    for PCSX2's VU thread any more: the thread that carries VU1 out lists its
+    plans and takes its compiled code itself. `host/compile_beside.cpp`
+    (`Lane`), `host/beside_plan.h`; docs/development.md and
+    docs/execution-model.md have it. The module version stays 9.
+  - **Measured** against ADR 0102 as committed, in turns: Ratchet & Clank
+    2's first level on the development computer, the CPU thread 8.7% less in
+    the evening and 7.5% after midnight (what a new level costs it over
+    "compiled beforehand" halved); with everything on the efficiency cores,
+    the stand-in for a slower computer, the level 118 s where 135 s
+    (compiled beforehand: 118 s) and 1,275 late frames where 4,083.
+    Killzone, whose new code is micro code, and Jak 3 the same.
+  - **After a level is compiled it costs 0.9% of the CPU thread** against
+    ADR 0102 in Ratchet & Clank 2 (+0.87% ± 0.17, six rounds in turns;
+    nothing in Jak 3), where the level's first 35 s cost a fifth less.
+    Looked into and not found: not the calls passed between images, not the
+    blocks an image of blocks keeps, not the call at every run of a vector
+    unit (two corrections tried in turns and not kept; their code and
+    `hot104.profdata` are in `build\measure\hot103`). Over that game's
+    whole session of 67 minutes: 1,200.6 s of the CPU thread where 1,211,
+    78 modules, no late frame at any; over an hour of Jak 3 nothing grows.
+  - **Late frames on the whole computer do not tell the two steps apart**
+    (−9.0 ± 8.2 over six rounds, of some 45 in 6,899 frames), and the scene
+    compiled beforehand had more than either both times (62, 76), where it
+    had 19 on the morning ADR 0102 was timed. Nothing else was at work after
+    midnight: why that morning had fewer was not found. Nothing of one
+    sitting's late frames is compared with another's.
+  - **Checked:** the same run with it and without at every event test in
+    six games (one on Linux too), with the menu's compile in between and
+    with a compile that fails; every test of the four trees; what a session
+    leaves compiles to the same code; the update of a folder on copies of
+    three of the maintainer's, and the gates from copies whose loaded code
+    is compiled from single blocks; and read by another twice: the first
+    reader's points corrected before the timings, the second's (speed, no
+    run) left for the step after and listed in the record. ADR 0102's scripts
+    (`build\measure\play102`), their logs in `build\measure\hot103`
+    (`notes103.md`).
+  - **Two things the checks found besides:**
+    - **A session's record lacks the block starts of blocks that first ran
+      from code compiled beside the game** (Ratchet & Clank 2's session:
+      3,241 of 22,043; with ADR 0102's own programs 3,715). The folder
+      compiles the same code from it. ADR 0102's record said that game's was
+      "the same files byte for byte", from a run in which nothing compiled
+      beside the game had run: corrected there.
+    - **A link of the same objects gives one of two `ps2n-host.exe` on this
+      computer,** 124,019 bytes apart (190 KB of functions that run seldom,
+      in another order). A program's SHA-256 names a link, not its code: a
+      rebuilt tree is held to a kept copy by its differing bytes (4, the
+      time stamp, where it is the same code).
+  - **Their answers** (2026-12-25): kept, committed and pushed, the record
+    of their folders' update to ADR 0102's commit as a commit of its own
+    before it; their folders to be given this commit's programs, by the
+    usual update, the version still 0.15; a release, 0.16, with both steps
+    "Not yet"; and a step of its own for what this one left, begun the same
+    day in the working tree only: the 0.9% first, then the second reader's
+    points (ADR 0103, "Checked"), `ps2n-remake --more` for the executable
+    that is running, the wizard's opening run and PCSX2's VU thread, and the
+    link that gives one of two programs.
+  - **The profile of play:** the tree a release is made from is built with
+    this step's own (`build\measure\hot103\hot103.profdata`: the step adds
+    two tests to the interpreter's block run), and `-RuntimePgoData` with
+    one of the other two gives theirs back.
 - **Released:** 0.15, a pre-release, on 2026-12-24: the tag `v0.15` on
   `ed65680` (ADR 0101), with PCSX2 v2.9.198 and PS2Native's seven changes to
   its code, as 0.13 and 0.14. Published from its draft at the maintainer's
@@ -307,7 +371,8 @@ As of 2026-12-24. This section is replaced when it changes, never added to.
   0100's rules. Since ADR 0082 the trees a release is made from have the
   `modules-swapped` kind, a test for each program; since ADR 0084 `unit/host`
   holds the notice's rule, and since ADR 0102 when and where a game compiles
-  beside itself.
+  beside itself; since ADR 0103 `unit/core` holds which blocks are compiled
+  first.
 - **Speed, as 0.14 has it** (0.15 runs the same code and was not timed again),
   on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games
@@ -496,7 +561,7 @@ They hold whatever the task. The decision each comes from is in
 | Giving the maintainer's game folders new programs | `docs/development.md`, "The maintainer's game folders brought up to date" |
 | Running anything long, or opening a window | `docs/development.md`, "Batches on a computer someone is playing on" |
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
-| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082, ADR 0100 |
+| The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082, ADR 0100, ADR 0102, ADR 0103 |
 | The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060, ADR 0082 |
 | A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |

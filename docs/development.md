@@ -644,41 +644,75 @@ the run's record into it when the run has ended
 check made it, the folder hid ADR 0084's defect.
 
 A game compiles what it meets for the first time while it is played, and plays
-it compiled from then on, without being asked (ADR 0102;
+it compiled from then on, without being asked (ADR 0102, ADR 0103;
 `host/compile_beside.cpp`, its rules in `host/beside_plan.h` with unit tests;
 `ps2n-remake --more`, `wizard/more.cpp`). In a window, where the game's folder
-can compile and the computer has processors to spare:
-- **When:** at a reading of what the interpreters carried out (every 30
-  frames, `WatchNewCode`), where that was 1% or more of the EE's cycles or of
-  the vector units' blocks, or 5% of the IOP's blocks, and still is a second
-  and a half later. One at a time, the next no sooner than five seconds after
-  the last; after three in a row that failed, none in that session, and none
-  once the modules loaded so in a session come to 1 GB. Less than that is left
-  to the compile after the session. Where the runtime then has nothing new to
-  give (what is interpreted is code a compile does not help), it is asked
-  again twice as long after each time in a row, up to 80 s.
-- **What:** the runtime gives what it met since it was last asked
-  (`TakeNewCode` in `host/main.cpp`; docs/execution-model.md, "Images added
-  while the machine runs"), between two frames. A thread of its own writes it
-  down, as a session's record is written, into `work\more-<time>-<n>\record`.
-  VU1's plans are PCSX2's VU thread's while that has work, where the game has
-  one: the taking is put off a frame at a time while it is at work, and after
-  30 frames waits for it (`QuietTurn`). On a computer that keeps the game's
-  pace the thread is done at most frames' ends; on one that is behind, the
-  CPU thread would wait a frame or more for it.
+can compile and the computer has processors to spare. There are two compiles,
+each one at a time, the second beside the first:
+- **First, what the interpreters spend their time in** (ADR 0103). At a
+  reading of what the interpreters carried out (every 30 frames,
+  `WatchNewCode`), where that was 1% or more of the EE's cycles or of the
+  vector units' blocks, or 5% of the IOP's blocks, and still is a second and a
+  half later:
+  - of the EE's code that no compiled code was made from, the blocks its
+    interpreter carried out some two hundred times over since the first of
+    those readings, those with the highest counts, as far as they hold nine
+    tenths of what it interpreted since and as far as 1,000 instructions go to
+    each processor of the compile (`ee::MarkHot`, `ee::TakeHot`; the choice in
+    `ps2n/hot_blocks.h`, with unit tests), and with each the block compiled
+    code needs right after it: nine tenths of what the interpreter carries out
+    of a level's code is a twentieth of that code;
+  - the plans of micro code and the shapes of the IOP's blocks met since the
+    last time.
+
+  It is in use a second or two after it was taken, five to eight on a slow
+  computer. And again two readings after the one before is in use, for as long
+  as what is left is worth it. A taking of nothing but a plan or a block or two
+  of a processor whose interpreter is not what was worth it is given back.
+- **Beside it, all of the EE's code met** since the last time, as it was in
+  memory together (`ee::overlays::TakeNew`; ADR 0102), where the EE's
+  interpreter is what is worth a compile, or blocks were compiled by themselves
+  since; five seconds apart. Half a minute's compile for a level on eight
+  efficiency cores, minutes on a slow computer. Its images are looked at first
+  when they come, and take over the blocks that were compiled by themselves
+  (`ee::AddImages`), one they cannot carry out too: a block cut short where
+  code given at an earlier taking begins is interpreted from then on (ADR
+  0103, "The session's choices").
+- **Either:** after three in a row that failed, none of that kind in that
+  session, and none once the modules loaded so in a session come to 1 GB.
+  Where the runtime has nothing to give, it is asked again two seconds later
+  for the first (what there is changes from one second to the next, and asking
+  costs next to nothing), and for the second twice as long after each time in
+  a row, from 5 s up to 80 s. Less than those parts is left to the compile
+  after the session.
+- **What is taken** is taken between two frames (`TakeNewCode`,
+  `TakeWholeNewCode` in `host/main.cpp`; docs/execution-model.md, "Images
+  added while the machine runs"), on the CPU thread, which waits for no other:
+  the thread that carries VU1 out lists the plans it makes as it makes them
+  (`vu::TakeNew`). A thread of its own, one to each of the two compiles, writes
+  it down, as a session's record is written, into
+  `work\more-<time>-<n>\record`.
 - **The compile:** the folder's own, `ps2n-remake --more <folder> <that folder>
-  --processors <list>`, without a window, at the lowest priority and kept to
-  those processors with everything it starts: the slower cores where the
-  processor has four or more of them and three faster ones; otherwise the last
-  third of its cores, at least one, where that leaves the game three; where
-  neither, nothing is compiled beside the game (`ProcessorsBeside`). It
-  translates what was written down and nothing else (`ps2n-recomp vu`, `iop`
-  and `compile --outside-only`), as many files at a time as it has processors,
-  and links the micro code and the IOP's code first, into `ps2n-more-first`,
-  then the EE's into `ps2n-more-ee`, saying each on its output as soon as it is
-  there (`ready <module>`; `failed <why>`). What a module was made from is
-  deleted once it is linked. It is run as the compile at the menu is
-  (`host/child_process.cpp`), and ends with the game: stopped where the game
+  --processors <list>`, without a window, at the lowest priority. The first of
+  the two comes before the other on the processors they share: while it runs
+  the game has a file there, `work\more-first-busy`, and the second starts no
+  compiler of its own meanwhile (`--yield-to`). Each is kept to those
+  processors with everything it starts: the slower cores where the processor
+  has four or more of them and three faster ones; otherwise the last third of
+  its cores, at least one, where that leaves the game three; where neither,
+  nothing is compiled beside the game (`ProcessorsBeside`). It translates
+  what was written down and nothing
+  else (`ps2n-recomp vu`, `iop` and `compile --outside-only`), compiles the
+  files of its modules together, a file of each in turn and as many at a time
+  as it has processors, and links each module as soon as its own files are
+  done: the micro code and the IOP's code into `ps2n-more-first`, the EE's into
+  `ps2n-more-ee`. It says each on its output as soon as it is there (`ready
+  <module>`; `failed <why>`; and `at <ms> ms, ...`, how far it is, which the
+  game writes into its log). What a module was made from is deleted once it is
+  linked. It is run as the compile at the menu is (`host/child_process.cpp`,
+  which on Windows gives a child its own three handles and no other of the
+  game's: a record one compile's thread is writing would otherwise stay open
+  in the other's `ps2n-remake`), and ends with the game: stopped where the game
   ends or compiles at the menu, and ended by the system where the game ends
   without stopping it (Windows: the job object it is in; Linux: it asks to be
   told of its parent's end, and ends its process group then). One that has
@@ -691,9 +725,10 @@ can compile and the computer has processors to spare:
   frames beside those there are (`PutMoreInUse`: `ee::AddImages`,
   `vu::AddImages`, `iop::AddImages`). Nothing in use is replaced. The run goes
   on as it would have, and a session in which code was compiled so runs again
-  as itself. A module with micro code of VU1's waits its turn for PCSX2's VU
-  thread as the taking does; the EE's and the IOP's code and VU0's micro code
-  are the CPU thread's, and are given at once.
+  as itself. The EE's and the IOP's code and VU0's micro code are the CPU
+  thread's, and are given at once; VU1's micro code is taken by the thread that
+  carries VU1 out, where a run of VU1 next begins. Nothing waits for PCSX2's VU
+  thread.
 - **The notice and the menu** are as they were. The notice shows where the game
   falls behind while it runs such code (ADR 0084), and says then that the code
   is being compiled. "Compile new code" is offered where anything the session

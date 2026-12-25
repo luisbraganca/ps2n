@@ -1021,14 +1021,52 @@ checks: a session run so is the session at every fingerprint.
 ### Images added while the machine runs
 
 What a game meets for the first time is compiled while it is played, by the
-game's folder, into modules of that code alone (ADR 0102). Their images are put
-in use beside those there are. Nothing in use is replaced, no frame of compiled
-code is left, and nothing of the machine or of the record changes: the blocks
-PCSX2 would have formed stay as they were formed, and from then on compiled
-code carries out those it was made from.
+game's folder, into modules of that code alone (ADR 0102, ADR 0103). Their
+images are put in use beside those there are. Nothing in use is replaced, no
+frame of compiled code is left, and nothing of the machine or of the record
+changes: the blocks PCSX2 would have formed stay as they were formed, and from
+then on compiled code carries out those it was made from.
 
-- **What the runtime gives** for such a compile, between two frames, and only
-  what it did not give before:
+- **What the runtime gives first: what the EE's interpreter spends its time
+  in** (`ee::TakeHot`; ADR 0103). Nine tenths of what it carries out of a
+  level's code is a twentieth of that code, known a second after the code
+  begins to run, and compiled in a second or two where all of it takes half a
+  minute or minutes.
+  - **The count:** each block has the instructions of it the interpreter
+    carried out since the counts last began anew (`Block::hot_ran`, counted in
+    `CountRecSteps`; `MarkHot` begins them anew by a number the blocks are held
+    to, `hot_epoch`, so that no block is looked at for it). One that comes to
+    its own instructions `kHotRuns` times over is listed, if no compiled code
+    was made from it (`blocks::kNewCode`, told where `overlays::Met` and
+    `MetAlone` are) and it was not given before (`kGivenHot`). So a taking
+    looks at the hundreds of blocks listed, and not at the tens of thousands a
+    level's code is.
+  - **The choice** (`ps2n/hot_blocks.h`): the blocks listed are filed under the
+    power of two each one's count is below, and the highest powers taken until
+    they hold the part asked for of all the interpreter carried out since, as
+    far as so many instructions go. No order among them is made. Nothing is
+    given where they come to less than a part of the EE's cycles since.
+  - **What is given** is an overlay of those blocks alone, each from its start
+    to its end, with their words as memory holds them at that moment
+    (`overlays::OfBlocks`). The recompiler compiles it as any overlay of which
+    only some words are known; where its code leaves those words, compiled
+    code leaves for the dispatcher. Its image is one of blocks compiled by
+    themselves (`ee::AddImages`' `partial`).
+  - **With each block, the one compiled code needs right after it.** A block
+    that was cut short where another began, or that ends with a load compiled
+    code does not expect to end one, runs compiled only where its image has a
+    place to go on at (`CompiledCodeCanRun`): given alone it would be asked
+    about at every run and interpreted all the same, and never given again.
+    So the block that begins there is given with it, and so on for as many as
+    follow one another so (`WithWhatFollows`); one whose next is not formed
+    yet is left for the compile of all its code.
+  - A block is given once, and no more than a few times where one begins at
+    its address again and again (a program that writes its code anew). Where
+    its compile fails or is stopped it is for the next taking again
+    (`GiveBackHot`). The counts begin anew at every taking, so what is left
+    shows from there; and where the machine was begun anew since.
+- **And what it gives for the compile of all of it,** between two frames, and
+  only what it did not give before:
   - **The code the program loaded that nothing was compiled from**
     (`ee::overlays::TakeNew`), kept as for the session's capture (`[[overlay]]`):
     the words met since, and whole every block that began there since, so that
@@ -1041,10 +1079,16 @@ code carries out those it was made from.
     code cannot be entered** (`overlays::MetAlone`, told by `RecordMissing` the
     first time each is noted): each by itself, and nothing it leads to, which is
     compiled.
-  - **The plans of micro code that ran interpreted** (`vu::TakeNew`), PCSX2's
-    VU thread, where the game has one, having first done what it was given:
-    VU1's plans are that thread's while it has work. The host puts the taking
-    off while it has, a frame at a time (`host/beside_plan.h`, `QuietTurn`).
+  - **The plans of micro code that ran interpreted** (`vu::TakeNew`), with the
+    compile that comes first. VU1's records are the thread's that carries VU1
+    out, PCSX2's VU thread where the game has one, which is at work for most
+    of a frame, and for all of it on a computer that is behind. So nothing
+    waits for it: each thread lists a plan's record as it makes it (`s_made`,
+    `NoteMade`, under a lock taken once to a plan), and the CPU thread asks
+    that list, of whose records it reads what never changes once made (the
+    steps, where the plan was first met and its pairs then) and whether the
+    plan has run at all (`PlanRecord::runs`, which the other thread alone
+    counts).
   - **The shapes of the IOP's blocks formed since that have no compiled
     function** (`iop::TakeNew`): a shape is formed with a block that is about
     to run. Only those formed since are looked at (`NoteShape`).
@@ -1064,7 +1108,9 @@ code carries out those it was made from.
   others, as the compile beside the game did, or the block could not have run
   compiled; what the folder generates from the capture is the same code
   (Gran Turismo 3's first session: 18 block starts fewer, and the same C++ in
-  every file).
+  every file; Ratchet & Clank 2's recorded session at the console's pace:
+  3,241 of 22,043 fewer, and the same C++ but for the comment over five
+  functions that says where each was found).
 - **The EE** (`ee::AddImages`): images of code the program ran outside its
   executable (`kImageOutside`) and their layers. One made for the executable in
   memory (its CRC) is put in use at once beside the others; one made for another
@@ -1075,26 +1121,53 @@ code carries out those it was made from.
   (`Block::looked`). Of two images that hold a block, the one whose code memory
   holds is chosen as before (`Identify`). An image so added is no part of the
   order of functions a session writes (`MarkRan`): it is in none of the modules
-  that order is for. Nor has it a record of the block starts it lacks
+  that order is for. **An image of all the code met takes the place of those of
+  blocks compiled by themselves:** it is put ahead of the others on its pages
+  (`AddOutside`: the first of the images added that is looked at where the
+  function to enter is looked for, after the block's own image and those the
+  host gave at first; and the code last found in memory where `Identify`
+  chooses), and every block that was given by itself and is run by an image of
+  such blocks is decided anew where it is next asked about (`s_hot_given`; a
+  block leaves that list once an image that is not one of blocks compiled by
+  themselves has it, or one asked about it and none held it), so that what
+  runs of that code is in one image, as it was in memory together. The image
+  is chosen by the words it holds, not by whether it can carry the block out
+  (`CompiledCodeCanRun`): a block cut short where code given at an earlier
+  taking begins is taken by the image of all the code that has its words and
+  no place after them, and is interpreted from then on (left so; ADR 0103).
+  Nor has it a record of the block starts it lacks
   (`InUse::added`): where a block had to be interpreted is noted of the other
   images (`RecordMissing`), as before it came, so that what the run counts as
   new code (`Stats::new_code`) does not depend on what was added; of that
   count, `Stats::new_code_left` is what such a compile is never given.
   A session may be given hundreds of such images, one to three a compile,
-  and what the provider asks of the images in use must not grow with them:
-  the function to enter at an address not in the cache is looked for, among
+  and what the provider asks often of the images in use is kept from growing
+  with them: the function to enter at an address not in the cache is looked
+  for, among
   the added ones, by the page (`s_outside_on_page`, as `Identify` finds
   them), in those with a function there alone; whether an image is in use
   is remembered by where it was found the last time (`InUseImage`), which
   compiled code asks whenever it asks about a block; and what is asked of
   executables' images alone (`HeldByLoaded`, `LoadedAt`) passes them over.
+  What does grow with them: an image of blocks compiled by themselves has a
+  few blocks on many pages, is on each of those pages' lists and never
+  leaves them; every module put in use empties the cache of what may be
+  entered; and an address that no image has a function at walks its page's
+  list, as `Identify` does. In an hour of Jak 3 nothing of it showed; in
+  Ratchet & Clank 2's session of 67 minutes the takings and the puttings in
+  use stayed as short as at its start (ADR 0103, "Measured", has what the
+  CPU thread did in its last level, which is not settled).
 - **The vector units** (`vu::AddImages`): each plan met that had no compiled
   function takes the one given for its key, and the blocks of those plans, in
   every program the record holds, theirs: each plan lists the blocks that have
   it (`PlanRecord::blocks`, `ListWithPlan`), so that only those are touched.
   Only the interpreter counts a plan's runs, so the capture still has every
-  plan that ran interpreted. VU1's are given with PCSX2's VU thread done, as
-  they are taken.
+  plan that ran interpreted. VU0's take theirs at once, on the CPU thread.
+  VU1's are left for the thread that carries VU1 out (`s_brought`), which takes
+  them where a run of VU1 next begins (`TakeBrought`, from `Provider::Execute`,
+  which asks one flag for it, `s_any_brought`, and nothing of VU0's runs):
+  VU1's records, its blocks and the compiled functions it knows are that
+  thread's while the machine runs, and the CPU thread waits for nothing.
 - **The IOP** (`iop::AddImages`): the same for the shapes and their blocks, the
   runs interpreted until then kept (`ShapeRecord::interpreted`), for the capture.
 

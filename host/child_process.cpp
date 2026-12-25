@@ -104,16 +104,37 @@ namespace ps2n::host
 			command += L" " + Quoted(StringUtil::UTF8StringToWideString(argument));
 		const std::wstring folder = StringUtil::UTF8StringToWideString(directory);
 
-		STARTUPINFOW startup = {};
-		startup.cb = sizeof(startup);
-		startup.dwFlags = STARTF_USESTDHANDLES;
-		startup.hStdInput = nul;
-		startup.hStdOutput = write;
-		startup.hStdError = write;
+		// Its own handles alone go to it, and not every handle of this process
+		// that may be inherited: a file another thread is writing just then would
+		// stay open in it, and in all it starts, for as long as they run, and
+		// nobody else could open it (two compiles beside a game begin on two
+		// threads, each with a record it has just written: docs/adr/0103).
+		HANDLE handles[2];
+		DWORD count = 0;
+		if (nul != INVALID_HANDLE_VALUE)
+			handles[count++] = nul;
+		handles[count++] = write;
+		SIZE_T size = 0;
+		InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+		std::vector<uint8_t> list(size);
+		const auto attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
+		const bool listed = size != 0 && InitializeProcThreadAttributeList(attributes, 1, 0, &size) &&
+							UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, count * sizeof(HANDLE), nullptr, nullptr);
+
+		STARTUPINFOEXW startup = {};
+		startup.StartupInfo.cb = listed ? sizeof(startup) : sizeof(STARTUPINFOW);
+		startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+		startup.StartupInfo.hStdInput = nul;
+		startup.StartupInfo.hStdOutput = write;
+		startup.StartupInfo.hStdError = write;
+		startup.lpAttributeList = listed ? attributes : nullptr;
 		PROCESS_INFORMATION info = {};
-		const BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
-			folder.empty() ? nullptr : folder.c_str(), &startup, &info);
+		const BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
+			CREATE_NO_WINDOW | CREATE_SUSPENDED | (listed ? EXTENDED_STARTUPINFO_PRESENT : 0), nullptr, folder.empty() ? nullptr : folder.c_str(),
+			&startup.StartupInfo, &info);
 		const DWORD error = GetLastError();
+		if (listed)
+			DeleteProcThreadAttributeList(attributes);
 		CloseHandle(write);
 		if (nul != INVALID_HANDLE_VALUE)
 			CloseHandle(nul);

@@ -81,6 +81,12 @@ namespace ps2n::ee::overlays
 	};
 	std::vector<Taken> TakeNew();
 	Overlay ToOverlay(const Taken& taken);
+
+	/// An overlay of the blocks given alone, each from its start to its end,
+	/// with their words as memory holds them now: what the interpreter spends
+	/// its time in, to be compiled first (ee::TakeHot). A block of which memory
+	/// has no plain word is left out.
+	Overlay OfBlocks(std::vector<std::pair<uint32_t, uint32_t>> blocks);
 	/// What TakeNew() gave is not compiled after all (its compile failed, or
 	/// was stopped): it is for TakeNew() again, with what was met since. The
 	/// thread that asks TakeNew().

@@ -45,12 +45,11 @@ namespace ps2n::host::compile_beside
 
 		Runner s_runner;
 		bool s_set = false;
-		BesidePlan s_plan;
 		std::vector<uint32_t> s_processors; // those a compile is kept to
-		Report s_report;
+		uint32_t s_number = 0; // of the compiles begun, either kind
 
 		// One compile: what the CPU thread hands to the other thread, and what
-		// that gives back. One at a time.
+		// that gives back.
 		struct Job
 		{
 			Taken taken;
@@ -62,53 +61,75 @@ namespace ps2n::host::compile_beside
 			std::string why;
 			bool stopped = false;
 		};
-		// The modules loaded so far of the job under way, each as what puts it in
-		// use, with its file's size: the CPU thread takes them between two frames,
-		// as they come.
+		// A module loaded of the job under way, as what puts it in use, with its
+		// file's size: the CPU thread takes them between two frames, as they come.
 		struct Ready
 		{
 			std::function<void()> put;
 			uint64_t bytes = 0;
-			bool micro = false; // it brings micro code of VU1's
-			QuietTurn turn;
 		};
-		std::mutex s_ready_mutex;
-		std::vector<Ready> s_ready;
-		// Those taken from s_ready and not put in use yet. CPU thread.
-		std::vector<Ready> s_pending;
-		// A reading said that a compile is to begin, and the code is not taken
-		// yet: the parts interpreters carried out at that reading. CPU thread.
-		bool s_due = false;
-		QuietTurn s_due_turn;
-		double s_due_parts[3] = {};
-		std::atomic<bool> s_any_ready{false};
-		std::mutex s_mutex;
-		std::condition_variable s_wake;
-		std::optional<Job> s_job;
-		bool s_quit = false;
-		std::thread s_thread;
-		std::atomic<bool> s_stop{false}; // the one under way is to be stopped
-		std::atomic<bool> s_done{false}; // s_result is there for the CPU thread
-		Result s_result;
 
-		// What gives back to the runtime what the one under way was made from
-		// (Taken::back). CPU thread.
-		std::function<void()> s_back;
-		void GiveBack()
+		// The two kinds of compile, each one at a time and with a thread of its
+		// own: the one that comes first (what the interpreters spend their time
+		// in), and the one of all the EE's code met, at the lowest priority.
+		struct Lane
 		{
-			if (s_back)
-			{
-				s_back();
-				s_report.given_back++;
-			}
-			s_back = nullptr;
-		}
+			const bool whole;
+			BesidePlan plan;
+			Report report;
 
-		// Of the one under way, for the report. CPU thread.
-		uint32_t s_number = 0;
-		Clock::time_point s_began;
-		size_t s_pieces[3] = {};
-		uint32_t s_put = 0; // modules of it put in use
+			std::mutex ready_mutex;
+			std::vector<Ready> ready;
+			std::atomic<bool> any_ready{false};
+			// A reading said that one is to begin, and its code is not taken yet:
+			// the parts interpreters carried out at that reading. CPU thread.
+			bool due = false;
+			double due_parts[3] = {};
+			std::mutex mutex;
+			std::condition_variable wake;
+			std::optional<Job> job;
+			bool quit = false;
+			std::thread thread;
+			std::atomic<bool> stop{false}; // the one under way is to be stopped
+			std::atomic<bool> done{false}; // `result` is there for the CPU thread
+			Result result;
+
+			// What gives back to the runtime what the one under way was made from
+			// (Taken::back). CPU thread.
+			std::function<void()> back;
+			// Of the one under way, for the report. CPU thread.
+			Clock::time_point began;
+			size_t pieces[3] = {};
+			size_t instructions = 0; // in the EE's blocks of it
+			uint32_t put = 0; // modules of it put in use
+
+			Lane(bool is_whole, BesidePlan a_plan)
+				: whole(is_whole)
+				, plan(a_plan)
+			{
+			}
+			void GiveBack()
+			{
+				if (back)
+				{
+					back();
+					report.given_back++;
+				}
+				back = nullptr;
+			}
+		};
+		Lane s_first{false, BesidePlan()};
+		Lane s_whole{true, BesidePlan(BesidePlan::kWholeApart, Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings)};
+
+		// While the compile that comes first runs, this file is there (the game's
+		// work\more-first-busy): the compile of all the code met, which may run
+		// for minutes on the same processors, starts no compiler of its own
+		// meanwhile (ps2n-remake --more --yield-to). Both are at the lowest
+		// priority, under everything of the game's.
+		std::string BusyMark()
+		{
+			return Path::Combine(Path::Combine(s_runner.folder, "work"), "more-first-busy");
+		}
 
 		double MillisecondsSince(Clock::time_point then)
 		{
@@ -186,8 +207,8 @@ namespace ps2n::host::compile_beside
 		}
 
 		// The job carried out: what was taken written down, compiled by the game's
-		// folder's compile, the module it made loaded.
-		Result Carry(const Job& job)
+		// folder's compile, each module it made loaded.
+		Result Carry(Lane& lane, const Job& job)
 		{
 			Result result;
 			const auto failed = [&](std::string why) {
@@ -204,7 +225,30 @@ namespace ps2n::host::compile_beside
 			ChildProcess process;
 			std::string error;
 			const std::string program = Path::Combine(s_runner.folder, kRemake);
-			if (!process.Start(program, {"--more", s_runner.folder, job.folder, "--processors", processors}, s_runner.folder, &error))
+			// (The one that comes first before the one of all the code, on the
+			// processors they share: BusyMark().)
+			std::vector<std::string> arguments = {"--more", s_runner.folder, job.folder, "--processors", processors};
+			const std::string busy = BusyMark();
+			struct Busy
+			{
+				std::string path;
+				~Busy()
+				{
+					if (!path.empty())
+						FileSystem::DeleteFilePath(path.c_str());
+				}
+			} marked;
+			if (lane.whole)
+			{
+				arguments.push_back("--yield-to");
+				arguments.push_back(busy);
+			}
+			else if (std::FILE* const mark = FileSystem::OpenCFile(busy.c_str(), "wb"))
+			{
+				std::fclose(mark);
+				marked.path = busy;
+			}
+			if (!process.Start(program, arguments, s_runner.folder, &error))
 				return failed(program + ": " + error);
 
 			// Each module as soon as it is said: loaded here, then the CPU thread's
@@ -218,7 +262,7 @@ namespace ps2n::host::compile_beside
 					if (line.starts_with("ready "))
 					{
 						const std::string module = line.substr(6);
-						Loaded made = s_runner.load(module, &why);
+						Loaded made = s_runner.load(module, lane.whole, &why);
 						if (!made.put)
 						{
 							unloaded = true;
@@ -226,19 +270,21 @@ namespace ps2n::host::compile_beside
 						}
 						loaded++;
 						const s64 size = FileSystem::GetPathFileSize(module.c_str());
-						std::lock_guard lock(s_ready_mutex);
-						s_ready.push_back({std::move(made.put), size > 0 ? static_cast<uint64_t>(size) : 0, made.micro, {}});
-						s_any_ready.store(true, std::memory_order_release);
+						std::lock_guard lock(lane.ready_mutex);
+						lane.ready.push_back({std::move(made.put), size > 0 ? static_cast<uint64_t>(size) : 0});
+						lane.any_ready.store(true, std::memory_order_release);
 					}
 					else if (line.starts_with("failed "))
 						why = line.substr(7);
+					else if (line.starts_with("at "))
+						std::fprintf(stderr, "ps2n-host: compiling beside the game%s, %s\n", lane.whole ? " all it met" : "", line.c_str());
 				}
 			};
 			const Clock::time_point began = Clock::now();
 			while (process.Running())
 			{
 				take(process.ReadLines());
-				if (s_stop.load())
+				if (lane.stop.load())
 				{
 					process.Kill();
 					result.stopped = true;
@@ -258,24 +304,24 @@ namespace ps2n::host::compile_beside
 			return result;
 		}
 
-		void Work()
+		void Work(Lane* lane)
 		{
 			StepBack();
 			for (;;)
 			{
 				Job job;
 				{
-					std::unique_lock lock(s_mutex);
-					s_wake.wait(lock, [] { return s_quit || s_job; });
-					if (s_quit)
+					std::unique_lock lock(lane->mutex);
+					lane->wake.wait(lock, [lane] { return lane->quit || lane->job; });
+					if (lane->quit)
 						return;
-					job = std::move(*s_job);
-					s_job.reset();
+					job = std::move(*lane->job);
+					lane->job.reset();
 				}
 				// (Its folder stays: a module of it may be loaded.)
-				s_result = Carry(job);
-				s_done.store(true, std::memory_order_release);
-				s_done.notify_all();
+				lane->result = Carry(*lane, job);
+				lane->done.store(true, std::memory_order_release);
+				lane->done.notify_all();
 			}
 		}
 
@@ -292,13 +338,190 @@ namespace ps2n::host::compile_beside
 			std::strftime(name, sizeof(name), "%Y%m%d-%H%M%S", &local);
 			return name;
 		}
+
+		// What a reading said is due: what the lane's compile is made from taken,
+		// and the compile begun, at a frame's end (Frame()).
+		void Take(Lane& lane, uint32_t frame, Clock::time_point played)
+		{
+			lane.due = false;
+			const double ee = lane.due_parts[0], iop = lane.due_parts[1], vu = lane.due_parts[2];
+			const Clock::time_point began = Clock::now();
+			Job job;
+			job.taken = lane.whole ? s_runner.take_whole() : s_runner.take(BesidePlan::kHotToAProcessor * static_cast<uint32_t>(s_processors.size()));
+			const double taking = MillisecondsSince(began);
+			lane.report.taking += taking;
+			lane.report.longest_taking = std::max(lane.report.longest_taking, taking);
+			// Nothing a compile would help; or only a little of the code of a
+			// processor whose interpreter is not what was worth one (a plan or two
+			// met while the EE's interpreter is at work on code that runs too
+			// seldom to be given): left for the next that is worth it.
+			if (!(job.taken.ee || (job.taken.vu && vu >= BesidePlan::kWorthVu) || (job.taken.iop && iop >= BesidePlan::kWorthIop)))
+			{
+				if (job.taken.back)
+					job.taken.back();
+				lane.report.nothing++;
+				lane.plan.Nothing(played);
+				return;
+			}
+			lane.report.taken++;
+			lane.back = job.taken.back;
+			lane.began = began;
+			lane.put = 0;
+			lane.pieces[0] = job.taken.ee;
+			lane.pieces[1] = job.taken.vu;
+			lane.pieces[2] = job.taken.iop;
+			lane.instructions = job.taken.ee_instructions;
+			job.folder = Path::Combine(Path::Combine(s_runner.folder, "work"), "more-" + Now() + "-" + std::to_string(++s_number));
+			if (lane.whole)
+			{
+				std::fprintf(stderr,
+					"ps2n-host: frame %u: interpreted %.2f%% of the EE's cycles: %zu pieces of the EE's code, all of it met since the last time, "
+					"taken in %.2f ms, to be compiled beside the game\n",
+					frame, ee * 100.0, lane.pieces[0], taking);
+			}
+			else
+			{
+				std::fprintf(stderr,
+					"ps2n-host: frame %u: interpreted %.2f%% of the EE's cycles, %.2f%% of the IOP's blocks and %.2f%% of the vector units': %zu "
+					"blocks of the EE's code (%zu instructions, %.1f%% of what its interpreter carried out since the counts began), %zu plans of "
+					"micro code and %zu of the IOP's blocks taken in %.2f ms (the EE's %.2f, the micro code's %.2f, the IOP's %.2f), to be "
+					"compiled beside the game first\n",
+					frame, ee * 100.0, iop * 100.0, vu * 100.0, lane.pieces[0], lane.instructions, job.taken.ee_part * 100.0, lane.pieces[1],
+					lane.pieces[2], taking, job.taken.took_ee, job.taken.took_vu, job.taken.took_iop);
+			}
+			lane.plan.Began();
+			lane.stop.store(false);
+			lane.done.store(false);
+			if (!lane.thread.joinable())
+				lane.thread = std::thread(Work, &lane);
+			{
+				std::lock_guard lock(lane.mutex);
+				lane.job = std::move(job);
+			}
+			lane.wake.notify_one();
+		}
+
+		// A frame's end for one lane: what is due taken, what was compiled since
+		// put in use, the end of its compile noted.
+		unsigned FrameOf(Lane& lane, uint32_t frame, Clock::time_point played, bool may_take)
+		{
+			if (lane.due && !lane.plan.Running() && may_take)
+				Take(lane, frame, played);
+			if (!lane.plan.Running())
+				return 0;
+			unsigned did = 0;
+			Report& report = lane.report;
+			// (Before the modules of it are looked for: one said after this is then
+			// taken at the next frame, the job's end with it.)
+			const bool ended = lane.done.load(std::memory_order_acquire);
+			if (lane.any_ready.exchange(false, std::memory_order_acq_rel))
+			{
+				std::vector<Ready> ready;
+				{
+					std::lock_guard lock(lane.ready_mutex);
+					ready.swap(lane.ready);
+				}
+				for (Ready& module : ready)
+				{
+					const Clock::time_point began = Clock::now();
+					module.put();
+					const double putting = MillisecondsSince(began);
+					const double seconds = MillisecondsSince(lane.began) / 1000.0;
+					report.modules++;
+					report.bytes += module.bytes;
+					// (The most code a session may be given counts for both.)
+					s_first.plan.Loaded(module.bytes);
+					s_whole.plan.Loaded(module.bytes);
+					report.putting += putting;
+					report.longest_putting = std::max(report.longest_putting, putting);
+					if (lane.put++ == 0)
+					{
+						report.firsts++;
+						report.first += seconds;
+						report.longest_first = std::max(report.longest_first, seconds);
+					}
+					std::fprintf(stderr, "ps2n-host: frame %u: a module compiled beside the game%s put in use in %.2f ms, %.1f s after its code was taken\n",
+						frame, lane.whole ? ", of all it met," : "", putting, seconds);
+					did |= kPut;
+				}
+			}
+			if (!ended)
+				return did;
+			lane.done.store(false);
+			const Result result = std::exchange(lane.result, Result());
+			if (!result.compiled)
+			{
+				// (What it was made from is taken again, with the next: a module of
+				// it that is in use has its part compiled, which is then left out.)
+				lane.GiveBack();
+				lane.plan.Ended(false, played);
+				report.failed++;
+				report.why = result.why;
+				std::fprintf(stderr, "ps2n-host: frame %u: not compiled beside the game: %s%s\n", frame, result.why.c_str(),
+					lane.plan.GaveUp() ? "; it is not tried again in this session" : "");
+				return did;
+			}
+			if (lane.plan.GaveUp())
+			{
+				std::fprintf(stderr, "ps2n-host: frame %u: %.0f MB of code compiled beside the game are loaded: no more in this session\n", frame,
+					static_cast<double>(s_first.report.bytes + s_whole.report.bytes) / 1048576.0);
+			}
+			lane.back = nullptr;
+			const double seconds = MillisecondsSince(lane.began) / 1000.0;
+			report.compiled++;
+			report.ee += lane.pieces[0];
+			report.ee_instructions += lane.instructions;
+			report.vu += lane.pieces[1];
+			report.iop += lane.pieces[2];
+			report.seconds += seconds;
+			report.longest = std::max(report.longest, seconds);
+			lane.plan.Ended(true, played);
+			// Blocks of the EE's code were compiled by themselves: all of the code
+			// they are of is to follow, whatever the readings say by then.
+			if (!lane.whole && lane.pieces[0])
+				s_whole.plan.Owe();
+			return did | kEnded | (lane.whole ? kEndedWhole : 0);
+		}
+
+		void StopLane(Lane& lane)
+		{
+			lane.due = false;
+			if (!lane.thread.joinable())
+				return;
+			if (lane.plan.Running())
+			{
+				lane.stop.store(true);
+				lane.done.wait(false, std::memory_order_acquire);
+				lane.done.store(false);
+				// (What was loaded as it was asked to stop is never put in use.)
+				lane.result = Result();
+				{
+					std::lock_guard lock(lane.ready_mutex);
+					lane.ready.clear();
+				}
+				lane.any_ready.store(false);
+				lane.plan.Stopped();
+				// (What it was made from is not compiled: for the next to take, or
+				// for the compile at the menu that stops this one.)
+				lane.GiveBack();
+			}
+			// (One that was not compiling keeps its plan as it is: what it waits
+			// for, and the compile it owes, are still there afterwards.)
+			{
+				std::lock_guard lock(lane.mutex);
+				lane.quit = true;
+			}
+			lane.wake.notify_one();
+			lane.thread.join();
+			lane.quit = false;
+		}
 	} // namespace
 
 	bool Set(Runner runner)
 	{
 		s_runner = std::move(runner);
 		s_set = false;
-		if (s_runner.folder.empty() || !s_runner.take || !s_runner.load ||
+		if (s_runner.folder.empty() || !s_runner.take || !s_runner.take_whole || !s_runner.load ||
 			!FileSystem::FileExists(Path::Combine(s_runner.folder, kRemake).c_str()) ||
 			!FileSystem::FileExists(Path::Combine(s_runner.folder, "make.txt").c_str()) ||
 			!FileSystem::DirectoryExists(Path::Combine(s_runner.folder, "toolchain").c_str()))
@@ -318,6 +541,8 @@ namespace ps2n::host::compile_beside
 		FileSystem::FindFiles(Path::Combine(s_runner.folder, "work").c_str(), "more-*", FILESYSTEM_FIND_FOLDERS | FILESYSTEM_FIND_HIDDEN_FILES, &left);
 		for (const FILESYSTEM_FIND_DATA& folder : left)
 			FileSystem::RecursiveDeleteDirectory(folder.FileName.c_str());
+		if (FileSystem::FileExists(BusyMark().c_str()))
+			FileSystem::DeleteFilePath(BusyMark().c_str());
 		s_set = true;
 		return true;
 	}
@@ -329,211 +554,49 @@ namespace ps2n::host::compile_beside
 
 	bool Running()
 	{
-		return s_plan.Running();
+		return s_first.plan.Running() || s_whole.plan.Running();
 	}
-
-	// What a reading said is due: the code the run met since it was last asked
-	// taken, and its compile begun, at a frame's end (Frame()). Put off while
-	// PCSX2's VU thread is at work (QuietTurn): asked again at the next frame.
-	static void Take(uint32_t frame, Clock::time_point played);
 
 	void Read(uint32_t frame, double ee, double iop, double vu, Clock::time_point played)
 	{
 		if (!s_set)
 			return;
-		// (No longer worth one, or one under way: nothing is due.)
-		if (!s_plan.Read(ee, iop, vu, played))
+		// What the interpreters spend their time in, first.
+		s_first.due = s_first.plan.Read(ee, iop, vu, played);
+		// (The first reading worth one: what the EE's interpreter spends its time
+		// in is counted from here.)
+		if (s_first.plan.Counts() && s_runner.mark)
+			s_runner.mark();
+		// And all of the EE's code met, where its interpreter is what is worth it,
+		// or blocks of it were compiled by themselves since.
+		s_whole.due = s_whole.plan.Read(ee, 0.0, 0.0, played);
+		for (Lane* const lane : {&s_first, &s_whole})
 		{
-			s_due = false;
-			return;
+			lane->due_parts[0] = ee;
+			lane->due_parts[1] = iop;
+			lane->due_parts[2] = vu;
 		}
-		if (!std::exchange(s_due, true))
-			s_due_turn = QuietTurn();
-		s_due_parts[0] = ee;
-		s_due_parts[1] = iop;
-		s_due_parts[2] = vu;
 		static_cast<void>(frame);
-	}
-
-	static void Take(uint32_t frame, Clock::time_point played)
-	{
-		const bool quiet = !s_runner.quiet || s_runner.quiet();
-		if (!s_due_turn.Now(quiet))
-		{
-			s_report.put_off++;
-			return;
-		}
-		if (!quiet)
-			s_report.waited_for++;
-		s_due = false;
-		const double ee = s_due_parts[0], iop = s_due_parts[1], vu = s_due_parts[2];
-		const Clock::time_point began = Clock::now();
-		Job job;
-		job.taken = s_runner.take();
-		const double taking = MillisecondsSince(began);
-		s_report.taking += taking;
-		s_report.longest_taking = std::max(s_report.longest_taking, taking);
-		if (!job.taken.ee && !job.taken.vu && !job.taken.iop)
-		{
-			// What is interpreted is nothing a compile would help.
-			s_report.nothing++;
-			s_plan.Nothing(played);
-			return;
-		}
-		s_report.taken++;
-		s_back = job.taken.back;
-		s_began = began;
-		s_put = 0;
-		s_pieces[0] = job.taken.ee;
-		s_pieces[1] = job.taken.vu;
-		s_pieces[2] = job.taken.iop;
-		job.folder = Path::Combine(Path::Combine(s_runner.folder, "work"), "more-" + Now() + "-" + std::to_string(++s_number));
-		std::fprintf(stderr,
-			"ps2n-host: frame %u: interpreted %.2f%% of the EE's cycles, %.2f%% of the IOP's blocks and %.2f%% of the vector units': %zu pieces of "
-			"the EE's code, %zu of micro code and %zu of the IOP's taken in %.2f ms (%.2f waiting for VU1's thread, the EE's %.2f, the micro "
-			"code's %.2f, the IOP's %.2f), to be compiled beside the game; put off %u frames for VU1's thread to be done%s\n",
-			frame, ee * 100.0, iop * 100.0, vu * 100.0, s_pieces[0], s_pieces[1], s_pieces[2], taking, job.taken.waited, job.taken.took_ee,
-			job.taken.took_vu, job.taken.took_iop, s_due_turn.Frames(), quiet ? "" : ", and waited for all the same");
-		s_plan.Began();
-		s_stop.store(false);
-		s_done.store(false);
-		if (!s_thread.joinable())
-			s_thread = std::thread(Work);
-		{
-			std::lock_guard lock(s_mutex);
-			s_job = std::move(job);
-		}
-		s_wake.notify_one();
 	}
 
 	unsigned Frame(uint32_t frame, Clock::time_point played)
 	{
 		if (!s_set)
 			return 0;
-		if (s_due && !s_plan.Running())
-			Take(frame, played);
-		if (!s_plan.Running())
-			return 0;
-		unsigned did = 0;
-		// (Before the modules of it are looked for: one said after this is then
-		// taken at the next frame, the job's end with it.)
-		const bool ended = s_done.load(std::memory_order_acquire);
-		if (s_any_ready.exchange(false, std::memory_order_acq_rel))
-		{
-			std::lock_guard lock(s_ready_mutex);
-			for (Ready& module : s_ready)
-				s_pending.push_back(std::move(module));
-			s_ready.clear();
-		}
-		if (!s_pending.empty())
-		{
-			// Those with micro code of VU1's only when PCSX2's VU thread is done
-			// with what it has, or after their turn's frames (QuietTurn); the
-			// others at once.
-			std::vector<Ready> pending;
-			pending.swap(s_pending);
-			for (Ready& module : pending)
-			{
-				if (module.micro)
-				{
-					const bool quiet = !s_runner.quiet || s_runner.quiet();
-					if (!module.turn.Now(quiet))
-					{
-						s_report.put_off++;
-						s_pending.push_back(std::move(module));
-						continue;
-					}
-					if (!quiet)
-						s_report.waited_for++;
-				}
-				const Clock::time_point began = Clock::now();
-				module.put();
-				const double putting = MillisecondsSince(began);
-				const double seconds = MillisecondsSince(s_began) / 1000.0;
-				s_report.modules++;
-				s_report.bytes += module.bytes;
-				s_plan.Loaded(module.bytes);
-				s_report.putting += putting;
-				s_report.longest_putting = std::max(s_report.longest_putting, putting);
-				if (s_put++ == 0)
-				{
-					s_report.firsts++;
-					s_report.first += seconds;
-					s_report.longest_first = std::max(s_report.longest_first, seconds);
-				}
-				std::fprintf(stderr, "ps2n-host: frame %u: a module compiled beside the game put in use in %.2f ms, %.1f s after its code was taken\n", frame,
-					putting, seconds);
-				did |= kPut;
-			}
-		}
-		// (Its end only once every module of it is in use.)
-		if (!ended || !s_pending.empty())
-			return did;
-		s_done.store(false);
-		const Result result = std::exchange(s_result, Result());
-		if (!result.compiled)
-		{
-			// (What it was made from is taken again, with the next: a module of
-			// it that is in use has its part compiled, which is then left out.)
-			GiveBack();
-			s_plan.Ended(false, played);
-			s_report.failed++;
-			s_report.why = result.why;
-			std::fprintf(stderr, "ps2n-host: frame %u: not compiled beside the game: %s%s\n", frame, result.why.c_str(),
-				s_plan.GaveUp() ? "; it is not tried again in this session" : "");
-			return did;
-		}
-		if (s_plan.GaveUp())
-		{
-			std::fprintf(stderr, "ps2n-host: frame %u: %.0f MB of code compiled beside the game are loaded: no more in this session\n", frame,
-				static_cast<double>(s_report.bytes) / 1048576.0);
-		}
-		s_back = nullptr;
-		const double seconds = MillisecondsSince(s_began) / 1000.0;
-		s_report.compiled++;
-		s_report.ee += s_pieces[0];
-		s_report.vu += s_pieces[1];
-		s_report.iop += s_pieces[2];
-		s_report.seconds += seconds;
-		s_report.longest = std::max(s_report.longest, seconds);
-		s_plan.Ended(true, played);
-		return did | kEnded;
+		// (Where both are due, the second's code is taken a frame after the
+		// first's: each taking is the CPU thread's time between two frames.)
+		const bool first_takes = s_first.due && !s_first.plan.Running();
+		return FrameOf(s_first, frame, played, true) | FrameOf(s_whole, frame, played, !first_takes);
 	}
 
 	void Stop()
 	{
-		s_due = false;
-		if (!s_thread.joinable())
-			return;
-		if (s_plan.Running())
-		{
-			s_stop.store(true);
-			s_done.wait(false, std::memory_order_acquire);
-			s_done.store(false);
-			// (What was loaded as it was asked to stop is never put in use.)
-			s_result = Result();
-			{
-				std::lock_guard lock(s_ready_mutex);
-				s_ready.clear();
-			}
-			s_any_ready.store(false);
-			s_pending.clear();
-			s_plan.Stopped();
-			// (What it was made from is not compiled: for the next to take, or
-			// for the compile at the menu that stops this one.)
-			GiveBack();
-		}
-		{
-			std::lock_guard lock(s_mutex);
-			s_quit = true;
-		}
-		s_wake.notify_one();
-		s_thread.join();
-		s_quit = false;
+		StopLane(s_first);
+		StopLane(s_whole);
 	}
 
-	const Report& GetReport()
+	const Report& GetReport(bool whole)
 	{
-		return s_report;
+		return whole ? s_whole.report : s_first.report;
 	}
 } // namespace ps2n::host::compile_beside

@@ -582,6 +582,44 @@ ps2n::ee::overlays::Overlay ps2n::ee::overlays::ToOverlay(const Taken& taken)
 	return overlay;
 }
 
+ps2n::ee::overlays::Overlay ps2n::ee::overlays::OfBlocks(std::vector<std::pair<uint32_t, uint32_t>> blocks)
+{
+	Overlay overlay;
+	overlay.is_new = true;
+	std::sort(blocks.begin(), blocks.end());
+	Memory memory;
+	u32 next = 1; // the address after the last word kept (no address of one)
+	std::vector<u32> words;
+	for (const auto& [start, end] : blocks)
+	{
+		// (All of it or none: a block is compiled whole.)
+		words.clear();
+		bool whole = end > start;
+		for (u32 at = start; whole && at < end; at += 4)
+		{
+			u32 word;
+			whole = memory.Read(at, &word);
+			words.push_back(word);
+		}
+		if (!whole)
+			continue;
+		if (overlay.entries.empty() || overlay.entries.back() != start)
+			overlay.entries.push_back(start);
+		// Blocks may lie in one another (one that begins inside another's words)
+		// or one after the other: the words past what is kept already.
+		u32 at = start;
+		if (!overlay.runs.empty() && start < next && start >= overlay.runs.back().start)
+			at = std::min(next, end);
+		if (at >= end)
+			continue;
+		if (at != next)
+			overlay.runs.push_back({at, {}});
+		overlay.runs.back().words.insert(overlay.runs.back().words.end(), words.begin() + static_cast<std::ptrdiff_t>((at - start) / 4), words.end());
+		next = end;
+	}
+	return overlay;
+}
+
 size_t ps2n::ee::overlays::Count()
 {
 	return static_cast<size_t>(std::count_if(s_pieces.begin(), s_pieces.end(), [](const std::unique_ptr<Piece>& p) { return p != nullptr; }));

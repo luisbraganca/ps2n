@@ -92,17 +92,18 @@ void SetImages(const ImageInfo* const* images, size_t count);
 void SetCompiledBlocksEnabled(bool enabled);
 
 /// Compiled blocks beside those there are, while the machine runs
-/// (docs/adr/0102): the plans met that had none take theirs. PCSX2's VU thread,
-/// where it runs, done with what it was given.
+/// (docs/adr/0102): the plans met that had none take theirs. On the CPU
+/// thread, whatever PCSX2's VU thread does: VU0's plans take theirs at once,
+/// and VU1's where a run of VU1 next begins, by the thread that carries it out.
 void AddImages(const ImageInfo* const* images, size_t count);
 
 /// The plans that ran interpreted and were not taken before, for a compile of
 /// them alone: how many, and, in `write`, what writes them to a path as
 /// WriteCapture() does, on any thread, whatever has become of the machine by
-/// then. As AddImages(). In `back`, what gives them back where that compile
-/// failed or was stopped, so that they are taken again: on the thread that
-/// asks this, whatever PCSX2's VU thread does (it never looks at what this
-/// changes).
+/// then. On the CPU thread, whatever PCSX2's VU thread does: each thread
+/// lists the plans it makes as it makes them, and nothing waits for the other.
+/// In `back`, what gives them back where that compile failed or was stopped,
+/// so that they are taken again: on the thread that asks this.
 size_t TakeNew(std::function<bool(const char* path)>* write, std::function<void()>* back);
 
 /// How many compiled blocks the host has for VU `vu`.

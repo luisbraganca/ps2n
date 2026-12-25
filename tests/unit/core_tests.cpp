@@ -4,6 +4,7 @@
 
 #include "ps2n/assembler.h"
 #include "ps2n/elf.h"
+#include "ps2n/hot_blocks.h"
 #include "ps2n/irx.h"
 #include "ps2n/iso9660.h"
 #include "ps2n/r3000a.h"
@@ -747,6 +748,48 @@ TEST_CASE(iso9660_files_and_boot_executable) {
     };
     CHECK(!iso::executables(cut, &error).has_value());
     CHECK(error.find("ends before sector 19") != std::string::npos);
+}
+
+// ---- what an interpreter spends its time in (ps2n/hot_blocks.h) --------------------------------
+
+TEST_CASE(the_blocks_an_interpreter_spends_its_time_in_are_the_highest_powers_of_two) {
+    using ps2n::hot::Choose;
+    using ps2n::hot::Count;
+    // Three blocks hold 3,000 of 3,330 carried out: nine tenths are in the two
+    // highest powers of two (1,024 to 2,047, and 512 to 1,023).
+    const std::vector<Count> counts = {{10, 4}, {1000, 8}, {20, 4}, {1100, 6}, {900, 5}, {300, 7}};
+    CHECK(Choose(counts, 3330, 0.9, 1000) == (std::vector<uint32_t>{3, 1, 4}));
+    // Three tenths of it: the highest alone.
+    CHECK(Choose(counts, 3330, 0.3, 1000) == (std::vector<uint32_t>{3}));
+    // All of it: every one that was carried out at all, the higher powers first.
+    CHECK(Choose(counts, 3330, 1.0, 1000) == (std::vector<uint32_t>{3, 1, 4, 5, 2, 0}));
+}
+
+TEST_CASE(the_blocks_chosen_go_as_far_as_the_most_instructions) {
+    using ps2n::hot::Choose;
+    using ps2n::hot::Count;
+    const std::vector<Count> counts = {{4000, 10}, {5000, 10}, {4500, 10}, {100, 10}};
+    // The one that takes it to the most is the last: the two under the highest
+    // power of two first, as they come.
+    CHECK(Choose(counts, 13600, 1.0, 20) == (std::vector<uint32_t>{1, 2}));
+    CHECK(Choose(counts, 13600, 1.0, 21) == (std::vector<uint32_t>{1, 2, 0}));
+    CHECK(Choose(counts, 13600, 1.0, 0).empty());
+}
+
+TEST_CASE(what_was_not_carried_out_is_not_chosen_and_what_is_too_little_is_all_taken) {
+    using ps2n::hot::Choose;
+    using ps2n::hot::Count;
+    CHECK(Choose({}, 0, 0.9, 1000).empty());
+    CHECK(Choose({}, 1000, 0.9, 1000).empty());
+    // None with a count of zero, whatever is asked for.
+    const std::vector<Count> counts = {{0, 4}, {7, 4}, {0, 9}, {1, 2}};
+    CHECK(Choose(counts, 8, 1.0, 1000) == (std::vector<uint32_t>{1, 3}));
+    // The interpreter carried out far more than these hold (code a compile does
+    // not help): all of them, since they do not come to the part asked for.
+    CHECK(Choose(counts, 1000000, 0.9, 1000) == (std::vector<uint32_t>{1, 3}));
+    // Counts far beyond any a session comes to.
+    const std::vector<Count> large = {{1ull << 62, 1}, {(1ull << 62) + 5, 1}, {1, 1}};
+    CHECK(Choose(large, (1ull << 63) + 6, 0.5, 10) == (std::vector<uint32_t>{0, 1}));
 }
 
 int main(int argc, char** argv) { return ::testing::runAll(argc, argv); }

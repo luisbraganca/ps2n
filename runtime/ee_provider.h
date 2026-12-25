@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "overlays.h"
 #include "ps2n/r5900.h"
 #include "ps2n/recomp.h"
 
@@ -50,8 +51,11 @@ namespace ps2n::ee
 	/// ReplaceImagesInUse(), a reboot among it. Images of another executable's
 	/// code are passed over. On the CPU thread, between two blocks; they must
 	/// stay where they are until the machine stops. Returns how many functions
-	/// were put in use.
-	uint32_t AddImages(const ImageInfo* const* images, size_t count);
+	/// were put in use. `partial`: they are of blocks compiled by themselves,
+	/// what the interpreter spent its time in (TakeHot; docs/adr/0103), and not
+	/// of code as it was in memory together: an image that is (not `partial`)
+	/// takes their place for every block it holds, when it comes.
+	uint32_t AddImages(const ImageInfo* const* images, size_t count, bool partial = false);
 
 	/// For checks: `hook` is called once, at event test number `event_test` of
 	/// the run (the first is 1), before the core's event test: between two
@@ -308,6 +312,38 @@ namespace ps2n::ee
 	};
 
 	const Stats& GetStats();
+
+	/// What the interpreter spends its time in, of the code no compiled code was
+	/// made from, to be compiled first while a game is played (docs/adr/0103):
+	/// nine tenths of what it carries out of a level's code is a twentieth of
+	/// that code.
+	///  - MarkHot(): the counts begin anew, where an interpreter is first found
+	///    to carry out enough to be worth a compile.
+	///  - TakeHot(): of the blocks it has carried out some two hundred times
+	///    over since the counts began, those with the highest counts, as far as
+	///    they hold `share` of all it interpreted since and as far as `most`
+	///    instructions go, as an overlay of their own with their words as memory
+	///    holds them now. With each, the block compiled code needs a place in
+	///    right after it (one cut short where another begins runs compiled only
+	///    with that one); one whose next is not formed is left. Nothing where
+	///    they come to less than `worth` of the EE's cycles since (an
+	///    instruction for a cycle). A block is given once, and the counts begin
+	///    anew.
+	///  - GiveBackHot(): what TakeHot() gave is not compiled after all (its
+	///    compile failed, or was stopped): for TakeHot() again.
+	/// On the CPU thread, between two frames. Only the blocks that came to that
+	/// many runs are looked at: a level's code is tens of thousands of blocks.
+	struct Hot
+	{
+		overlays::Overlay overlay;
+		std::vector<uint32_t> blocks; // where each begins
+		uint32_t instructions = 0;
+		uint64_t ran = 0; // instructions the interpreter carried out of them since the counts began
+		uint64_t all = 0; // and all it carried out since
+	};
+	void MarkHot();
+	Hot TakeHot(double share, uint32_t most, double worth);
+	void GiveBackHot(const std::vector<uint32_t>& blocks);
 
 	/// Addresses inside the compiled executable's code range at which the
 	/// interpreter had to start a block: entry points the recompiler missed,

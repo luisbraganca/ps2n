@@ -22,8 +22,11 @@ namespace ps2n::host
 	/// 76 to 99% of every five seconds of the maintainer's sessions, and kept the
 	/// console's pace): that is left for the compile after the session. One
 	/// begins only where an interpreter carries out a part of the game's work that
-	/// is worth it, once the game has had a moment to meet the rest of what it
-	/// just loaded, and never right after another.
+	/// is worth it, once the game has had a moment to show what it spends its
+	/// time in; and then again as soon as the one before is in use, for as long
+	/// as what is left is worth one (docs/adr/0103): each takes the code the
+	/// interpreter spends most of its time in, which is little, and what is
+	/// left shows only once that is compiled.
 	class BesidePlan
 	{
 	public:
@@ -35,10 +38,48 @@ namespace ps2n::host
 		static constexpr double kWorthEe = 0.01;
 		static constexpr double kWorthVu = 0.01;
 		static constexpr double kWorthIop = 0.05;
-		/// How long after the first reading worth one it begins.
+		/// How long after the first reading worth one it begins: what the
+		/// interpreter spends its time in is counted from that reading
+		/// (Counts()).
 		static constexpr Clock::duration kSettle = std::chrono::milliseconds(1500);
-		/// The least time from the end of one to the beginning of the next.
-		static constexpr Clock::duration kApart = std::chrono::seconds(5);
+		/// The least time from the end of one to the beginning of the next: two
+		/// readings, the second of which is of the game with that code in use.
+		static constexpr Clock::duration kApart = std::chrono::seconds(1);
+		/// For so long after that the next begins at the first reading worth
+		/// one, without the moment to settle: it goes on from the one before.
+		static constexpr Clock::duration kAgain = std::chrono::seconds(2);
+		/// And between two compiles of all the EE's code met, which follow the
+		/// others (compile_beside.cpp): as docs/adr/0102 had it, and never one on
+		/// from the last.
+		static constexpr Clock::duration kWholeApart = std::chrono::seconds(5);
+
+		/// The plan of the compiles that come first; and, with kWholeApart, none,
+		/// kWholeNothingApart and kNothingDoublings, of those of all the code met.
+		explicit BesidePlan(Clock::duration apart = kApart, Clock::duration again = kAgain, Clock::duration nothing_apart = kNothingApart,
+			int nothing_doublings = 0)
+			: m_apart(apart)
+			, m_again_for(again)
+			, m_nothing_apart(nothing_apart)
+			, m_nothing_doublings(nothing_doublings)
+		{
+		}
+		/// The least time to the next asking where there was nothing to take.
+		/// For the compiles that come first, the same every time: asking costs
+		/// the CPU thread next to nothing, and what there is to take changes
+		/// from one second to the next (a fight begins, with micro code of its
+		/// own). For those of all the code met, longer each time in a row
+		/// (kNothingDoublings): there is nothing until the game meets more.
+		static constexpr Clock::duration kNothingApart = std::chrono::seconds(2);
+		static constexpr Clock::duration kWholeNothingApart = std::chrono::seconds(5);
+		/// Of the EE's code, a compile is given the blocks that hold this part
+		/// of what its interpreter carried out since the counts began, as far
+		/// as so many instructions to each processor it is kept to go (a
+		/// second or two of compiling), and nothing where they come to less
+		/// than this part of the EE's cycles: such a compile comes first for
+		/// what is worth it, and the rest is the other's.
+		static constexpr double kHotShare = 0.9;
+		static constexpr uint32_t kHotToAProcessor = 1000;
+		static constexpr double kHotWorth = 0.005;
 		/// After one that failed: longer each time, and after kFailures in a row
 		/// no more.
 		static constexpr Clock::duration kAfterFailure = std::chrono::seconds(60);
@@ -48,10 +89,9 @@ namespace ps2n::host
 		/// 3's first eight minutes come to 8 MB; this is for what goes wrong.)
 		static constexpr uint64_t kMostBytes = 1ull << 30;
 		/// How often in a row the time to the next asking doubles where there
-		/// was nothing to compile: what is interpreted may be nothing a compile
-		/// would help (code compiled code cannot carry out), and asking costs
-		/// the CPU thread a look, and a wait where PCSX2's VU thread is behind.
-		/// From kApart to sixteen times it.
+		/// was nothing to compile, for the compiles of all the code met: what
+		/// is interpreted may be nothing a compile would help (code compiled
+		/// code cannot carry out). From kWholeNothingApart to sixteen times it.
 		static constexpr int kNothingDoublings = 4;
 		/// The longest a compile may take: one that has not ended by then hangs,
 		/// and is stopped as one that failed.
@@ -62,34 +102,51 @@ namespace ps2n::host
 		/// anything to compile.
 		bool Read(double ee, double iop, double vu, Clock::time_point played)
 		{
+			m_counts = false;
 			if (m_running || GaveUp())
 				return false;
-			const bool worth = ee >= kWorthEe || vu >= kWorthVu || iop >= kWorthIop;
-			if (worth && !m_since)
-				m_since = played;
+			const bool worth = ee >= kWorthEe || vu >= kWorthVu || iop >= kWorthIop || m_owed;
 			// (Worth one a moment ago, and no longer: what the game did for less
 			// than the time it is given to settle was over by itself.)
 			if (!worth)
 			{
 				m_since.reset();
+				m_again.reset();
 				return false;
 			}
-			if (played - *m_since < kSettle || (m_not_before && played < *m_not_before))
+			// Right after one that brought code: on from it.
+			const bool again = m_again && played <= *m_again;
+			if (!m_since)
+			{
+				m_since = played;
+				m_counts = !again;
+			}
+			if (m_not_before && played < *m_not_before)
 				return false;
-			return true;
+			return again || played - *m_since >= kSettle;
 		}
+		/// Whether the reading just given was the first worth a compile after
+		/// one that was not: what the interpreter spends its time in is counted
+		/// from here.
+		bool Counts() const { return m_counts; }
+		/// One is owed whatever the readings say: code was compiled in part, and
+		/// the whole of it is to follow.
+		void Owe() { m_owed = true; }
 
 		void Began()
 		{
 			m_running = true;
 			m_nothing = 0;
+			m_owed = false;
 		}
 		/// There was nothing to compile after all: not asked again at once, and
 		/// later each time in a row.
 		void Nothing(Clock::time_point played)
 		{
 			m_since.reset();
-			m_not_before = played + kApart * (1 << std::min(m_nothing, kNothingDoublings));
+			m_again.reset();
+			m_owed = false;
+			m_not_before = played + m_nothing_apart * (1 << std::min(m_nothing, m_nothing_doublings));
 			m_nothing++;
 		}
 		/// It ended, its code in use or not.
@@ -98,13 +155,21 @@ namespace ps2n::host
 			m_running = false;
 			m_since.reset();
 			m_failures = compiled ? 0 : m_failures + 1;
-			m_not_before = played + (compiled ? kApart : kAfterFailure * m_failures);
+			m_not_before = played + (compiled ? m_apart : kAfterFailure * m_failures);
+			m_again.reset();
+			if (compiled && m_again_for > Clock::duration::zero())
+				m_again = played + m_apart + m_again_for;
 		}
-		/// Stopped from outside (the game compiles at the menu, a reboot).
+		/// Stopped from outside (the game compiles at the menu, or ends): what
+		/// comes after begins as a session does.
 		void Stopped()
 		{
 			m_running = false;
 			m_since.reset();
+			m_again.reset();
+			m_not_before.reset();
+			m_nothing = 0;
+			m_owed = false;
 		}
 		/// A module of so many bytes was loaded.
 		void Loaded(uint64_t bytes) { m_bytes += bytes; }
@@ -112,42 +177,19 @@ namespace ps2n::host
 		bool GaveUp() const { return m_failures >= kFailures || m_bytes >= kMostBytes; }
 
 	private:
+		Clock::duration m_apart;
+		Clock::duration m_again_for;
+		Clock::duration m_nothing_apart;
+		int m_nothing_doublings;
 		bool m_running = false;
+		bool m_counts = false;
+		bool m_owed = false;
 		int m_failures = 0;
 		int m_nothing = 0; // times in a row there was nothing to compile
 		uint64_t m_bytes = 0;
 		std::optional<Clock::time_point> m_since;
 		std::optional<Clock::time_point> m_not_before;
-	};
-
-	/// Taking code, and giving the vector units a module of micro code, need
-	/// PCSX2's VU thread done with what it was given, where the game has one. On
-	/// a computer that keeps the game's pace it is done at most frames' ends; on
-	/// one that is behind it may have a twentieth of a second of work, which the
-	/// CPU thread would wait for with a frame of its own. So what needs it is put
-	/// off a frame at a time while that thread is at work, and after kMostFrames
-	/// it is done whatever the thread does, waiting for it: the code is compiled
-	/// all the same. (Half a second of frames: a computer that is behind has the
-	/// thread at work at every frame's end, and needs that code the most.)
-	class QuietTurn
-	{
-	public:
-		static constexpr unsigned kMostFrames = 30;
-
-		/// At a frame: whether it is done now. `quiet`: the thread is done with
-		/// what it was given, or there is none.
-		bool Now(bool quiet)
-		{
-			if (quiet || m_frames >= kMostFrames)
-				return true;
-			m_frames++;
-			return false;
-		}
-		/// The frames it was put off.
-		unsigned Frames() const { return m_frames; }
-
-	private:
-		unsigned m_frames = 0;
+		std::optional<Clock::time_point> m_again; // until when the next goes on from the last
 	};
 
 	/// A logical processor, as the system describes it: its number, the core it

@@ -198,6 +198,15 @@ same C++ in every file. The modules compiled beside the game are in
 `work\more-<time>-<n>`, what they were made from deleted once each is
 linked; they are in use until the game ends, and deleted at the next start.
 
+(Corrected on 2026-12-25, with ADR 0103's checks: Ratchet & Clank 2's
+record is not the same file. The run that showed it so was not held to the
+console's pace, and its compile of the level was not over when it ended, so
+nothing compiled beside the game had run in it. Held to the console's pace,
+with this step's programs as committed, the record of its session lacks
+3,715 of its 22,043 block starts, as Gran Turismo 3's lacks 18, and the C++
+generated after it is the same in every file but for the comment over five
+functions that says where each was found: the same code.)
+
 **The menu's compile** stops one that runs beside the game first, and
 compiles all the session met. After it, the modules compiled beside the game
 are out of use (`ee::ReplaceImagesInUse`), and all the session had met
@@ -480,7 +489,10 @@ the same in all 121 files, the session again taking nothing, what the first
 left in `work` gone after that start. Ratchet & Clank 2's first level and
 Gran Turismo 3's first session at the console's pace, on the night's build:
 the same but for Gran Turismo 3's 18 block starts (above), 141 and 137
-files.
+files. (Corrected on 2026-12-25: Ratchet & Clank 2's run was not held to
+the console's pace, and nothing compiled beside the game had run in it;
+"The design" has what its record lacks where it is, and ADR 0103's
+"Checked" the check.)
 
 **As a player gets it.** Gran Turismo 3's folder made from the disc alone,
 started as its launcher starts it, in a window on the measurement's hidden
