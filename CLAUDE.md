@@ -208,6 +208,40 @@ As of 2026-12-26. This section is replaced when it changes, never added to.
     this step's own (`build\measure\left104\hot111.profdata`); ADR 0103's is
     `build\measure\hot103\hot103.profdata`, ADR 0102's
     `build\measure\play102\play102.profdata`.
+- **Kept, at the maintainer's word** (ADR 0105, 2026-12-26), **and in no
+  release yet: what 31 games never tried before showed.** The step for
+  their "Start on the 33 untried games": 31 games of their library made by
+  the wizard, run for their first 9,000 frames on scripted presses as a new
+  player's first session, and that session held to stock PCSX2.
+  - **All 31 were made and ran;** 26 are the stock run in everything, at
+    every sync point, and each of the other five was traced to its cause.
+    16 reached play, 8 a menu, 4 the memory card's question, 3 a film.
+    **Nobody has played them:** they are not among the games tried.
+  - **With the compile beside the game** all 31 are the stock run too. **Time
+    against stock PCSX2,** nothing held back: median 1.01, 0.70 to 1.15, as a
+    folder is before its first session of three minutes; the eight slowest
+    compiled for how they are played, 1.00 where 1.06 (Max Payne 2, in the
+    FPU's mode Full, 1.13).
+  - **Corrected:** `ps2n-recomp` cuts a function that is too long in code it
+    follows too (Pro Evolution Soccer 2014 made in 139 s where 643); and,
+    PS2Native's eighth change to PCSX2's code, its own unpack routines clear
+    the register they take a zero from, which compiled code leaves full
+    (both Tony Hawk games), with a check in the host's self-test that fails
+    without it.
+  - **Checked:** every test of the four trees; the four timed sessions the
+    same with the change to PCSX2's code and without; both Tony Hawk
+    sessions the stock run with it.
+  - **Their answers** (2026-12-26): kept, committed and pushed, the record
+    of their folders' update to ADR 0104's commit first; the change to
+    PCSX2's code carried; one sentence on the website and in the README;
+    **yes to three things not done yet:** the notice of new code only where
+    at least 0.1% of the work is new code, formatted memory cards for games
+    made from now on, and the two zipped games of their library unpacked,
+    tried and the copies deleted. **What comes next, "c":** the EE's FPU in
+    the mode Full made faster, measured first.
+  - Their folders were not given this commit's programs: nothing in it
+    changes a game they have. `build\measure\sweep105` (`notes105.md`
+    there).
 - **Released:** 0.15, a pre-release, on 2026-12-24: the tag `v0.15` on
   `ed65680` (ADR 0101), with PCSX2 v2.9.198 and PS2Native's seven changes to
   its code, as 0.13 and 0.14. Published from its draft at the maintainer's
@@ -389,16 +423,18 @@ As of 2026-12-26. This section is replaced when it changes, never added to.
   since 0.12); Jak 3, Jak II and Ratchet & Clank 2 capture again in it the
   code they load that 0.11 compiled from single blocks, running it
   compiled, and compile it as overlays at its end.
-- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with seven
+- **PCSX2 followed:** v2.9.198 (ADR 0062; v2.9.189 until then), with eight
   changes of PS2Native's own (`patches/pcsx2`): ADR 0050's; a missing include,
   which stock PCSX2's trees are built with too and which PCSX2 itself has since
   v2.9.201; ADR 0078's two; and since 0.12 (carried from 2026-12-11) ADR
   0087's, the correction of the maintainer's issue 15185, which had no reply in
   30 days, so that a VU0 micro program starts with the current status flags,
   and ADR 0088's, PCSX2's own correction of their issue 15223 from v2.9.204,
-  so that a masked unpack reads its own mask tables: the two changes that
-  alter a result of a run; and since 0.13 (carried from 2026-12-20) ADR
-  0095's, the GS thread's spin before it sleeps for VU1's packet. A newer
+  so that a masked unpack reads its own mask tables: two changes that
+  alter a result of a run; since 0.13 (carried from 2026-12-20) ADR 0095's,
+  the GS thread's spin before it sleeps for VU1's packet; and since
+  2026-12-26, in no release yet, ADR 0105's, the third that alters a result:
+  PCSX2's own unpack routines clear the register they take a zero from. A newer
   PCSX2 is not looked into, at the maintainer's word (2026-11-30); on
   2026-12-11 the newest was v2.9.226. The
   module version is 9 since 0.7 (ADR 0074, ADR 0075).
@@ -621,7 +657,7 @@ They hold whatever the task. The decision each comes from is in
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
 | The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082, ADR 0100, ADR 0102, ADR 0103, ADR 0104 |
 | The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060, ADR 0082 |
-| A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057 |
+| A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057, ADR 0105 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |
 | The website or the README | `docs/site/README.md`; ADR 0014 |
 | Wondering why something is as it is | `docs/adr/README.md`, by subject; `docs/history.md`; the logs: `docs/poc-log.md` (Phase 2), `docs/game-log.md` (Phase 3), `docs/app-log.md` (Phases 4 and 5) |

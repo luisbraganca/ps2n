@@ -17918,3 +17918,222 @@ had been made before they were asked ("Checked" above).
   count), beside `hot103` and `play102`: to delete at the maintainer's
   word, the scripts, logs and profiles kept.
 
+
+## The games never tried, made and run, and what they showed corrected (ADR 0105)
+
+The maintainer asked on 2026-12-26 what to do next, and answered the
+session's recommendation with "Start on the 33 untried games". 31 of the
+library's games that PS2Native had never run were made by its own wizard,
+played for their first 9,000 frames as a new player's first session, and
+that session run again against stock PCSX2. (The other two are zipped.) The
+record has the decision, how it was read, and what it asks
+([ADR 0105](adr/0105-the-games-never-tried-made-and-run-and-what-they-showed-corrected.md)).
+
+### What was done (2026-12-26)
+
+The programs of `c7cf551` in a PS2Native folder of the step's own
+(`build\measure\sweep105`, `notes105.md` there), each disc read where it is.
+"Reaches" is what the last picture of the first session shows; "behind", how
+many of its 30 stretches of 300 frames ran under 98% of the console's pace;
+"held to stock", the session run by stock PCSX2's recompilers and then
+compiled, at every sync point with the registers, 15 pictures and 15 states
+of the sound hardware; "compiled beside", the session on a folder made
+without the opening, what it met compiled beside it, against the player's
+folder without, with how many modules were put in use while it ran; "time",
+the session with nothing held back against stock PCSX2 v2.9.198 built as its
+releases are, its VU thread on, drawn with Vulkan, the mean of two rounds in
+turns.
+
+| Game | Made in | Reaches | Behind | Held to stock | Compiled beside | Time against stock: run, CPU thread |
+|---|---|---|---|---|---|---|
+| Black (SLUS-21376) | 89 s | a film | 0 | the same | the same (2) | 1.08, 1.08 |
+| Destruction Derby Arenas (SCES-50781) | 53 s | a menu | 0 | the same | the same (2) | 1.01, 1.01 |
+| Disney/Pixar Finding Nemo (SLES-51755) | 100 s | play | 0 | the same | the same (4) | 0.89, 0.89 |
+| DOA 2 – Hardcore (SLUS-20071) | 111 s | play | 0 | the same | the same (3) | 0.94, 0.93 |
+| Dog's Life (SCES-51248) | 180 s | the card's question | 0 | registers | the same (2) | 1.03, 1.19 |
+| Enter the Matrix (SLES-51203) | 233 s | a menu | 0 | the same | the same (2) | 1.03, 1.03 |
+| Extermination (SCUS-97112) | 63 s | play | 0 | the same | the same (5) | 0.91, 0.95 |
+| FIFA 14 (SLES-55671) | 214 s | the card's question | 0 | the same | the same (3) | 1.06, 1.05 |
+| FIFA Street 2 (SLUS-21369) | 98 s | play | 0 | the same | the same (5) | 1.05, 1.05 |
+| Firefighter F.D. 18 (SLUS-20724) | 93 s | play | 0 | the same | the same (4) | 0.93, 0.94 |
+| Forbidden Siren (SCES-51920) | 85 s | a film | 0 | the same | the same (1) | 0.95, 0.94 |
+| Forbidden Siren 2 (SCES-53851) | 72 s | a menu | 0 | the same | the same (2) | 1.01, 1.01 |
+| God of War (SCES-53133) | 126 s | play | 0 | the same | the same (4) | 0.92, 1.02 |
+| God of War II (SCUS-97481) | 89 s | play | 0 | the same | the same (2) | 1.05, 1.09 |
+| Grand Theft Auto – Liberty City Stories (SLES-54135) | 154 s | play | 2 | the same | the same (4) | 0.96, 0.95 |
+| Hitman – Contracts (SLES-52132) | 307 s | a menu | 1 | the same | the same (2) | 1.03, 0.97 |
+| Manhunt (SLES-52023) | 300 s | the card's question | 0 | the same | the same (2) | 0.70, 0.69 |
+| Manhunt 2 (SLES-54819) | 151 s | play | 1 | the same | the same (4) | 1.01, 1.07 |
+| The Matrix – Path of Neo (SLUS-21273) | 284 s | play | 0 | the same | the same (4) | 1.03, 1.03 |
+| Max Payne 2 (SLUS-20814) | 144 s | a menu | 0 | the same | the same (3) | 1.15, 1.15 |
+| Need for Speed – Carbon (SLUS-21494) | 289 s | a menu | 2 | the same | the same (2) | 0.88, 0.81 |
+| Need for Speed – Most Wanted (SLUS-21351) | 390 s | a menu | 1 | the same | the same (3) | 0.94, 0.90 |
+| Need for Speed – Underground 2 (SLUS-21065) | 237 s | play | 2 | registers | the same (5) | 0.92, 0.92 |
+| Pro Evolution Soccer 2014 (SLES-55676) | 643 s | play | 0 | the same | the same (14) | 1.10, 1.09 |
+| Silent Hill – Shattered Memories (SLUS-21899) | 95 s | a menu | 0 | pictures | the same (3) | 1.01, 1.01 |
+| SoulCalibur II (SLUS-20643) | 58 s | the card's question | 0 | the same | the same (2) | 0.85, 0.84 |
+| The Suffering – Ties That Bind (SLUS-21189) | 199 s | play | 0 | the same | the same (5) | 0.98, 1.01 |
+| Tony Hawk's Pro Skater 4 (SLES-51130) | 214 s | play | 1 | registers | the same (5) | 1.03, 1.03 |
+| Tony Hawk's Underground 2 (SLES-52621) | 128 s | play | 0 | registers | the same (3) | 0.97, 0.99 |
+| WWE SmackDown! vs. RAW 2007 (SLUS-21427) | 118 s | a film | 0 | the same | the same (3) | 1.05, 1.04 |
+| WWE SmackDown! Here Comes the Pain (SLUS-20787) | 97 s | play | 1 | the same | the same (6) | 0.95, 0.95 |
+
+(Pro Evolution Soccer 2014's 643 s are 139 with the correction below.) The
+time against stock PCSX2: median 1.01, geometric mean 0.98, from 0.70
+(Manhunt) to 1.15 (Max Payne 2), 15 of the 31 under 1.00; 124 runs, the two
+rounds of a game within 0.02 of each other in 28 of them and at most 0.05
+apart. Nothing is slow at the console's pace: the 9,000 frames, 150 or 180
+seconds of the console's time, took at most 97 seconds (Hitman; Dog's Life
+89, every other game under 60). Nothing was interpreted in any compiled run
+(0.00% of the EE's cycles).
+
+**These folders are as a game's is before its first session of three
+minutes,** after which `ps2n-remake` compiles it again for how it is played
+(ADR 0045), and as the four games timed for each release are.
+So the eight slowest (those at 1.05 or more, and Dog's Life for its CPU
+thread) were compiled so on copies, by the folder's own `ps2n-remake` as the
+launcher starts it at a session's end, and timed again: stock PCSX2, the
+folder as it was, the folder compiled for play, in turns, two rounds, 48
+runs, each the session at every fingerprint. (Their sessions are 9,000
+frames, three minutes only at 50 frames a second: a copy at 60 was told that
+its session was long enough. The count and the two compiles took 145 to 325
+s; Pro Evolution Soccer 2014's 667 s have the function below in them.)
+
+| Game | As it was: run, CPU thread | Compiled for play: run, CPU thread |
+|---|---|---|
+| Black | 1.07, 1.07 | 0.99, 0.99 |
+| Dog's Life | 1.04, 1.21 | 0.99, 1.12 |
+| FIFA 14 | 1.04, 1.04 | 0.98, 0.98 |
+| FIFA Street 2 | 1.04, 1.05 | 0.98, 0.98 |
+| God of War II | 1.05, 1.09 | 0.98, 1.02 |
+| Max Payne 2 | 1.15, 1.15 | 1.13, 1.13 |
+| Pro Evolution Soccer 2014 | 1.09, 1.09 | 1.00, 1.01 |
+| WWE SmackDown! vs. RAW 2007 | 1.04, 1.04 | 0.96, 0.97 |
+| Geometric mean | 1.06 | 1.00 |
+
+Max Payne 2 is in the most exact mode of the EE's FPU, Full, which PCSX2's
+database gives 158 of its 12,911 releases (75 titles). Dog's Life waits at
+the memory card's question making some 25,000 system calls a frame, and
+its CPU thread works more than stock PCSX2's there either way.
+
+### What was found (2026-12-26)
+
+- **The five that are not the stock run in everything,** each traced to its
+  cause:
+  - **Silent Hill – Shattered Memories, its pictures from frame 3,000.** Two
+    runs of stock PCSX2 differ from each other there: the game draws a
+    video tape's noise over its picture, and PCSX2's software renderer on
+    several threads does not give it the same twice. With
+    `EmuCore/GS/extrathreads=0` two stock runs and the compiled one give one
+    picture, and the whole session is the same in everything.
+  - **Dog's Life, the FPU's registers at one sync point** (59,283,733):
+    `002D7508 abs.s $f0, $f12` of 7FFFFF7E or its negative; 7FFFFF7E here,
+    7F7FFFFF under stock (ADR 0005).
+  - **Need for Speed – Underground 2, the general registers at 29 sync
+    points in a row** (354,842 to 354,870): HI after `0013ADF8 div $a3, $v0`
+    with -5,898,240 and 360 in them, both known to PCSX2's recompiler: 0
+    here, -1 under stock (`recDIVconst`). In Phase 2's list of what the
+    fuzzing found in PCSX2; no game had shown it. It had first been put down
+    to the `max.s` and `min.s` the run's report counts, which write no
+    general register.
+  - **Tony Hawk's Pro Skater 4 and Tony Hawk's Underground 2, VU1's
+    registers.** The last word of vectors VU1 loads. It stayed with VU0, VU1
+    or both on PCSX2's VU recompiler, with PS2Native's VU interpreter and
+    with the BIOS interpreted; it went with PS2Native's EE interpreter, and
+    with `-call-sites off`. Of the 624 call targets the dispatcher had
+    remembered, leaving out one, `00144140`, made the run the stock one. Its
+    function called through one of the platform's own calling convention was
+    the stock run too, through one of compiled code's it was not: so a
+    register the platform gives back and compiled code does not, and that
+    function uses `xmm6` to `xmm15`. What read it were the unpack routines
+    PCSX2 makes as it starts, which take a zero from `xmm15` without
+    clearing it (the record has the mechanism).
+- **A function of 2,752,978 instructions** in Pro Evolution Soccer 2014's
+  opening: 11 MB of nops followed as one run, `ps2n-recomp`'s cut at 16,384
+  instructions not made for code that is followed. One file of 50 MB, 475 s
+  of one processor.
+- **The notice of new code** came up once in ten of the first sessions; in
+  seven of the ten at most 0.01% of any processor's work was interpreted
+  then, and the game was a little behind at a load. In the other three new
+  micro code was (5.9 to 48% of the VUs' blocks).
+- **A new folder's memory card** is not formatted, where the opening's are.
+
+### What was changed (2026-12-26)
+
+- **`ps2n-recomp`:** `followCode()` cuts functions as `buildFunctions()`
+  does, with a unit test.
+- **PCSX2's code** (`patches/pcsx2`, change 0008; on trial until the
+  maintainer's answer): the four unpack routines clear a register of their
+  own and take the zero from it.
+  With a check in the host's self-test that fills all sixteen registers and
+  calls each of the 64 routines.
+- **`New-FolderTwin`** (`scripts/windows/common.ps1`): a title with square
+  brackets, which PCSX2's database gives four of these games, was read as a
+  wildcard, and the folders a timing runs from lacked the launcher. No timing
+  uses it.
+
+### Checked (2026-12-26)
+
+- **Pro Evolution Soccer 2014** made again in 139 s where 643, and its first
+  session the same run with the modules of before and after: 48,003,632
+  event tests, F447B7219A079F5B.
+- **A piece that was cut runs as the function did,** in followed code too: a
+  throwaway recompiler cutting every function at 8 instructions made 166,266
+  functions of the test programs' 19,386, the longest 11 instructions where
+  8,236, and the 256 tests that hold their compiled code to stock PCSX2 at
+  every sync point, to the interpreter and to the expected output passed,
+  with those of programs that load or change their code, which require that
+  nothing is interpreted (`cut105.ps1`).
+- **Both Tony Hawk games' first sessions whole,** both sides with the change:
+  the same at every sync point, registers too, 15 pictures, 15 states of the
+  sound hardware. With the register cleared for the compiled game alone,
+  VU1's registers differed still at 6,769 and 60,560 sync points, where stock
+  PCSX2 had written a number of its own recompiler's.
+- **The self-test's check:** 64 of 64 right with the change, 64 of 64 wrong
+  without it. Its first form passed without it: the call was the function's
+  last act, and the compiler gave the registers back before it jumped.
+- **Every test of the four trees, with both corrections:** none failed, none
+  skipped, 1,883 and 1,965 on Windows, 1,883 and 1,964 inside WSL 2 (Ubuntu
+  22.04) on the development computer.
+- **The four timed sessions with the change to PCSX2's code, held to the
+  runtime without it** (`build\measure\same-78.ps1`, what every change to
+  PCSX2's code goes through): the same at every fingerprint of the whole
+  session; in their first 600 frames the same at every sync point, registers
+  too (Jak and Daxter's 1,779,893, Gran Turismo 3's 3,689,361, Agent Under
+  Fire's 4,923,422, Killzone's 3,831,931); and with PCSX2's VU thread on the
+  session at each of 167, 173 and 186 fingerprints (Agent Under Fire's runs
+  do not repeat with that thread on).
+- **The compile beside the game, in all 31:** each first session run again
+  from a folder made without the opening, so that what the game loads, its
+  micro code and its IOP's code were all new to it, and compiled beside it
+  and put in use while it ran: the same run as stock PCSX2's in every one.
+  106 compiles of what is run most and 46 of all the EE's code met, 157
+  modules put in use, none failed.
+
+### The maintainer's answers (2026-12-26)
+
+"1. Yes" to keeping it, committed and pushed, the record of their folders'
+update to ADR 0104's commit first, as a commit of its own; "2. Yes" to the
+change to PCSX2's code; "3. Yes" to the notice of new code only where at
+least 0.1% of the work is new code; "4. Yes" to formatted memory cards for
+new games; "5. Yes" to a sentence on the website and in the README; "6.
+Sure" to the two zipped games, unpacked, tried, the copies deleted; and "7.
+c": what comes next is the FPU's mode Full. The record has how they were
+read.
+
+### What is left (2026-12-26)
+
+- **The three things they said yes to and that are not in these commits:**
+  the notice's least share, formatted memory cards for new games, the two
+  zipped games.
+- **Not known:** whether any of the 31 can be played to its end; what they
+  do past their first two and a half minutes. 15 of them stopped at a menu,
+  a film or the memory card's question.
+- **Not tried:** any of the 31 on Linux.
+- **A run's report does not say how much stays interpreted** where code is
+  compiled beside the game: "interpreted, which ran N times" holds the runs
+  of blocks compiled later too (Tony Hawk's Pro Skater 4: "0 interpreted,
+  which ran 50,762,095 times").
+- **The measurement folder** `build\measure\sweep105`: three folders to most
+  games, their captures and logs; to delete at the maintainer's word, the
+  scripts, notes and logs kept.

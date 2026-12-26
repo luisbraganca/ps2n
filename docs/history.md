@@ -1601,3 +1601,26 @@ folders given it from the commit; a release not yet; and of what could come
 after, the vector units' run in Ratchet & Clank 2 first, "Hold it for now".
 docs/app-log.md, "What a level goes on to meet, compiled too, and what else
 ADR 0103 left (ADR 0104)".
+
+The same day the maintainer asked what to do next, and answered the
+recommendation with "Start on the 33 untried games" (ADR 0105). Thirteen
+games had been a small sample. 31 of the library's others, the two zipped
+ones left out, were made by the wizard with every default and run for their
+first two and a half minutes on scripted presses, in a window on a desktop
+nobody sees, and each of those sessions was run again against stock PCSX2.
+All 31 were made and ran; 26 were the stock run in everything, at every sync
+point. The other five were traced to an instruction or a routine each. The
+one that mattered was PCSX2's own: the routines that unpack data past the
+end of a vector unit's memory take a zero from a register they never clear,
+which PCSX2's recompiler seldom touches and a compiler fills, and both Tony
+Hawk games send millions of vectors that way. It was found by leaving out,
+one after another, the calls compiled code makes by itself, down to one
+function that builds a matrix. Pro Evolution Soccer 2014 runs through 11 MB
+of nops on its way to its code, and `ps2n-recomp` had made one function of
+them, nine minutes of a compiler's time; it now cuts code it follows as it
+cuts an executable's. With the compile beside the game all 31 were the
+stock run too. Against stock PCSX2 they took 1.01 times its time in the
+median, 0.70 to 1.15, as a game's folder is before its first long session;
+the eight slowest, compiled for how they are played as a folder is after
+it, went from 1.06 to 1.00. docs/app-log.md, "The games never tried,
+made and run, and what they showed corrected (ADR 0105)".

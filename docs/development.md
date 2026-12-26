@@ -161,10 +161,13 @@ second line which a runtime has, and a release's `licences` folder carries
 the patches. So in every other tree the tests' "stock" configurations run
 PCSX2 with PS2Native's changes: a change that would alter a result of a
 run is not one to carry this way without the maintainer's word on that
-too. Change 0005 is the one so far (ADR 0087): with it a VU0 micro program
+too. Three do so far. With change 0005 (ADR 0087) a VU0 micro program
 starts with the current status flags, as on the console, and the tests'
 "stock" configurations print the console's line where PCSX2 itself does
-not (`tests/ps2autotests-known-differences.cmake`).
+not (`tests/ps2autotests-known-differences.cmake`); with 0006 (ADR 0088) a
+masked unpack past the end of a VU's memory writes what its masks say; and
+with 0008 (ADR 0105) such an unpack writes zero as a vector's last word
+where PCSX2 writes what a register happened to hold.
 
 A change the session is trying, not yet decided, is a patch in a folder of
 its own in the build tree (`build\measure\pcsx2-trial\<set>`), given to a
@@ -1285,7 +1288,12 @@ Also
 `selftest/tables-and-semantics`: our instruction semantics
 against PCSX2's interpreter and recompiler (the FPU's and VU0's in each
 rounding and clamping mode PS2Native follows, and with the game fixes that
-change what they compute), and PS2Native's VU provider
+change what they compute), the routines PCSX2 makes as it starts for an
+`UNPACK` that runs past the end of a VU's memory, each called with numbers
+in every vector register (they pass with PS2Native's change 0008 to them,
+and fail without it: ADR 0105. A check made for a correction is run on the
+code without it too: this one passed there at first, its call made once
+the registers had been given back), and PS2Native's VU provider
 against PCSX2's VU recompiler on random micro programs
 (`host/selftest_vu.cpp`: 2,000 per VU in each of sixteen settings: the
 clamp modes None, Normal, Extra and Extra + Preserve Sign, the last two and

@@ -17,6 +17,7 @@ PCSX2's licence, the GNU General Public License, version 3 or later.
 | `0005-a-vu0-micro-program-starts-with-the-current-status-flags` | 2026-12-11 | `vu0DenormalizeMicroStatus` (`pcsx2/VU0micro.cpp`) shifts the status register left, as `mVUallocSFLAGd`, which it was taken from, does: a VU0 micro program starts with the current status flags, as on the console, where PCSX2 starts it without the six current flags and four of the six sticky ones. The maintainer reported the defect to PCSX2 (its issue 15185) and decided that its correction is carried here if the report had no reply in 30 days; it had none ([docs/adr/0087](../../docs/adr/0087-vu0-micro-programs-start-with-the-current-status-flags-the-correction-carried-after-30-days.md)). It alters a result of a run: the console-recorded `vu/lower/integer` prints the console's line with it. It goes when PCSX2's own code has the correction. |
 | `0006-a-masked-vif-unpack-reads-its-own-mask-tables` | 2026-12-11 | `VifUnpackSSE_Simple::doMaskWrite` (`pcsx2/x86/Vif_UnpackSSE.cpp`) reaches its three mask tables from `nVifMask` itself, where it counted from `nVifMask[2]` and so took the data mask and the write-protect mask from the 128 bytes before them: a masked `UNPACK` that would run past the end of a VU's memory, which the unpack routines PCSX2 makes at its start carry out, writes what its masks say. PCSX2's own correction, made after the maintainer reported the defect (its issue 15223), in PCSX2 since v2.9.204: the same line ([docs/adr/0088](../../docs/adr/0088-a-masked-vif-unpack-reads-its-own-mask-tables-pcsx2s-correction-carried.md)). It alters a result of a run: the console-recorded `dma/vif/stcycl` prints the console's output with it, in a runtime built with link-time optimization as in any other. It goes when PS2Native moves to v2.9.204 or a later one. |
 | `0007-the-gs-thread-spins-before-it-sleeps-for-vu1s-packet` | 2026-12-20 | Where the GS thread comes to VU1's packet before the VU thread has finished the program that makes it (`MTVUGSPacket`, `pcsx2/MTGS.cpp`), it tries the semaphore again every `ShortSpin`, for up to PCSX2's spin time `SPIN_TIME_NS` (50 µs), before it sleeps on it, as `WorkSema::WaitForWorkWithSpin` does where the software renderer's threads wait for their jobs; the GS thread's own wait for work does not spin. The VU thread's post after the program then mostly finds no thread asleep, and makes no call into the system to wake one. In Killzone's first fight with VU1 interpreted, the fight is 13.8% shorter uncapped, and at the console's pace the late frames of its first right turn go from seven a run to under one; the GS thread is more than twice as busy there, spinning where it slept ([docs/adr/0095](../../docs/adr/0095-less-processor-time-for-vu1s-interpreter-in-killzones-first-fight.md)). It changes nothing a game does or shows. |
+| `0008-pcsx2s-own-unpack-routines-take-the-zero-from-a-register-they-clear` | 2026-12-26 | The unpack routines PCSX2 makes as it starts (`VifUnpackSSE_Init`, `pcsx2/x86/Vif_UnpackSSE.cpp`), which carry out an `UNPACK` that would run past the end of a VU's memory, take the last word of a V2-32 or V3 vector from a register each of them clears (`xmm2`), where PCSX2's take it from `xmm15`, which nothing in them sets: the word written was whatever the code that ran before had left there. PCSX2's EE recompiler seldom comes to that register; code compiled of a game leaves the game's numbers in it, and in Tony Hawk's Pro Skater 4 and Tony Hawk's Underground 2, which unpack so all the time, VU1's registers differed from stock PCSX2's at up to 1.5 million sync points of a session ([docs/adr/0105](../../docs/adr/0105-the-games-never-tried-made-and-run-and-what-they-showed-corrected.md)). It alters a result of a run: such an `UNPACK` writes zero whatever the register held. The host's self-test holds the 64 routines to it. It goes when PCSX2's own code clears the register. |
 
 - **They are PS2Native's, not PCSX2's.** A run that is compared with stock
   PCSX2 for time is compared with PCSX2 built without them
@@ -25,14 +26,16 @@ PCSX2's licence, the GNU General Public License, version 3 or later.
   does. Such a change says so on a line of its own in its header, "Stock
   PCSX2's tree is built with it too.", which `cmake/ps2n-pcsx2-patches.cmake`
   reads: without it that tree would not build.
-- **Changes 0005 and 0006 alter a result of a run,** with the maintainer's
-  word on that too: a VU0 micro program starts with the current status flags,
-  and a masked unpack PCSX2's own routines carry out reads its own mask
-  tables. Held to the runtime without them, the four timed sessions were the
+- **Changes 0005, 0006 and 0008 alter a result of a run,** with the
+  maintainer's word on that too: a VU0 micro program starts with the current
+  status flags, a masked unpack PCSX2's own routines carry out reads its own
+  mask tables, and those routines write zero as the last word of a V2-32 or
+  V3 vector. Held to the runtime without them, the four timed sessions were the
   same at every fingerprint of the whole session, and in their first 600
   frames at every sync point in place and in time; with change 0005 only Jak
   and Daxter's VU0 registers differ, and with change 0006 nothing (docs/app-log.md,
-  2026-12-11). So the timings against PCSX2 built without them still compare
+  2026-12-11). With change 0008 nothing differs in them either (docs/app-log.md,
+  2026-12-26). So the timings against PCSX2 built without them still compare
   the same runs.
 - **Each is decided by the maintainer** before it is here
   ([docs/adr/0050](../../docs/adr/0050-pcsx2s-vu-thread-not-woken-where-it-is-not-in-use-ps2natives-first-change-to-pcsx2s-code.md)),

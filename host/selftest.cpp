@@ -28,6 +28,7 @@
 #include "pcsx2/Common.h"
 #include "pcsx2/R5900OpcodeTables.h"
 #include "pcsx2/VU.h"
+#include "pcsx2/Vif_Dynarec.h"
 
 #include "fmt/format.h"
 
@@ -1721,6 +1722,91 @@ namespace
 			std::size(kRows), options.random_words, disagreements.size());
 		return failures;
 	}
+
+	// ---- PCSX2's own unpack routines ----------------------------------------------------
+
+	// Calls one of them with numbers in all sixteen vector registers, as code
+	// compiled of a game leaves them (a matrix's four floats in each).
+	[[gnu::noinline]] void CallWithRegistersFull(nVifCall routine, void* dest, const void* source)
+	{
+		alignas(16) static const u32 kNumbers[4] = {0x3F800000u, 0x3EA1D423u, 0xBF72E052u, 0xB3321D57u};
+		__asm__ volatile(
+			"movaps %0, %%xmm0\n\tmovaps %0, %%xmm1\n\tmovaps %0, %%xmm2\n\tmovaps %0, %%xmm3\n\t"
+			"movaps %0, %%xmm4\n\tmovaps %0, %%xmm5\n\tmovaps %0, %%xmm6\n\tmovaps %0, %%xmm7\n\t"
+			"movaps %0, %%xmm8\n\tmovaps %0, %%xmm9\n\tmovaps %0, %%xmm10\n\tmovaps %0, %%xmm11\n\t"
+			"movaps %0, %%xmm12\n\tmovaps %0, %%xmm13\n\tmovaps %0, %%xmm14\n\tmovaps %0, %%xmm15"
+			:
+			: "m"(kNumbers)
+			: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13",
+			"xmm14", "xmm15");
+		routine(dest, source);
+		// (Something after the call: as the function's last act it would be a
+		// jump, made once the registers this platform has it keep for its
+		// caller, xmm6 to xmm15 on Windows, are given back.)
+		__asm__ volatile("" : : : "memory");
+	}
+
+	// The unpack routines PCSX2 makes as it starts (nVifUpk), which carry out an
+	// UNPACK that would run past the end of a VU's memory. V2-32 and the three V3
+	// formats write a vector's last word as zero, whatever the registers hold
+	// where they are called: PCSX2's own took it from xmm15, which they did not
+	// clear (patches/pcsx2, change 0008; docs/adr/0105). Every such routine:
+	// signed and unsigned, masked (with a mask that writes every word from the
+	// data) and not, for each of the four cycles.
+	int CheckUnpackRoutines()
+	{
+		struct Format
+		{
+			u32 type;
+			const char* name;
+			u32 data[4]; // what is unpacked
+			u32 sign[4], zero[4]; // the vector of it, signed and unsigned
+		};
+		static constexpr Format kFormats[] = {
+			{4, "V2-32", {0x91A2B3C4u, 0x15263748u, 0x59607182u, 0x93A4B5C6u}, {0x91A2B3C4u, 0x15263748u, 0x91A2B3C4u, 0},
+				{0x91A2B3C4u, 0x15263748u, 0x91A2B3C4u, 0}},
+			{8, "V3-32", {0x91A2B3C4u, 0x15263748u, 0x59607182u, 0x93A4B5C6u}, {0x91A2B3C4u, 0x15263748u, 0x59607182u, 0},
+				{0x91A2B3C4u, 0x15263748u, 0x59607182u, 0}},
+			{9, "V3-16", {0x1526B3C4u, 0x93A4B1C2u, 0x59607182u, 0x93A4B5C6u}, {0xFFFFB3C4u, 0x00001526u, 0xFFFFB1C2u, 0},
+				{0x0000B3C4u, 0x00001526u, 0x0000B1C2u, 0}},
+			{10, "V3-8", {0x93A215C4u, 0x15263748u, 0x59607182u, 0x93A4B5C6u}, {0xFFFFFFC4u, 0x00000015u, 0xFFFFFFA2u, 0},
+				{0x000000C4u, 0x00000015u, 0x000000A2u, 0}},
+		};
+
+		u32 masks[3][4][4];
+		static_assert(sizeof(masks) == sizeof(nVifMask));
+		std::memcpy(masks, nVifMask, sizeof(masks));
+		std::memset(nVifMask, 0, sizeof(masks));
+		std::memset(nVifMask[0], 0xFF, sizeof(nVifMask[0]));
+
+		int failures = 0;
+		u32 checked = 0;
+		for (const Format& format : kFormats)
+		{
+			for (u32 which = 0; which < 16; which++)
+			{
+				const u32 usn = which >> 3, mask = (which >> 2) & 1, cycle = which & 3;
+				alignas(16) u32 source[4];
+				alignas(16) u32 dest[4] = {0xCCCCCCCCu, 0xCCCCCCCCu, 0xCCCCCCCCu, 0xCCCCCCCCu};
+				std::memcpy(source, format.data, sizeof(source));
+				CallWithRegistersFull(nVifUpk[(usn * 32 + mask * 16 + format.type) * 4 + cycle], dest, source);
+				checked++;
+				const u32* const expected = usn ? format.zero : format.sign;
+				if (std::memcmp(dest, expected, sizeof(dest)) != 0)
+				{
+					if (failures++ < 8)
+						std::fprintf(stderr, "  UNPACK %s, %s, %s, cycle %u: %08x %08x %08x %08x, not %08x %08x %08x %08x\n", format.name,
+							usn ? "unsigned" : "signed", mask ? "masked" : "not masked", cycle, dest[0], dest[1], dest[2], dest[3],
+							expected[0], expected[1], expected[2], expected[3]);
+				}
+			}
+		}
+
+		std::memcpy(nVifMask, masks, sizeof(masks));
+		std::fprintf(stderr,
+			"selftest: PCSX2's own unpack routines with every register full: %u of the V2-32 and V3 ones, %d wrong\n", checked, failures);
+		return failures;
+	}
 } // namespace
 
 int ps2n::selftest::Run(const Options& options)
@@ -1741,6 +1827,7 @@ int ps2n::selftest::Run(const Options& options)
 		failures += CheckTables(options, rng);
 		failures += CheckSemantics(options, rng);
 		failures += CheckFpuLanes(options.interp_trials, rng);
+		failures += CheckUnpackRoutines();
 	}
 	if (!options.iop_only)
 		failures += CheckVuPrograms(options.vu_trials, options.vu_run, options.seed);

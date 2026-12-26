@@ -331,7 +331,11 @@ private:
     // its code and no section named, and nothing past its code starts a
     // function: the last function took in a megabyte of data (187,835 words).
     // No function of a game's own has come near the limit (Agent Under Fire's
-    // longest, 13,871 instructions). A piece begins after an unconditional
+    // longest, 13,871 instructions). Code that is followed is cut the same
+    // (followCode()): Pro Evolution Soccer 2014 runs through 11 MB of nops in
+    // memory on its way to its code, a page of them to a block, and that was
+    // one function of 2,752,978 instructions in a file of 50 MB, which the
+    // compiler took nine minutes over. A piece begins after an unconditional
     // jump or a return and its delay slot within kSplitSearch instructions of
     // the limit, or else at the limit, never in a delay slot; one piece runs
     // on into the next as any function whose end is not a jump does.
@@ -455,6 +459,10 @@ private:
         }
         prog_.functions = std::move(fns);
         prog_.exits.assign(exits_.begin(), exits_.end());
+        // (Code that was followed has functions too long as well: a run of
+        // reached instructions that nothing enters from elsewhere is one
+        // function, however long.)
+        splitLongFunctions();
     }
 
     // Whether the instruction before `a` goes on to it: reached by itself, or

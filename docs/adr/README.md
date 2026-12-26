@@ -22,7 +22,7 @@ The numbers are the records' own; each is in the list below.
 |---|---|
 | What PS2Native is, and on what | 0001 (the platforms), 0002 (the game's code compiled, PCSX2's core the machine), 0003 and 0006 (no recompiler for PS2 code in a game), 0007 (the BIOS's code compiled too), 0028 (Phase 4's design) |
 | What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected), 0087 (a defect of PCSX2's corrected in PS2Native after 30 days without a reply) |
-| PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run), 0088 (PCSX2's own correction of their report, from a version not followed, carried), 0095 (the GS thread spins before it sleeps for VU1's packet, PS2Native's seventh change to PCSX2's code) |
+| PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run), 0088 (PCSX2's own correction of their report, from a version not followed, carried), 0095 (the GS thread spins before it sleeps for VU1's packet, PS2Native's seventh change to PCSX2's code), 0105 (the unpack routines PCSX2 makes as it starts clear the register they take a zero from, PS2Native's eighth change to PCSX2's code) |
 | Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon), 0098 (tested games and setup) |
 | Commits, and sessions at work at once | 0018, 0020, 0021, 0086 |
 | AI agents: what they may do, and who answers for their work | 0010 (nothing a session writes is posted to PCSX2), 0020 (no reference to Claude in commit messages), 0086 (the default branch renamed away and back, for GitHub's list of contributors), 0067 (PS2Native's own `AGENTS.md`; no bug is ever blamed on AI) |
@@ -32,7 +32,7 @@ The numbers are the records' own; each is in the list below.
 | Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it), 0102 (new code no longer interpreted until the session ends or its player stops to compile it), 0103 (and compiled in a second or two where it took half a minute, or minutes on a slow computer), 0104 (what a level goes on to meet compiled too; two builds of one source are not one program: the 0.9% was the dispatcher as one build had it) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096, 0099, 0100 (PS2Native finds a newer release and installs it at its user's word; what a release keeps for the earlier ones), 0101 |
-| The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation) |
+| The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation), 0105 (31 games of the library never tried: made, run and held to stock PCSX2) |
 | How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
 
 ## In the order they were made
@@ -2108,3 +2108,49 @@ The numbers are the records' own; each is in the list below.
     and to what comes after (the session recommended measuring the vector
     units' run in Ratchet & Clank 2, and holding the dispatcher where it is
     fast) "Hold it for now": nothing is begun.
+- [ADR 0105](0105-the-games-never-tried-made-and-run-and-what-they-showed-corrected.md):
+  the maintainer's "Start on the 33 untried games" (2026-12-26), to the
+  session's recommendation when they asked what to do next.
+  - **31 of the library's games PS2Native had never run** (the other two are
+    zipped) made by its own wizard, every default accepted, and run for
+    their first 9,000 frames as a new player's first session, on scripted
+    presses; that session then run again against stock PCSX2. All 31 were
+    made and ran to the last frame; 22 kept the console's pace throughout,
+    9 had one or two slow moments at a load. 16 reached play, 8 a menu, 4
+    the memory card's question, 3 a film: whether any can be played to its
+    end is not known.
+  - **Held to stock PCSX2** at every sync point, 26 are the same in
+    everything, and the other five were traced: one is PCSX2's software
+    renderer on several threads, two are instructions where PS2Native
+    follows the console (Dog's Life's `abs.s`, Need for Speed –
+    Underground 2's `div` of two constants), and two are the next point.
+  - **PCSX2's unpack routines** for data that runs past the end of a vector
+    unit's memory take a zero from `xmm15` without clearing it. PCSX2's
+    recompiler seldom comes to that register; compiled code leaves the
+    game's numbers there. It changes the last word of vectors in both Tony
+    Hawk games. The correction is PS2Native's eighth change to PCSX2's code
+    and the third that alters a result, with a check in the host's
+    self-test: with it both games' sessions are the same at every sync
+    point.
+  - **`ps2n-recomp` cuts a function that is too long in code it follows
+    too:** Pro Evolution Soccer 2014's opening runs through 11 MB of nops,
+    which made one function of 2.75 million instructions and a compile of
+    nine minutes. Made in 139 s where 643.
+  - **With the compile beside the game** all 31 are the stock run too, none of
+    its 152 compiles failed. **Against stock PCSX2's time,** nothing held
+    back: median 1.01, 0.70 to 1.15, as a folder is before its first session
+    of three minutes; the eight slowest compiled for how they are played, as
+    a folder is after it, 1.00 where 1.06 (Max Payne 2, in the FPU's mode
+    Full, 1.13).
+  - **The maintainer's answers** (2026-12-26): "1. Yes" to keeping it,
+    committed and pushed, the record of their folders' update to ADR 0104's
+    commit as a commit of its own before it; "2. Yes" to the change to
+    PCSX2's code; "3. Yes" to the notice of new code only where at least
+    0.1% of the work is new code, which came up in 7 of the first sessions
+    with next to none; "4. Yes" to formatted memory cards in a new game's
+    folder; "5. Yes" to one sentence on the website and in the README; "6.
+    Sure" to unpacking the two zipped games, trying them and deleting the
+    copies; and to what comes after "c", the FPU's mode Full, where the
+    session had recommended taking the other 15 games into play. The third,
+    the fourth and the sixth are done after the commits, and shown to them
+    before they are committed.

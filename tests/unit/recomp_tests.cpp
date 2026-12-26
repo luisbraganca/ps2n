@@ -243,6 +243,44 @@ TEST_CASE(a_function_too_long_is_cut_into_pieces) {
     CHECK_EQ(stats.tails, size_t{1});
 }
 
+TEST_CASE(code_that_is_followed_is_cut_into_pieces_too) {
+    // 40,000 nops that a program runs through, a return after them, entered
+    // at their start and nowhere else (as Pro Evolution Soccer 2014 runs
+    // through 11 MB of them in memory): followed, they are one run of reached
+    // instructions, and three functions all the same, each run on into from
+    // the one before.
+    ElfFile::Piece piece{"sled", 0x00100000u, {}};
+    const auto put = [&piece](uint32_t w) {
+        for (int i = 0; i < 4; ++i) piece.bytes.push_back(static_cast<uint8_t>(w >> (8 * i)));
+    };
+    for (int i = 0; i < 40000 - 2; ++i) put(0);
+    put(0x03E00008u);   // jr $ra
+    put(0);
+    const ElfFile elf = ElfFile::fromPieces("sled", 0x00100000u, {piece});
+    Options o;
+    o.useSymbols = false;
+    o.followCode = true;
+    const Program prog = analyze(elf, o);
+    CHECK_EQ(prog.functions.size(), size_t{3});
+    if (prog.functions.size() != 3) return;
+    CHECK_EQ(prog.functions[0].start, 0x00100000u);
+    CHECK_EQ(prog.functions[0].end, 0x00100000u + 4 * 16384);
+    CHECK_EQ(prog.functions[1].start, prog.functions[0].end);
+    CHECK_EQ(prog.functions[1].end, prog.functions[1].start + 4 * 16384);
+    CHECK_EQ(prog.functions[2].start, prog.functions[1].end);
+    CHECK_EQ(prog.functions[2].end, 0x00100000u + 4 * 40000);
+    CHECK_EQ(prog.instructionCount, size_t{40000});
+
+    // PCSX2's recompiler ends a block at every page of 4 KB, so each piece
+    // begins a block, and a piece's last block ends where the next begins:
+    // it jumps there.
+    GenerateOptions options;
+    options.id = "test";
+    const std::string code = generate(prog, options);
+    CHECK_CONTAINS(code, "PS2N_JUMP(fn_00110000, 0x00110000u);");
+    CHECK_CONTAINS(code, "PS2N_JUMP(fn_00120000, 0x00120000u);");
+}
+
 TEST_CASE(a_function_that_ends_between_blocks_jumps_to_the_next) {
     const ElfFile elf = assemble(R"(
         .text

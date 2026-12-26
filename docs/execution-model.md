@@ -647,9 +647,15 @@ register here and on the console, and +0 under stock PCSX2 (the game log,
 step G4); in Jak and Daxter's session a `MAX.S` of +0 and -0 leaves +0
 here and -0 under stock PCSX2, which reaches a general register and VF02
 (ADR 0069; the host counted 442 such instructions in the session, place
-and time the same). The host counts how often the four instructions of
-that kind are given operands for which stock PCSX2 may leave something
-else, and says so after a run.
+and time the same); in Dog's Life an `ABS.S` of a word that is no number on
+a PC keeps its bits here and is clamped under stock PCSX2; and in Need for
+Speed – Underground 2 a `DIV` of two values PCSX2's recompiler knows, whose
+quotient is negative, leaves the remainder in HI here and -1 under stock
+PCSX2 (`recDIVconst`), until the next instruction that writes HI (ADR 0105).
+The host counts how often the four FPU instructions of that kind are given
+operands for which stock PCSX2 may leave something else, and says so after a
+run. It does not count such a `DIV`: a difference in the general registers
+is traced to its instruction, not put down to that count.
 
 ## Entering and leaving compiled code
 

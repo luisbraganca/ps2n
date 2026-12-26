@@ -1,0 +1,66 @@
+PS2Native's change to PCSX2 number 8: the unpack routines PCSX2 makes as it
+starts take the zero from a register they clear.
+
+Made on 2026-12-26 for PCSX2 v2.9.198, at the maintainer's word (docs/adr/0105
+in PS2Native's repository). It is PS2Native's own, not PCSX2's: PCSX2's source
+as PCSX2 released it is the submodule third_party/pcsx2, which this is applied
+to a copy of when PS2Native's runtime is built. Licence: PCSX2's,
+GPL-3.0-or-later.
+
+What it changes. pcsx2/x86/Vif_UnpackSSE.cpp, the unpack routines PCSX2 makes
+as it starts (VifUnpackSSE_Init, VifUnpackSSE_Simple), which carry out an
+UNPACK that would run past the end of a VU's memory (dVifUnpack,
+x86/Vif_Dynarec.cpp, falls back to them). Their V2-32, V3-32, V3-16 and V3-8
+routines write a vector's last word as zero ("zero last word - tested on
+ps2") by taking it from the base class's zero register, xmm15, which no
+instruction of theirs sets: the word written is the last word of whatever the
+code that ran before left in that register. With this the four routines take
+it from xmm2, which each clears first, as the routines PCSX2 makes for one
+UNPACK each clear theirs (VifUnpackSSE_Dynarec::CompileRoutine, needXmmZero).
+xmm15 they cannot clear: on Windows it is the caller's to keep. The other
+routines are byte for byte as they were.
+
+Why. What the register holds there is the code's that ran before. PCSX2's own
+EE recompiler takes the lowest free register and seldom comes to xmm15, so
+under it the word is mostly zero, and where it is not it is a number of the
+recompiler's own. Code a compiler made of a game's functions uses all
+sixteen: a function of Tony Hawk's Pro Skater 4 that builds a matrix leaves
+four floats there. That game and Tony Hawk's Underground 2 unpack past the
+end of VU1's memory all the time (millions of vectors in their first 9,000
+frames), and held to stock PCSX2 at every sync point VU1's registers differed
+at 200,737 sync points of the first and 1,545,965 of the second, and nothing
+else; with the register cleared for the compiled game alone, still at 6,769
+and 60,560, where stock PCSX2 had written a number of its own. With this
+change both write zero, and each game's first session is the same under
+PCSX2's recompilers and compiled, sync point by sync point.
+
+What it changes of a run: such an UNPACK writes zero as the last word
+whatever the register held, under PCSX2's own recompilers too. So it is not
+applied to the tree stock PCSX2 is timed on, and in every other tree the
+tests' "stock" configurations run with it. It goes when PCSX2's own code
+clears the register (its master of 2026-12-26 does not).
+--- a/pcsx2/x86/Vif_UnpackSSE.cpp
++++ b/pcsx2/x86/Vif_UnpackSSE.cpp
+@@ -326,6 +326,11 @@
+ 	usn       = usn_;
+ 	doMask    = domask_;
+ 	IsAligned = true;
++
++	// These routines take the zero from a register of their own, which
++	// nVifGen() clears where a routine reads it: xmm15, the base's, nothing
++	// here sets, and on Windows it is the caller's to keep.
++	zeroReg = xmm2;
+ }
+ 
+ void VifUnpackSSE_Simple::doMaskWrite(const xRegisterSSE& regX) const
+@@ -357,6 +362,10 @@
+ 			continue;
+ 
+ 		ucall = (nVifCall)xGetAlignedCallTarget();
++		// The V2-32 and V3 unpacks take a vector's last word from the zero
++		// register (as VifUnpackSSE_Dynarec::CompileRoutine()'s needXmmZero).
++		if (i == 4 || (i >= 8 && i <= 10))
++			xXOR.PS(xmm2, xmm2);
+ 		vpugen.xUnpack(i);
+ 		vpugen.xMovDest();
+ 		xRET();

@@ -311,7 +311,9 @@ function New-FolderTwin([string]$From, [string]$To, [string]$HostDir) {
         if ($relative -eq 'ps2n-host.exe' -or $relative -eq 'ps2n-host.pdb') { continue }
         $target = Join-Path $To $relative
         New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-        New-Item -ItemType HardLink -Path $target -Target $item.FullName | Out-Null
+        # (Escaped: -Target takes wildcards, and a game's title may have
+        # square brackets, as PCSX2's database gives some.)
+        New-Item -ItemType HardLink -Path $target -Target ([WildcardPattern]::Escape($item.FullName)) | Out-Null
         $count++
     }
     foreach ($file in 'ps2n-host.exe', 'ps2n-host.pdb') {

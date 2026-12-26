@@ -79,6 +79,9 @@ Ratchet & Clank 2 averaged 59.75 against 59.93 Hz in 67 minutes of play,
 with some slowdowns. These rates measure how fast the console runs.
 The game itself can draw fewer new pictures per second. See the
 [session records](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090).
+Another 31 games were made and run for their first two and a half minutes by
+a script, without a player, and are not counted here
+([what they showed](docs/app-log.md#the-games-never-tried-made-and-run-and-what-they-showed-corrected-adr-0105)).
 Other games are untried and may not work.
 
 - **Windows x64.** Everything measured was measured there, on Windows 11, on
@@ -177,7 +180,7 @@ or later ([LICENSE](LICENSE)). It builds on PCSX2 (GPL-3.0 or later,
 Copyright PCSX2 Dev Team), which is included as PCSX2 released it, as a
 submodule under `third_party/pcsx2`. PS2Native's own changes to PCSX2's code
 are the patches in [patches/pcsx2](patches/pcsx2/), each saying what it
-changes and why; 0.13 to 0.15 have all seven, 0.12 the first six, 0.8 to 0.11 the first four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
+changes and why; 0.13 to 0.15 have the first seven (the eighth is in no release yet), 0.12 the first six, 0.8 to 0.11 the first four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
 download's `licences` folder has the licence of everything in it, and where
 the source of each is.
 
