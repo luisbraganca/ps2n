@@ -145,8 +145,8 @@ As of 2026-12-25. This section is replaced when it changes, never added to.
       time stamp, where it is the same code).
   - **Their answers** (2026-12-25): kept, committed and pushed, the record
     of their folders' update to ADR 0102's commit as a commit of its own
-    before it; their folders to be given this commit's programs, by the
-    usual update, the version still 0.15; a release, 0.16, with both steps
+    before it; their folders given this commit's programs the same day, by
+    the usual update, the version still 0.15; a release, 0.16, with both steps
     "Not yet"; and a step of its own for what this one left, begun the same
     day in the working tree only: the 0.9% first, then the second reader's
     points (ADR 0103, "Checked"), `ps2n-remake --more` for the executable
@@ -316,13 +316,15 @@ As of 2026-12-25. This section is replaced when it changes, never added to.
   where that changes them gained nothing on games and were not kept (ADR
   0070).
 - **The maintainer's folders:** their PS2Native folders, on both systems, and
-  their eleven game folders have the programs of ADR 0102's commit,
-  `f6778a3`, since 2026-12-24, at the maintainer's word, ahead of a release:
-  the version they show is still 0.15, and the PS2Native folders are made
-  from the tree (`kit.ps1`, `kit.sh`), no longer a release's downloaded
-  files. Each game compiles what it meets beside itself from its next start
-  in a window. No game folder had anything to compile at that update, nor at
-  0.15's the same day; at 0.14's, the day before, each had compiled its EE
+  their eleven game folders have the programs of ADR 0103's commit,
+  `6226757`, since 2026-12-25 (ADR 0102's, `f6778a3`, the day before), at
+  the maintainer's word, ahead of a release: the version they show is still
+  0.15, and the PS2Native folders are made from the tree (`kit.ps1`,
+  `kit.sh`), no longer a release's downloaded files. Each game compiles what
+  it meets beside itself from its next start in a window, what it spends
+  its time in first. No game folder had anything to compile at either
+  update, nor at 0.15's on 2026-12-24; at 0.14's, the day before, each had
+  compiled its EE
   code again and been given its VU0 clamp mode in its `make.txt` (`extra` for
   both of Agent Under Fire's, `none` for Killzone's). Each links its IOP module
   in the order of its next session, at that session's

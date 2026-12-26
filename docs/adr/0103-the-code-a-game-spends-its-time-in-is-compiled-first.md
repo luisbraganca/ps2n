@@ -3,7 +3,7 @@
 - Date: 2026-12-24
 - Status: accepted. Worked on at the maintainer's word (their answers to ADR
   0102); built, checked and measured on copies; kept and committed at their
-  word on 2026-12-25, their folders to be given it from the commit, no
+  word on 2026-12-25, their folders given it from the commit, no
   release yet, and a step of its own begun for what it left ("What was put
   to the maintainer, and their answers"). How it is done is the session's
   choice, listed near the end for the maintainer to decide otherwise.
@@ -710,3 +710,28 @@ How they are read:
   PCSX2's VU thread; and the link that gives one of two programs. In the
   working tree only, measured on copies as this step was, and put to them
   before anything of it is committed.
+
+## Their folders given it (2026-12-25)
+
+After the commit (`6226757`), by the usual update (`update-games`;
+`build\measure\update-games-103.log`). The trial on copies of three of their
+folders had been made before they were asked ("Checked").
+
+- **Their eleven game folders** (`build\kit\games`), the PS2Native folder
+  made again from the commit, its runtime the tree's as it was put to them
+  (SHA-256 E2CCDD3E54D2: the build that was timed but for the lines four
+  comments moved): each "Made with another build of PS2Native 0.15. Brought
+  up to date (PS2Native 0.15), what its game is made with as it was.";
+  nothing to compile and nothing to link in any ("nothing new: the modules
+  have all the sessions met"); 900 frames of a session of each of the ten
+  that have one the session at 18 of 18 fingerprints (Resident Evil – Code:
+  Veronica X has none); asked again, each up to date and no file of its
+  root changed; every memory card the bytes it was. The six that count once
+  more after their next session of three minutes still do.
+- **Inside WSL:** the clone at the commit, its tree a release is made from
+  built again, and `build/PS2Native` made again from it; no games there. Its
+  runtime is built with Linux's profile of play as 0.15 has it, which lacks
+  the counts of what the two steps change.
+- **What they get:** the version shown is still 0.15. A game that meets new
+  code has what it spends its time in compiled a second or two later, and
+  the rest beside it as since ADR 0102's commit.
