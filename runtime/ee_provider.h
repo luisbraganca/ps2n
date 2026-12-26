@@ -57,6 +57,20 @@ namespace ps2n::ee
 	/// takes their place for every block it holds, when it comes.
 	uint32_t AddImages(const ImageInfo* const* images, size_t count, bool partial = false);
 
+	/// Of the images AddImages() put in use, for the run's report: how many are
+	/// in use, how many of them are of blocks compiled by themselves, and how
+	/// many of them have a function on one page of 4 KB at most and on
+	/// average (what an address that no image has, and a block that is to be
+	/// decided, are looked for in: docs/adr/0104).
+	struct AddedImages
+	{
+		size_t in_use = 0;
+		size_t of_blocks = 0;
+		size_t most_on_a_page = 0;
+		double on_a_page = 0.0;
+	};
+	AddedImages GetAddedImages();
+
 	/// For checks: `hook` is called once, at event test number `event_test` of
 	/// the run (the first is 1), before the core's event test: between two
 	/// blocks, the IOP between two of its own, where modules can be put in the
@@ -340,6 +354,7 @@ namespace ps2n::ee
 		uint32_t instructions = 0;
 		uint64_t ran = 0; // instructions the interpreter carried out of them since the counts began
 		uint64_t all = 0; // and all it carried out since
+		uint64_t cycles = 0; // the EE's cycles since the counts began
 	};
 	void MarkHot();
 	Hot TakeHot(double share, uint32_t most, double worth);

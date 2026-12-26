@@ -123,6 +123,11 @@ struct PlanStats
 };
 PlanStats Plans(int vu);
 
+/// How many plans VU `vu` has made so far (PlanStats::plans), kept beside the
+/// records: for a thread that asks while the unit's own is at work, which
+/// Plans() is not for (PCSX2's VU thread, where it carries VU1 out).
+uint64_t PlansMade(int vu);
+
 /// Writes the plans of both VUs that ran interpreted to `path`, for the
 /// recompiler (ps2n-recomp vu).
 bool WriteCapture(const char* path);

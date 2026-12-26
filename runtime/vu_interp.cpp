@@ -479,9 +479,12 @@ std::mutex s_hand_mutex;
 std::vector<PlanRecord*> s_made[2];
 std::vector<std::pair<PlanKey, BlockFn>> s_brought;
 std::atomic<bool> s_any_brought{false};
+// How many plans each unit has made (PlansMade), counted beside the records:
+// asked on the CPU thread while VU1's thread may be making one.
+std::atomic<uint64_t> s_plans_made[2];
 // The CPU thread's: the plans made and not given by TakeNew() yet.
 std::vector<PlanRecord*> s_untaken[2];
-void TakeBrought(int vu);
+void TakeBrought();
 
 constexpr uint32_t kWriteChunk = 128; // sixteen pairs
 
@@ -3093,6 +3096,7 @@ void MakeISteps(PlanRecord& record, int vu);
 // on the CPU thread. (A function of its own, as ListWithPlan().)
 [[gnu::noinline]] void NoteMade(int vu, PlanRecord* record)
 {
+	s_plans_made[vu].fetch_add(1, std::memory_order_relaxed);
 	if (record->fn)
 		return;
 	std::lock_guard lock(s_hand_mutex);
@@ -4227,8 +4231,13 @@ public:
 		if (!threaded && !(VU0.VI[REG_VPU_STAT].UL & (m_Idx ? 0x100u : 0x1u)))
 			return;
 		// What was compiled for VU1 while the game is played: taken here, by
-		// the thread that carries VU1 out (AddImages).
-		TakeBrought(m_Idx);
+		// the thread that carries VU1 out (AddImages), where anything was
+		// brought. (Asked here, of VU1 alone, and not in a function called at
+		// every run of either unit: this is carried out two million times a
+		// second where a game runs VU0 so often, a seventh of the CPU thread's
+		// work in Ratchet & Clank 2, and a call more in it is not for nothing.)
+		if (m_Idx && s_any_brought.load(std::memory_order_relaxed)) [[unlikely]]
+			TakeBrought();
 		if (!V.unsupported.empty())
 			return; // stopped at what it does not carry out
 		R.VI[REG_TPC].UL <<= 3;
@@ -4404,12 +4413,9 @@ void Bring(int vu, const PlanKey& key, BlockFn fn)
 }
 
 // What AddImages() brought for VU1, taken by the thread that carries VU1 out,
-// where a run of it begins. (A function of its own, called at every run of
-// either unit, so that Provider::Execute is the code it was.)
-[[gnu::noinline]] void TakeBrought(int vu)
+// where a run of it begins and something was brought (Provider::Execute).
+[[gnu::noinline]] void TakeBrought()
 {
-	if (!vu || !s_any_brought.load(std::memory_order_relaxed)) [[likely]]
-		return;
 	std::vector<std::pair<PlanKey, BlockFn>> brought;
 	{
 		std::lock_guard lock(s_hand_mutex);
@@ -4616,6 +4622,11 @@ bool WriteStepCounts(const char* path)
 size_t CompiledBlockCount(int vu)
 {
 	return s_compiled[vu ? 1 : 0].size();
+}
+
+uint64_t PlansMade(int vu)
+{
+	return s_plans_made[vu ? 1 : 0].load(std::memory_order_relaxed);
 }
 
 PlanStats Plans(int vu)

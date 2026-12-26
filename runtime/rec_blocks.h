@@ -94,6 +94,8 @@ namespace ps2n::ee::blocks
 		kMpegSkip = 1 << 8, // not run: v0 becomes 1 and the PC ra's, in one cycle (PCSX2's MPEG skip game fix)
 		kNewCode = 1 << 9, // for the provider: no compiled code was made from it (TakeHot() may give it)
 		kGivenHot = 1 << 10, // for the provider: TakeHot() gave it to a compile beside the game
+		kNotAlone = 1 << 11, // for the provider: memory gave no plain word of it when TakeHot() would have given it: it is
+		                     // left for the compile of all the code
 	};
 
 	// What the provider told compiled code about a block at one of its labels

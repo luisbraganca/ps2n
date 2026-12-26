@@ -313,6 +313,19 @@ as at its start. Late frames 3,010 where 944, the night's three times.
 **What it costs after a level is compiled.** In Ratchet & Clank 2 this
 step's CPU thread works 0.9% more than ADR 0102's once a level's code is
 compiled (above); Jak 3's first session shows nothing (+0.09% ± 0.07).
+
+*Corrected by [ADR 0104](0104-what-a-level-goes-on-to-meet-is-compiled-too-and-what-else-adr-0103-left.md)
+the same day: the 0.9% is the build that was timed, not the step. That
+build, which the maintainer's folders were given, is 0.7 to 0.9% slower in
+this game than five other builds of the same or nearly the same source, its
+own source built again with the profile of play counted a second time among
+them; what differs between the two in the code a game runs is a few
+instructions the compiler placed otherwise, in the dispatcher among others.
+And what a
+level compiled beside the game costs over one compiled beforehand, 2.2 to
+2.4% below, is the code the level goes on to meet, under the 1% that was
+worth a compile. What follows is as it was written.*
+
 Looked into on 2026-12-25, in that scene's last 80 s:
 
 - **Four sides in turns,** three rounds, the folder compiled beforehand with

@@ -1051,20 +1051,39 @@ then on compiled code carries out those it was made from.
     (`overlays::OfBlocks`). The recompiler compiles it as any overlay of which
     only some words are known; where its code leaves those words, compiled
     code leaves for the dispatcher. Its image is one of blocks compiled by
-    themselves (`ee::AddImages`' `partial`).
+    themselves (`ee::AddImages`' `partial`). All of the code such blocks are
+    of is compiled after them, and its image takes them over (below), but for
+    the few blocks a level goes on to meet once its code is compiled, taken
+    by a lesser measure while no compile of all the code runs or is owed
+    (docs/development.md; ADR 0104): those stay in their image of blocks,
+    each entered through the dispatcher.
   - **With each block, the one compiled code needs right after it.** A block
     that was cut short where another began, or that ends with a load compiled
     code does not expect to end one, runs compiled only where its image has a
     place to go on at (`CompiledCodeCanRun`): given alone it would be asked
     about at every run and interpreted all the same, and never given again.
     So the block that begins there is given with it, and so on for as many as
-    follow one another so (`WithWhatFollows`); one whose next is not formed
-    yet is left for the compile of all its code.
-  - A block is given once, and no more than a few times where one begins at
-    its address again and again (a program that writes its code anew). Where
-    its compile fails or is stopped it is for the next taking again
-    (`GiveBackHot`). The counts begin anew at every taking, so what is left
-    shows from there; and where the machine was begun anew since.
+    follow one another so (`WithWhatFollows`, `PlacesAfter`); one whose next
+    is not formed yet is left for the compile of all its code.
+  - A block is given once. Where one begins at its address again and again
+    (a program that writes its code anew), eight times, counted in a place
+    its address comes to (`s_hot_times`); those counts are halved for every
+    eight minutes of play that passed (2^37 of the EE's cycles,
+    `AgeHotTimes`), so that a session of hours whose levels load at the same
+    addresses goes on having its hot code compiled first, and begin anew
+    where the machine does. So code written anew and run hot without end is
+    given eight times and then four times in every eight minutes, each a
+    compile of a few blocks and a module that stays (ADR 0104). One that
+    would not be given takes no part in the choice: where it begins given
+    eight times, one cut short whose next is not formed (`FollowersFormed`),
+    or one that cannot be compiled by itself at all (`blocks::kNotAlone`):
+    memory gave no plain word of it when the overlay was made, or a block it
+    needs a place in after it is such a one. The overlay is made of the
+    others.
+    Where its compile fails or is stopped it is for the next taking again
+    (`GiveBackHot`). The blocks' own counts begin anew at every taking, so
+    what is left shows from there; and where the machine was begun anew
+    since.
 - **And what it gives for the compile of all of it,** between two frames, and
   only what it did not give before:
   - **The code the program loaded that nothing was compiled from**
@@ -1129,12 +1148,15 @@ then on compiled code carries out those it was made from.
   chooses), and every block that was given by itself and is run by an image of
   such blocks is decided anew where it is next asked about (`s_hot_given`; a
   block leaves that list once an image that is not one of blocks compiled by
-  themselves has it, or one asked about it and none held it), so that what
-  runs of that code is in one image, as it was in memory together. The image
-  is chosen by the words it holds, not by whether it can carry the block out
+  themselves has it; one that a label asked about before its image of blocks
+  came, and that was nobody's then, stays listed), so that what runs of that
+  code is in one image, as it was in memory together. The image is chosen by
+  the words it holds, not by whether it can carry the block out
   (`CompiledCodeCanRun`): a block cut short where code given at an earlier
   taking begins is taken by the image of all the code that has its words and
-  no place after them, and is interpreted from then on (left so; ADR 0103).
+  no place after them, and is interpreted from then on. Left so: in the 45 s
+  after Ratchet & Clank 2's first level is compiled that is 26 blocks and
+  20,048 instructions of 26.7 million interpreted (ADR 0104).
   Nor has it a record of the block starts it lacks
   (`InUse::added`): where a block had to be interpreted is noted of the other
   images (`RecordMissing`), as before it came, so that what the run counts as

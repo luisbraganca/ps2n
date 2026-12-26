@@ -2951,10 +2951,11 @@ namespace
 	// What is taken for the compile beside the game that comes first
 	// (compile_beside::Runner; docs/adr/0103): of the EE's code that no compiled
 	// code was made from, the blocks its interpreter spends its time in, as far
-	// as `most` instructions go; the plans of micro code and the shapes of the
-	// IOP's blocks met since it was last asked. CPU thread, between two frames,
-	// whatever PCSX2's VU thread does.
-	ps2n::host::compile_beside::Taken TakeNewCode(uint32_t most)
+	// as `most` instructions go, and none of them where they come to less than
+	// `worth` of the EE's cycles since the counts began; the plans of micro
+	// code and the shapes of the IOP's blocks met since it was last asked. CPU
+	// thread, between two frames, whatever PCSX2's VU thread does.
+	ps2n::host::compile_beside::Taken TakeNewCode(uint32_t most, double worth)
 	{
 		using Clock = std::chrono::steady_clock;
 		const auto since = [](Clock::time_point* from) {
@@ -2968,7 +2969,7 @@ namespace
 		auto hot = std::make_shared<ps2n::ee::Hot>();
 		if (s_options.ee == EEProvider::Ps2n)
 		{
-			*hot = ps2n::ee::TakeHot(ps2n::host::BesidePlan::kHotShare, most, ps2n::host::BesidePlan::kHotWorth);
+			*hot = ps2n::ee::TakeHot(ps2n::host::BesidePlan::kHotShare, most, worth);
 			// (None of them with a word memory gives plainly: nothing to compile.)
 			if (hot->overlay.entries.empty())
 				hot->blocks.clear();
@@ -2976,6 +2977,8 @@ namespace
 		taken.ee = hot->blocks.size();
 		taken.ee_instructions = hot->blocks.empty() ? 0 : hot->instructions;
 		taken.ee_part = hot->all && !hot->blocks.empty() ? static_cast<double>(hot->ran) / static_cast<double>(hot->all) : 0.0;
+		// (An instruction for a cycle, as TakeHot() holds them to `worth`.)
+		taken.ee_held = hot->cycles && !hot->blocks.empty() ? static_cast<double>(hot->ran) / static_cast<double>(hot->cycles) : 0.0;
 		taken.took_ee = since(&at);
 		std::function<bool(const char*)> vu, iop;
 		std::function<void()> vu_back, iop_back;
@@ -3212,7 +3215,14 @@ namespace
 		runner.folder = std::string(Path::GetDirectory(FileSystem::GetProgramPath()));
 		runner.met = MetNotCompiled;
 		runner.write_record = WritePausedRecord;
-		runner.put_in_place = [](const std::string& modules) { return SwapGameModules(modules); };
+		runner.put_in_place = [](const std::string& modules) {
+			if (!SwapGameModules(modules))
+				return false;
+			// (They hold all the session met: nothing that was being compiled
+			// beside the game when this compile stopped it is owed any more.)
+			ps2n::host::compile_beside::Replaced();
+			return true;
+		};
 		ps2n::host::compile_at_menu::Set(std::move(runner));
 	}
 
@@ -4028,6 +4038,15 @@ namespace
 						w.compiled, w.modules, w.ee, w.compiled ? w.seconds / w.compiled : 0.0, w.longest, w.taking, w.longest_taking, w.putting,
 						w.longest_putting, w.failed, w.failed ? ": " : "", w.why.c_str(), w.taken, static_cast<double>(w.bytes) / 1048576.0, w.nothing,
 						w.given_back);
+					if (s_options.ee == EEProvider::Ps2n)
+					{
+						const ps2n::ee::AddedImages added = ps2n::ee::GetAddedImages();
+						std::fprintf(stderr,
+							"ps2n-host: images of the EE's code put in use beside the others: %zu in use, %zu of them of blocks compiled by "
+							"themselves; on a page of 4 KB that has any, %.2f on average, %zu at most; of the takings that came first, %u "
+							"were of blocks a level went on to meet, taken by the lesser measure\n",
+							added.in_use, added.of_blocks, added.on_a_page, added.most_on_a_page, r.later);
+					}
 				}
 #endif
 				if (!s_options.marks.empty() && s_frames > 0)
@@ -5129,8 +5148,9 @@ void ps2n::host::OnGuestFrame()
 				met += ps2n::ee::GetStats().new_code;
 			for (int vu = 0; vu < 2; vu++)
 			{
+				// (Counted beside the plans: PCSX2's VU thread may be making one.)
 				if (s_options.vu_ps2n & (1u << vu))
-					met += ps2n::vu::Plans(vu).plans;
+					met += ps2n::vu::PlansMade(vu);
 			}
 			if (s_options.iop_ps2n)
 				met += ps2n::iop::GetStats().shapes;
@@ -5434,6 +5454,8 @@ static bool LoadGameModules()
 
 // The handles of the modules loaded while the machine runs (SwapGameModules).
 static std::vector<HMODULE> s_swapped_modules;
+// (Read on the threads that load what is compiled beside the game too, LoadMoreModule.)
+static std::mutex s_swapped_mutex;
 
 // The modules of compiled code in `directory`, loaded while the machine runs
 // and put in the place of those in use (PutModulesInPlace): a game's folder
@@ -5488,7 +5510,10 @@ static bool SwapGameModules(const std::string& directory)
 		if (!TakeGameModule(entry, shown, &lists))
 			return false;
 	}
-	s_swapped_modules.insert(s_swapped_modules.end(), loaded.begin(), loaded.end());
+	{
+		std::lock_guard lock(s_swapped_mutex);
+		s_swapped_modules.insert(s_swapped_modules.end(), loaded.begin(), loaded.end());
+	}
 	PutModulesInPlace(&s_swapped_lists.emplace_back(std::move(lists)));
 	return true;
 }
@@ -5518,11 +5543,18 @@ static ps2n::host::compile_beside::Loaded LoadMoreModule(const std::string& path
 	// Windows may answer with a module it has loaded already, of the same name,
 	// and every compile's are named alike: that is not the one asked for, and
 	// its code would be taken for in use where none of it is. (Those loaded so,
-	// under s_more_mutex; the others' lists do not change while it runs.)
+	// under s_more_mutex; those put in place of the ones in use, which the CPU
+	// thread may add to meanwhile, under s_swapped_mutex; the game's own do
+	// not change while it runs.)
 	static std::vector<HMODULE> s_more_modules;
 	const auto same = [module](HMODULE other) { return other == module; };
+	bool swapped;
+	{
+		std::lock_guard lock(s_swapped_mutex);
+		swapped = std::any_of(s_swapped_modules.begin(), s_swapped_modules.end(), same);
+	}
 	if (std::any_of(s_game_modules.begin(), s_game_modules.end(), [module](const auto& m) { return m.first == module; }) ||
-		std::any_of(s_swapped_modules.begin(), s_swapped_modules.end(), same) || std::any_of(s_more_modules.begin(), s_more_modules.end(), same))
+		swapped || std::any_of(s_more_modules.begin(), s_more_modules.end(), same))
 	{
 		*why = path + " came as a module loaded already, not as one of its own";
 		FreeLibrary(module);
@@ -5649,6 +5681,8 @@ static bool LoadGameModules()
 
 // The handles of the modules loaded while the machine runs (SwapGameModules).
 static std::vector<void*> s_swapped_modules;
+// (Read on the threads that load what is compiled beside the game too, LoadMoreModule.)
+static std::mutex s_swapped_mutex;
 
 // The modules of compiled code in `directory`, loaded while the machine runs
 // and put in the place of those in use, as on Windows. Each is bound whole when
@@ -5690,7 +5724,10 @@ static bool SwapGameModules(const std::string& directory)
 		if (!TakeGameModule(entry, path, &lists))
 			return false;
 	}
-	s_swapped_modules.insert(s_swapped_modules.end(), loaded.begin(), loaded.end());
+	{
+		std::lock_guard lock(s_swapped_mutex);
+		s_swapped_modules.insert(s_swapped_modules.end(), loaded.begin(), loaded.end());
+	}
 	PutModulesInPlace(&s_swapped_lists.emplace_back(std::move(lists)));
 	return true;
 }
@@ -5712,8 +5749,13 @@ static ps2n::host::compile_beside::Loaded LoadMoreModule(const std::string& path
 	// (As on Windows: one loaded already, answered for the one asked for.)
 	static std::vector<void*> s_more_modules;
 	const auto same = [module](void* other) { return other == module; };
+	bool swapped;
+	{
+		std::lock_guard lock(s_swapped_mutex);
+		swapped = std::any_of(s_swapped_modules.begin(), s_swapped_modules.end(), same);
+	}
 	if (std::any_of(s_game_modules.begin(), s_game_modules.end(), [module](const auto& m) { return m.first == module; }) ||
-		std::any_of(s_swapped_modules.begin(), s_swapped_modules.end(), same) || std::any_of(s_more_modules.begin(), s_more_modules.end(), same))
+		swapped || std::any_of(s_more_modules.begin(), s_more_modules.end(), same))
 	{
 		*why = path + " came as a module loaded already, not as one of its own";
 		dlclose(module);

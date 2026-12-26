@@ -556,6 +556,182 @@ TEST_CASE(beside_owes_all_of_the_code_once_blocks_of_it_were_compiled) {
     CHECK(!whole.Read(0.0, 0.0, 0.0, t0 + 39s + BesidePlan::kWholeNothingApart + 10s));
 }
 
+TEST_CASE(beside_takes_what_a_level_meets_later_where_no_other_compile_is_under_way) {
+    // The plan of the compiles that come first (docs/adr/0104): a thousandth
+    // of the EE's cycles is worth one where the compile of all the code met
+    // neither runs nor is owed.
+    BesidePlan first(BesidePlan::kApart, BesidePlan::kAgain, BesidePlan::kNothingApart, 0, BesidePlan::kWorthEeLater);
+    const double little = BesidePlan::kWorthEeLater;
+    // The other under way: not worth one, however long.
+    for (int i = 0; i < 100; i++)
+        CHECK(!first.Read(little, 0.0, 0.0, t0 + i * 500ms, false));
+    // The other idle: after the moment to settle.
+    CHECK(!first.Read(little, 0.0, 0.0, t0 + 60s, true));
+    CHECK(first.Read(little, 0.0, 0.0, t0 + 60s + BesidePlan::kSettle, true));
+    // Under that part: nothing.
+    BesidePlan other(BesidePlan::kApart, BesidePlan::kAgain, BesidePlan::kNothingApart, 0, BesidePlan::kWorthEeLater);
+    for (int i = 0; i < 100; i++)
+        CHECK(!other.Read(little * 0.99, 0.0, 0.0, t0 + i * 500ms, true));
+    // What is worth one by the first measure is, whatever the other does.
+    CHECK(!other.Read(BesidePlan::kWorthEe, 0.0, 0.0, t0 + 100s, false));
+    CHECK(other.Read(BesidePlan::kWorthEe, 0.0, 0.0, t0 + 100s + BesidePlan::kSettle, false));
+    // And a plan made without that part keeps the first measure, told the
+    // other is idle or not.
+    BesidePlan plain;
+    for (int i = 0; i < 100; i++)
+        CHECK(!plain.Read(BesidePlan::kWorthEe * 0.99, 0.0, 0.0, t0 + i * 500ms, true));
+}
+
+TEST_CASE(beside_begins_the_settling_of_what_comes_later_anew_where_the_other_compile_begins) {
+    BesidePlan first(BesidePlan::kApart, BesidePlan::kAgain, BesidePlan::kNothingApart, 0, BesidePlan::kWorthEeLater);
+    CHECK(!first.Read(0.002, 0.0, 0.0, t0, true));
+    CHECK(!first.Read(0.002, 0.0, 0.0, t0 + 1000ms, false));
+    CHECK(!first.Read(0.002, 0.0, 0.0, t0 + BesidePlan::kSettle, true));
+    CHECK(first.Read(0.002, 0.0, 0.0, t0 + BesidePlan::kSettle * 2, true));
+}
+
+TEST_CASE(beside_asks_less_of_what_is_given_where_the_lesser_measure_is_in_force) {
+    // By the lesser measure: the EE's part under what is worth a compile by
+    // the first, and the other kind of compile idle. A compile due by micro
+    // code while the other kind runs goes by the first, however little the
+    // EE's interpreter carries out.
+    CHECK(BesidePlan::Later(BesidePlan::kWorthEe * 0.99, true));
+    CHECK(BesidePlan::Later(0.0, true));
+    CHECK(!BesidePlan::Later(BesidePlan::kWorthEe, true));
+    CHECK(!BesidePlan::Later(0.5, true));
+    CHECK(!BesidePlan::Later(BesidePlan::kWorthEe * 0.99, false));
+    CHECK(!BesidePlan::Later(0.0, false));
+    CHECK(BesidePlan::HotWorth(false) == BesidePlan::kHotWorth);
+    CHECK(BesidePlan::HotWorth(true) == BesidePlan::kHotWorthLater);
+    // The same part of what is worth a compile, by either measure.
+    const double by_first = BesidePlan::kHotWorth / BesidePlan::kWorthEe;
+    const double by_later = BesidePlan::kHotWorthLater / BesidePlan::kWorthEeLater;
+    CHECK(by_first - by_later < 1e-9 && by_later - by_first < 1e-9);
+}
+
+TEST_CASE(beside_holds_a_taking_to_the_first_measure_by_what_it_holds) {
+    // The plan of the compiles that come first, as host/compile_beside.cpp has it.
+    BesidePlan first(BesidePlan::kApart, BesidePlan::kAgain, BesidePlan::kNothingApart, 0, BesidePlan::kWorthEeLater);
+    auto now = t0;
+    // A burst of new code, a sixth of the EE's cycles for half a second, and
+    // then a little: under the first measure before the moment to settle has
+    // passed, and still worth a compile by the lesser one, the other kind idle.
+    CHECK(!first.Read(0.16, 0.0, 0.0, now, true));
+    CHECK(first.Counts());
+    CHECK(!first.Read(0.006, 0.0, 0.0, now + 500ms, true));
+    CHECK(!first.Counts());
+    CHECK(!first.Read(0.006, 0.0, 0.0, now + 1s, true));
+    CHECK(first.Read(0.006, 0.0, 0.0, now + BesidePlan::kSettle, true));
+    CHECK(BesidePlan::Later(0.006, true));
+    // What it takes was counted from the burst's reading on: blocks that hold
+    // as much of the EE's cycles as the first measure asks of a taking are that
+    // measure's, and all of their code follows; a few that hold less are the
+    // lesser one's, after which nothing is owed.
+    CHECK(!BesidePlan::LesserTaking(true, 0.04));
+    CHECK(!BesidePlan::LesserTaking(true, BesidePlan::kHotWorth));
+    CHECK(BesidePlan::LesserTaking(true, 0.002));
+    CHECK(BesidePlan::LesserTaking(true, BesidePlan::kHotWorthLater));
+    // One due by the first measure is never a lesser one's.
+    CHECK(!BesidePlan::LesserTaking(false, 0.002));
+    // (While the other kind runs or is owed, such a burst is over by itself,
+    // as before.)
+    BesidePlan busy(BesidePlan::kApart, BesidePlan::kAgain, BesidePlan::kNothingApart, 0, BesidePlan::kWorthEeLater);
+    CHECK(!busy.Read(0.16, 0.0, 0.0, now, false));
+    CHECK(!busy.Read(0.006, 0.0, 0.0, now + 500ms, false));
+    CHECK(!busy.Read(0.006, 0.0, 0.0, now + BesidePlan::kSettle, false));
+    CHECK(!busy.Read(0.006, 0.0, 0.0, now + BesidePlan::kSettle + 2s, false));
+}
+
+TEST_CASE(beside_owed_one_does_not_wait_out_a_taking_of_nothing) {
+    // The plan of the compiles of all the code met.
+    BesidePlan whole(BesidePlan::kWholeApart, BesidePlan::Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings);
+    auto now = t0;
+    CHECK(!whole.Read(0.5, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
+    // Worth one all along and nothing to take, time after time: the next
+    // asking is more than a minute away.
+    for (int i = 0; i < 4; i++) {
+        CHECK(whole.Read(0.5, 0.0, 0.0, now));
+        whole.Nothing(now);
+        CHECK(!whole.Read(0.5, 0.0, 0.0, now));
+        now += BesidePlan::kWholeNothingApart * (1 << i);
+    }
+    CHECK(whole.Read(0.5, 0.0, 0.0, now));
+    whole.Nothing(now);
+    CHECK(!whole.Owes());
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now + 30s));
+    // Blocks of the code were compiled by themselves: all of it is owed, after
+    // the moment to settle and not after that wait.
+    whole.Owe();
+    CHECK(whole.Owes());
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now + 31s));
+    CHECK(whole.Read(0.0, 0.0, 0.0, now + 31s + BesidePlan::kSettle));
+    whole.Began();
+    CHECK(!whole.Owes());
+    // After one that ended, the time apart holds for one that is owed too.
+    whole.Ended(true, now + 40s);
+    whole.Owe();
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now + 40s));
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now + 40s + BesidePlan::kWholeApart - 1ms));
+    CHECK(whole.Read(0.0, 0.0, 0.0, now + 40s + BesidePlan::kWholeApart));
+}
+
+TEST_CASE(beside_owed_one_waits_out_the_time_after_a_failure) {
+    BesidePlan whole(BesidePlan::kWholeApart, BesidePlan::Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings);
+    auto now = t0;
+    whole.Owe();
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
+    CHECK(whole.Read(0.0, 0.0, 0.0, now));
+    whole.Began();
+    whole.Ended(false, now);
+    // It failed, and the blocks compiled by themselves still wait for it: owed
+    // again at once, and begun no sooner than after any failure.
+    whole.Owe();
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now));
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now + BesidePlan::kAfterFailure - 1ms));
+    CHECK(whole.Read(0.0, 0.0, 0.0, now + BesidePlan::kAfterFailure));
+}
+
+TEST_CASE(beside_is_idle_where_none_runs_and_none_that_will_begin_is_owed) {
+    BesidePlan whole(BesidePlan::kWholeApart, BesidePlan::Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings);
+    auto now = t0;
+    CHECK(whole.Idle());
+    // Owed, then under way: not idle until it has ended.
+    whole.Owe();
+    CHECK(!whole.Idle());
+    CHECK(!whole.Read(0.0, 0.0, 0.0, now));
+    now += BesidePlan::kSettle;
+    CHECK(whole.Read(0.0, 0.0, 0.0, now));
+    whole.Began();
+    CHECK(!whole.Owes());
+    CHECK(!whole.Idle());
+    whole.Ended(true, now);
+    CHECK(whole.Idle());
+    // Stopped from outside while one is owed: as a session begins.
+    whole.Owe();
+    whole.Stopped();
+    CHECK(!whole.Owes());
+    CHECK(whole.Idle());
+    // One that failed three times in a row is tried no more: owed, it holds
+    // nothing back, and never begins.
+    for (int i = 0; i < BesidePlan::kFailures; i++) {
+        CHECK(!whole.GaveUp());
+        whole.Owe();
+        CHECK(!whole.Idle());
+        CHECK(!whole.Read(0.0, 0.0, 0.0, now));
+        now += BesidePlan::kAfterFailure * (i + 1) + BesidePlan::kSettle;
+        CHECK(whole.Read(0.0, 0.0, 0.0, now));
+        whole.Began();
+        whole.Ended(false, now);
+    }
+    whole.Owe();
+    CHECK(whole.GaveUp());
+    CHECK(whole.Owes());
+    CHECK(whole.Idle());
+    CHECK(!whole.Read(0.5, 0.0, 0.0, now + 1h));
+}
+
 TEST_CASE(beside_gives_up_after_three_failures_in_a_row) {
     BesidePlan plan;
     auto now = t0;

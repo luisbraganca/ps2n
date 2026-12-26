@@ -1560,3 +1560,44 @@ with that cost as the record states it; their folders given it from the
 commit; a release not yet; and what was found and left a step of its own,
 begun at once. docs/app-log.md, "The code a game spends its time in, compiled
 first (ADR 0103)".
+
+**2026-12-25 to 26 (ADR 0104).** The step for what ADR 0103 left, begun the
+same day at the maintainer's word. The 0.9% that step seemed to cost once a level
+was compiled was not the step. The build that had been timed, and given to
+their folders, was 0.7 to 0.9% slower in Ratchet & Clank 2 than every other
+build of the same or nearly the same source, its own source built again from
+a second count of the profile among them. A first reading of that, that it
+was where the same code came to lie, went into the draft record and was then
+disproved: the program linked again with filler before its hot part ran as
+fast wherever that part began. Disassembled and compared, two builds from
+two counts of one profile turned out to differ in a few instructions at half
+a dozen places every time, and the slow build was the one of seven whose
+dispatcher had two small blocks in the other order. What a level compiled
+beside the game does cost over one compiled beforehand was counted instead:
+the code it goes on to meet, a few dozen blocks at a time, under the 1% that
+was worth a compile. So that is compiled too now, by a lesser measure, while
+no compile of all the code is under way. Two readers of the step found that
+a compile which was owed could be forgotten where the menu's compile was
+given up, and that a block could still be compiled by itself without the one
+it needs after it; both corrected. Then the check in a window found what
+neither they nor the gates had: in Gran Turismo 3's first minute a burst of
+new code was over before the plan had settled, and a thousand blocks of the
+menu's hot code were taken as a level's tail, with nothing to follow. A
+taking now goes by what it holds. The link that gave one of two programs was
+traced to the linker: it sorts the code by who calls whom, writes each
+piece's place down under its symbol's name in the order of its own memory,
+and PCSX2's two recompilers each have a function named `recReserve`.
+Timed against itself in one binary, the lesser measure takes half a percent
+off the CPU thread's work over a new level of Ratchet & Clank 2 and seven
+tenths in its settled part; that game's whole session of 67 minutes, run
+alone, showed nothing growing, with 69 images in use beside the folder's at
+its end. A first try at that, both builds at once beside two more games, had
+told the opposite, and was the two runs taking the same compile cores from
+each other. Every test passed on both systems, none skipped (1,965 and 1,883
+on Windows, 1,964 and 1,883 inside WSL), once the Linux tree had been freed
+of precompiled headers that Ubuntu's own update had made stale that
+afternoon. The maintainer's answers on 2026-12-26: kept and committed; their
+folders given it from the commit; a release not yet; and of what could come
+after, the vector units' run in Ratchet & Clank 2 first, "Hold it for now".
+docs/app-log.md, "What a level goes on to meet, compiled too, and what else
+ADR 0103 left (ADR 0104)".

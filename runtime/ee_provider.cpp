@@ -1838,12 +1838,46 @@ namespace
 	std::vector<u32> s_hot_given;
 	// How often a block was given, by where it begins: counted in a place its
 	// address comes to among 65,536, which a few other addresses may share (one
-	// of them is then given fewer times, no more). A run's: nothing begins the
-	// counts anew, so a place given eight times is left to the compile of all
-	// the code from then on.
+	// of them is then given fewer times, no more). A place given eight times
+	// is left to the compile of all the code; the counts are halved for every
+	// so many of the EE's cycles that passed (eight minutes of play at the
+	// console's pace), so that a session of hours, whose levels load at the
+	// same addresses, goes on having what it spends its time in compiled
+	// first, and begin anew where the machine does. So code a program writes
+	// anew again and again at one address, and runs hot each time, is given
+	// eight times and then four times more in every eight minutes; each is a
+	// compile of a few blocks and a module that stays (docs/adr/0104).
 	u8 s_hot_times[1u << 16];
+	constexpr u64 kHotTimesAge = u64{1} << 37;
+	u64 s_hot_times_aged = 0; // the EE's cycle the counts of givings are aged up to
 	u64 s_hot_cycle = 0;
 	u64 s_hot_interpreted = 0;
+
+	// The counts of givings, where the blocks' counts begin anew (MarkHot, which
+	// every taking ends with and the reading before a first taking calls):
+	// begun anew where the machine was since the last time (its cycles count
+	// from nothing again), halved once for each age that passed since.
+	void AgeHotTimes()
+	{
+		if (cpuRegs.cycle < s_hot_cycle)
+		{
+			std::memset(s_hot_times, 0, sizeof(s_hot_times));
+			s_hot_times_aged = cpuRegs.cycle;
+			return;
+		}
+		// (Aged up to a cycle of this machine's, no later than the counts began.)
+		const u64 ages = (cpuRegs.cycle - s_hot_times_aged) / kHotTimesAge;
+		if (ages == 0)
+			return;
+		if (ages >= 8)
+			std::memset(s_hot_times, 0, sizeof(s_hot_times));
+		else
+		{
+			for (u8& times : s_hot_times)
+				times = static_cast<u8>(times >> ages);
+		}
+		s_hot_times_aged += ages * kHotTimesAge;
+	}
 
 	// `block` is carried out for the first time since the counts began anew.
 	[[gnu::noinline]] void BeginHotCount(Block& block)
@@ -1854,12 +1888,13 @@ namespace
 	}
 
 	// `block` has come to what makes it one the interpreter spends its time in:
-	// listed, if a compile helps it (no compiled code was made from it, and it
-	// was not given to one before).
+	// listed, if a compile of it by itself helps it (no compiled code was made
+	// from it, it was not given to one before, and it is not one that cannot be
+	// compiled so, kNotAlone).
 	[[gnu::noinline]] void ListHot(Block& block)
 	{
 		block.hot_listed = s_hot_epoch;
-		if ((block.flags & blocks::kNewCode) && !(block.flags & blocks::kGivenHot) && s_hot_starts.size() < kMostListed)
+		if ((block.flags & blocks::kNewCode) && !(block.flags & (blocks::kGivenHot | blocks::kNotAlone)) && s_hot_starts.size() < kMostListed)
 			s_hot_starts.push_back(block.start);
 	}
 
@@ -3179,12 +3214,14 @@ uint32_t ps2n::ee::AddImages(const ImageInfo* const* images, size_t count, bool 
 			Block* const block = blocks::Find(start);
 			if (!block || block->start != start)
 				continue; // gone
-			if (block->owner && block->body != kBodyUnknown)
+			// (One that is nobody's, kBodyNone, was asked about by a label before
+			// the image of blocks it was given for came: that image takes it when
+			// it comes, and the block is still one given by itself. It stays
+			// listed, for the image of all its code that comes after.)
+			if (block->owner && block->body != kBodyUnknown && block->body != kBodyNone)
 			{
 				// Not with an image of blocks compiled by themselves: an image of
-				// all its code has it. (Or an image asked about it and none held
-				// it, kBodyNone: it is no longer listed either, and an image of
-				// blocks alone that takes it later keeps it.)
+				// all its code has it.
 				if (!s_partial.count(static_cast<const ImageInfo*>(block->owner)))
 					continue;
 				block->body = kBodyUnknown;
@@ -3197,6 +3234,31 @@ uint32_t ps2n::ee::AddImages(const ImageInfo* const* images, size_t count, bool 
 		s_hot_given.resize(kept);
 	}
 	return functions;
+}
+
+ps2n::ee::AddedImages ps2n::ee::GetAddedImages()
+{
+	AddedImages added;
+	for (const InUse& u : s_in_use)
+	{
+		if (!u.added)
+			continue;
+		added.in_use++;
+		if (s_partial.count(u.image))
+			added.of_blocks++;
+	}
+	size_t pages = 0, on_pages = 0;
+	for (const auto& [number, list] : s_outside_on_page)
+	{
+		const size_t here = static_cast<size_t>(std::count_if(list.begin(), list.end(), [](const Outside* o) { return o->added; }));
+		if (!here)
+			continue;
+		pages++;
+		on_pages += here;
+		added.most_on_a_page = std::max(added.most_on_a_page, here);
+	}
+	added.on_a_page = pages ? static_cast<double>(on_pages) / static_cast<double>(pages) : 0.0;
+	return added;
 }
 
 void ps2n::ee::SetEventTestHook(uint64_t event_test, void (*hook)())
@@ -3286,6 +3348,7 @@ uint64_t ps2n::ee::ops::fpu::console_followed[2] = {0, 0};
 
 void ps2n::ee::MarkHot()
 {
+	AgeHotTimes();
 	s_hot_epoch++;
 	s_hot_starts.clear();
 	s_hot_cycle = cpuRegs.cycle;
@@ -3294,21 +3357,13 @@ void ps2n::ee::MarkHot()
 
 namespace
 {
-// `block` and, after it, every block compiled code needs a place of its own in
-// to carry `block` out: where it was cut short, or after a load it ends with,
-// compiled code of an image runs it only where that image has a place to go on
-// at (CompiledCodeCanRun), which it has where the block that begins there is
-// compiled with it. Added to `given`, each once in a taking (Block::hot_taking).
-// False where one of them is not formed, or they go on too long: `block`
-// cannot be compiled by itself then, and is left for the compile of all the
-// code it is of.
-bool WithWhatFollows(Block& block, std::vector<Block*>& given, int depth)
+// Where compiled code needs a place of its own to go on at after `block`, to
+// carry it out (CompiledCodeCanRun): where it was cut short, and after a load
+// it ends with. Compiled code of an image runs the block only where that image
+// has those places, which it has where the blocks that begin there are compiled
+// with it. How many, at most two.
+int PlacesAfter(const Block& block, u32 after[2])
 {
-	if (block.hot_taking == s_hot_taking)
-		return true;
-	block.hot_taking = s_hot_taking;
-	given.push_back(&block);
-	u32 after[2];
 	int count = 0;
 	if (block.flags & blocks::kCutShort)
 		after[count++] = block.nominal_end;
@@ -3317,10 +3372,58 @@ bool WithWhatFollows(Block& block, std::vector<Block*>& given, int depth)
 		if ((step.info & blocks::kEndsBlock) && ps2n::r5900::isNarrowLoad(step.insn) && count < 2 && (count == 0 || after[0] != step.insn.addr + 4))
 			after[count++] = step.insn.addr + 4;
 	}
+	return count;
+}
+
+// `block` and, after it, every block compiled code needs a place of its own in
+// to carry `block` out (PlacesAfter). Added to `given`, each once in a taking
+// (Block::hot_taking). False where one of them is not formed, or they go on
+// too long: `block` cannot be compiled by itself then, and is left for the
+// compile of all the code it is of.
+bool WithWhatFollows(Block& block, std::vector<Block*>& given, int depth)
+{
+	if (block.hot_taking == s_hot_taking)
+		return true;
+	block.hot_taking = s_hot_taking;
+	given.push_back(&block);
+	u32 after[2];
+	const int count = PlacesAfter(block, after);
 	for (int i = 0; i < count; i++)
 	{
 		Block* const next = blocks::Find(after[i]);
+		// (After one that is in no overlay of blocks, kNotAlone: nor can this
+		// one be compiled by itself, then or later.)
+		if (next && next->start == after[i] && (next->flags & blocks::kNotAlone))
+		{
+			block.flags |= blocks::kNotAlone;
+			return false;
+		}
 		if (!next || next->start != after[i] || depth >= kMostFollowing || !WithWhatFollows(*next, given, depth + 1))
+			return false;
+	}
+	return true;
+}
+} // namespace
+
+namespace
+{
+// Whether `block` can be compiled by itself: what compiled code needs a place
+// in after it, and after that, is formed (as WithWhatFollows() finds it,
+// nothing taken). `seen`: those looked at already, each once.
+bool FollowersFormed(const Block& block, std::vector<const Block*>& seen, int depth)
+{
+	if (std::find(seen.begin(), seen.end(), &block) != seen.end())
+		return true;
+	// (One memory gave no plain word of is in no overlay of blocks.)
+	if (block.flags & blocks::kNotAlone)
+		return false;
+	seen.push_back(&block);
+	u32 after[2];
+	const int count = PlacesAfter(block, after);
+	for (int i = 0; i < count; i++)
+	{
+		const Block* const next = blocks::Find(after[i]);
+		if (!next || next->start != after[i] || depth >= kMostFollowing || !FollowersFormed(*next, seen, depth + 1))
 			return false;
 	}
 	return true;
@@ -3331,6 +3434,7 @@ ps2n::ee::Hot ps2n::ee::TakeHot(double share, uint32_t most, double worth)
 {
 	static std::vector<Block*> s_blocks;
 	static std::vector<ps2n::hot::Count> s_counts;
+	static std::vector<const Block*> s_seen;
 	s_blocks.clear();
 	s_counts.clear();
 	Hot hot;
@@ -3342,14 +3446,30 @@ ps2n::ee::Hot ps2n::ee::TakeHot(double share, uint32_t most, double worth)
 	}
 	hot.all = s_stats.interpreted - s_hot_interpreted;
 	const u64 cycles = cpuRegs.cycle - s_hot_cycle;
+	hot.cycles = cycles;
 	u64 listed = 0;
 	for (const u32 start : s_hot_starts)
 	{
 		// (One thrown away since, or compiled by other means, is not for this.)
 		Block* const block = blocks::Find(start);
 		if (!block || block->start != start || block->hot_epoch != s_hot_epoch || block->hot_listed != s_hot_epoch ||
-			(block->flags & (blocks::kNewCode | blocks::kGivenHot)) != blocks::kNewCode || (block->body != kBodyNone && block->body != kBodyUnknown))
+			(block->flags & (blocks::kNewCode | blocks::kGivenHot | blocks::kNotAlone)) != blocks::kNewCode ||
+			(block->body != kBodyNone && block->body != kBodyUnknown))
 			continue;
+		// (Nor one that would not be given: where it begins was given too often,
+		// or it was cut short and what follows it is not formed. It takes no
+		// part of what a compile may be given, and none of what makes a compile
+		// worth it. What follows a load that ends a block is looked for only
+		// once the block is chosen, WithWhatFollows(): that asks every step of
+		// a block, and thousands are listed where a level begins.)
+		if (s_hot_times[(block->start >> 2) & 0xFFFFu] >= kMostTimesGiven)
+			continue;
+		if (block->flags & blocks::kCutShort)
+		{
+			s_seen.clear();
+			if (!FollowersFormed(*block, s_seen, 0))
+				continue;
+		}
 		s_blocks.push_back(block);
 		s_counts.push_back({block->hot_ran, block->size});
 		listed += block->hot_ran;
@@ -3358,8 +3478,10 @@ ps2n::ee::Hot ps2n::ee::TakeHot(double share, uint32_t most, double worth)
 	if (listed != 0 && static_cast<double>(listed) >= worth * static_cast<double>(cycles))
 	{
 		static std::vector<Block*> s_given;
+		static std::vector<Block*> s_chosen;
 		std::vector<Block*>& given = s_given;
 		given.clear();
+		s_chosen.clear();
 		// (0 is no taking's: a block formed since has it.)
 		if (++s_hot_taking == 0)
 			s_hot_taking = 1;
@@ -3371,8 +3493,7 @@ ps2n::ee::Hot ps2n::ee::TakeHot(double share, uint32_t most, double worth)
 				hot.ran += block.hot_ran; // given with one before it, which it follows
 				continue;
 			}
-			u8& times = s_hot_times[(block.start >> 2) & 0xFFFFu];
-			if (times >= kMostTimesGiven)
+			if (s_hot_times[(block.start >> 2) & 0xFFFFu] >= kMostTimesGiven)
 				continue;
 			const size_t before = given.size();
 			if (!WithWhatFollows(block, given, 0))
@@ -3382,24 +3503,63 @@ ps2n::ee::Hot ps2n::ee::TakeHot(double share, uint32_t most, double worth)
 				given.resize(before);
 				continue;
 			}
-			times++;
+			s_chosen.push_back(&block);
 			hot.ran += block.hot_ran;
 		}
+		// The overlay of them. One of which memory gave no plain word is not in
+		// it, and then neither may one be that needs a place after it in such a
+		// block: its compiled code could not be entered (CompiledCodeCanRun).
+		// Those are the compile of all the code's, and not listed again
+		// (kNotAlone); the overlay is made of what is left.
 		std::vector<std::pair<u32, u32>> ranges;
-		ranges.reserve(given.size());
-		for (const Block* const block : given)
-			ranges.push_back({block->start, std::max(block->nominal_end, block->start + block->size * 4)});
-		hot.overlay = overlays::OfBlocks(std::move(ranges));
-		// Given: those the overlay has (one of which memory gave no plain word is
-		// not in it).
+		for (;;)
+		{
+			ranges.clear();
+			ranges.reserve(given.size());
+			for (const Block* const block : given)
+				ranges.push_back({block->start, std::max(block->nominal_end, block->start + block->size * 4)});
+			hot.overlay = overlays::OfBlocks(std::move(ranges));
+			if (hot.overlay.entries.size() == given.size())
+				break;
+			for (bool more = true; more;)
+			{
+				more = false;
+				for (Block* const block : given)
+				{
+					if (block->flags & blocks::kNotAlone)
+						continue;
+					bool out = !std::binary_search(hot.overlay.entries.begin(), hot.overlay.entries.end(), block->start);
+					u32 after[2];
+					const int count = out ? 0 : PlacesAfter(*block, after);
+					for (int i = 0; i < count; i++)
+					{
+						const Block* const next = blocks::Find(after[i]);
+						out = out || !next || next->start != after[i] || (next->flags & blocks::kNotAlone);
+					}
+					if (out)
+					{
+						block->flags |= blocks::kNotAlone;
+						more = true;
+					}
+				}
+			}
+			std::erase_if(given, [](const Block* block) { return (block->flags & blocks::kNotAlone) != 0; });
+		}
 		for (Block* const block : given)
 		{
-			if (!std::binary_search(hot.overlay.entries.begin(), hot.overlay.entries.end(), block->start))
-				continue;
 			block->flags |= blocks::kGivenHot;
 			s_hot_given.push_back(block->start);
 			hot.blocks.push_back(block->start);
 			hot.instructions += block->size;
+		}
+		// (Counted as given where it is, and as part of what the taking holds.)
+		for (const Block* const block : s_chosen)
+		{
+			u8& times = s_hot_times[(block->start >> 2) & 0xFFFFu];
+			if (!(block->flags & blocks::kGivenHot))
+				hot.ran -= std::min(hot.ran, block->hot_ran);
+			else if (times < 0xFF)
+				times++;
 		}
 	}
 	// What is left shows in the counts from here.

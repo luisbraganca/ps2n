@@ -47,6 +47,12 @@ namespace ps2n::host::compile_beside
 		bool s_set = false;
 		std::vector<uint32_t> s_processors; // those a compile is kept to
 		uint32_t s_number = 0; // of the compiles begun, either kind
+		// When both were stopped (Stop()), a compile of all the code met was
+		// under way or owed, or blocks were being compiled by themselves that
+		// one was to follow: owed again at the next reading, unless what
+		// stopped them has put modules of all the session met in the place of
+		// those in use meanwhile (Replaced()). CPU thread.
+		bool s_owed_when_stopped = false;
 
 		// One compile: what the CPU thread hands to the other thread, and what
 		// that gives back.
@@ -102,6 +108,13 @@ namespace ps2n::host::compile_beside
 			size_t pieces[3] = {};
 			size_t instructions = 0; // in the EE's blocks of it
 			uint32_t put = 0; // modules of it put in use
+			// Due by the lesser measure, if by the EE's part at all
+			// (BesidePlan::Later), as the last reading had it; and whether the
+			// one under way is a taking of that measure's
+			// (BesidePlan::LesserTaking): what a level went on to meet, a few
+			// dozen blocks, after which no compile of all the code met is owed.
+			bool due_later = false;
+			bool later = false;
 
 			Lane(bool is_whole, BesidePlan a_plan)
 				: whole(is_whole)
@@ -118,7 +131,7 @@ namespace ps2n::host::compile_beside
 				back = nullptr;
 			}
 		};
-		Lane s_first{false, BesidePlan()};
+		Lane s_first{false, BesidePlan(BesidePlan::kApart, BesidePlan::kAgain, BesidePlan::kNothingApart, 0, BesidePlan::kWorthEeLater)};
 		Lane s_whole{true, BesidePlan(BesidePlan::kWholeApart, Clock::duration::zero(), BesidePlan::kWholeNothingApart, BesidePlan::kNothingDoublings)};
 
 		// While the compile that comes first runs, this file is there (the game's
@@ -347,7 +360,8 @@ namespace ps2n::host::compile_beside
 			const double ee = lane.due_parts[0], iop = lane.due_parts[1], vu = lane.due_parts[2];
 			const Clock::time_point began = Clock::now();
 			Job job;
-			job.taken = lane.whole ? s_runner.take_whole() : s_runner.take(BesidePlan::kHotToAProcessor * static_cast<uint32_t>(s_processors.size()));
+			job.taken = lane.whole ? s_runner.take_whole() :
+								 s_runner.take(BesidePlan::kHotToAProcessor * static_cast<uint32_t>(s_processors.size()), BesidePlan::HotWorth(lane.due_later));
 			const double taking = MillisecondsSince(began);
 			lane.report.taking += taking;
 			lane.report.longest_taking = std::max(lane.report.longest_taking, taking);
@@ -371,6 +385,11 @@ namespace ps2n::host::compile_beside
 			lane.pieces[1] = job.taken.vu;
 			lane.pieces[2] = job.taken.iop;
 			lane.instructions = job.taken.ee_instructions;
+			lane.later = !lane.whole && BesidePlan::LesserTaking(lane.due_later, job.taken.ee_held);
+			// (Counted where it holds blocks of the EE's code: one due by the
+			// micro code's or the IOP's part alone goes by no lesser measure.)
+			if (lane.later)
+				lane.report.later += static_cast<uint32_t>(lane.pieces[0] != 0);
 			job.folder = Path::Combine(Path::Combine(s_runner.folder, "work"), "more-" + Now() + "-" + std::to_string(++s_number));
 			if (lane.whole)
 			{
@@ -402,11 +421,16 @@ namespace ps2n::host::compile_beside
 		}
 
 		// A frame's end for one lane: what is due taken, what was compiled since
-		// put in use, the end of its compile noted.
-		unsigned FrameOf(Lane& lane, uint32_t frame, Clock::time_point played, bool may_take)
+		// put in use, the end of its compile noted. `work`: no taking and no
+		// putting in use was done at this frame's end yet; one of them is, at
+		// most, each being the CPU thread's time between two frames.
+		unsigned FrameOf(Lane& lane, uint32_t frame, Clock::time_point played, bool* work)
 		{
-			if (lane.due && !lane.plan.Running() && may_take)
+			if (lane.due && !lane.plan.Running() && *work)
+			{
 				Take(lane, frame, played);
+				*work = false;
+			}
 			if (!lane.plan.Running())
 				return 0;
 			unsigned did = 0;
@@ -414,24 +438,33 @@ namespace ps2n::host::compile_beside
 			// (Before the modules of it are looked for: one said after this is then
 			// taken at the next frame, the job's end with it.)
 			const bool ended = lane.done.load(std::memory_order_acquire);
-			if (lane.any_ready.exchange(false, std::memory_order_acq_rel))
+			bool left = false; // modules of it loaded and not yet in use
+			if (lane.any_ready.load(std::memory_order_acquire))
 			{
-				std::vector<Ready> ready;
+				std::optional<Ready> module;
 				{
 					std::lock_guard lock(lane.ready_mutex);
-					ready.swap(lane.ready);
+					if (*work && !lane.ready.empty())
+					{
+						module = std::move(lane.ready.front());
+						lane.ready.erase(lane.ready.begin());
+					}
+					left = !lane.ready.empty();
+					if (!left)
+						lane.any_ready.store(false, std::memory_order_release);
 				}
-				for (Ready& module : ready)
+				if (module)
 				{
+					*work = false;
 					const Clock::time_point began = Clock::now();
-					module.put();
+					module->put();
 					const double putting = MillisecondsSince(began);
 					const double seconds = MillisecondsSince(lane.began) / 1000.0;
 					report.modules++;
-					report.bytes += module.bytes;
+					report.bytes += module->bytes;
 					// (The most code a session may be given counts for both.)
-					s_first.plan.Loaded(module.bytes);
-					s_whole.plan.Loaded(module.bytes);
+					s_first.plan.Loaded(module->bytes);
+					s_whole.plan.Loaded(module->bytes);
 					report.putting += putting;
 					report.longest_putting = std::max(report.longest_putting, putting);
 					if (lane.put++ == 0)
@@ -445,7 +478,8 @@ namespace ps2n::host::compile_beside
 					did |= kPut;
 				}
 			}
-			if (!ended)
+			// (Its end is noted once all it made is in use.)
+			if (!ended || left)
 				return did;
 			lane.done.store(false);
 			const Result result = std::exchange(lane.result, Result());
@@ -455,6 +489,10 @@ namespace ps2n::host::compile_beside
 				// it that is in use has its part compiled, which is then left out.)
 				lane.GiveBack();
 				lane.plan.Ended(false, played);
+				// (All of the code is still to come, blocks of it may wait for
+				// it: owed, after the time a failure leaves.)
+				if (lane.whole)
+					lane.plan.Owe();
 				report.failed++;
 				report.why = result.why;
 				std::fprintf(stderr, "ps2n-host: frame %u: not compiled beside the game: %s%s\n", frame, result.why.c_str(),
@@ -477,8 +515,11 @@ namespace ps2n::host::compile_beside
 			report.longest = std::max(report.longest, seconds);
 			lane.plan.Ended(true, played);
 			// Blocks of the EE's code were compiled by themselves: all of the code
-			// they are of is to follow, whatever the readings say by then.
-			if (!lane.whole && lane.pieces[0])
+			// they are of is to follow, whatever the readings say by then. Not
+			// after the few a level went on to meet: all the code met since is
+			// then mostly code that runs seldom, a compile of which costs the
+			// game more than the blocks it would take over gain by it.
+			if (!lane.whole && lane.pieces[0] && !lane.later)
 				s_whole.plan.Owe();
 			return did | kEnded | (lane.whole ? kEndedWhole : 0);
 		}
@@ -486,9 +527,8 @@ namespace ps2n::host::compile_beside
 		void StopLane(Lane& lane)
 		{
 			lane.due = false;
-			if (!lane.thread.joinable())
-				return;
-			if (lane.plan.Running())
+			const bool running = lane.plan.Running();
+			if (running)
 			{
 				lane.stop.store(true);
 				lane.done.wait(false, std::memory_order_acquire);
@@ -500,13 +540,18 @@ namespace ps2n::host::compile_beside
 					lane.ready.clear();
 				}
 				lane.any_ready.store(false);
-				lane.plan.Stopped();
-				// (What it was made from is not compiled: for the next to take, or
-				// for the compile at the menu that stops this one.)
-				lane.GiveBack();
 			}
-			// (One that was not compiling keeps its plan as it is: what it waits
-			// for, and the compile it owes, are still there afterwards.)
+			// What comes after begins as a session does, whether it was compiling
+			// or not: what it waited for was of the session as it was. (A compile
+			// of all the code that was owed is owed again where the compile at
+			// the menu did not bring all of it: Stop(), Read().)
+			lane.plan.Stopped();
+			// (What it was made from is not compiled: for the next to take, or
+			// for the compile at the menu that stops this one.)
+			if (running)
+				lane.GiveBack();
+			if (!lane.thread.joinable())
+				return;
 			{
 				std::lock_guard lock(lane.mutex);
 				lane.quit = true;
@@ -561,14 +606,23 @@ namespace ps2n::host::compile_beside
 	{
 		if (!s_set)
 			return;
-		// What the interpreters spend their time in, first.
-		s_first.due = s_first.plan.Read(ee, iop, vu, played);
+		// (The game goes on after both were stopped, and nothing took the place
+		// of the modules in use: what was owed then still is.)
+		if (std::exchange(s_owed_when_stopped, false))
+			s_whole.plan.Owe();
+		// What the interpreters spend their time in, first: where no compile of
+		// all the code met runs or is owed, also the little that a level goes on
+		// to meet after its code is compiled (BesidePlan::kWorthEeLater,
+		// BesidePlan::Idle).
+		const bool other_idle = s_whole.plan.Idle();
+		s_first.due = s_first.plan.Read(ee, iop, vu, played, other_idle);
+		s_first.due_later = BesidePlan::Later(ee, other_idle);
 		// (The first reading worth one: what the EE's interpreter spends its time
 		// in is counted from here.)
 		if (s_first.plan.Counts() && s_runner.mark)
 			s_runner.mark();
 		// And all of the EE's code met, where its interpreter is what is worth it,
-		// or blocks of it were compiled by themselves since.
+		// or blocks of it were compiled by themselves since by the first measure.
 		s_whole.due = s_whole.plan.Read(ee, 0.0, 0.0, played);
 		for (Lane* const lane : {&s_first, &s_whole})
 		{
@@ -583,16 +637,27 @@ namespace ps2n::host::compile_beside
 	{
 		if (!s_set)
 			return 0;
-		// (Where both are due, the second's code is taken a frame after the
-		// first's: each taking is the CPU thread's time between two frames.)
-		const bool first_takes = s_first.due && !s_first.plan.Running();
-		return FrameOf(s_first, frame, played, true) | FrameOf(s_whole, frame, played, !first_takes);
+		// One taking or one putting in use at a frame's end, the first kind's
+		// before the other's: each is the CPU thread's time between two frames,
+		// and what is left is done at the next.
+		bool work = true;
+		const unsigned first = FrameOf(s_first, frame, played, &work);
+		return first | FrameOf(s_whole, frame, played, &work);
 	}
 
 	void Stop()
 	{
+		// (Before the plans begin anew: blocks compiled by themselves by the
+		// first measure are followed by all of the code they are of.)
+		s_owed_when_stopped = s_set && (s_whole.plan.Running() || s_whole.plan.Owes() ||
+										   (s_first.plan.Running() && s_first.pieces[0] != 0 && !s_first.later));
 		StopLane(s_first);
 		StopLane(s_whole);
+	}
+
+	void Replaced()
+	{
+		s_owed_when_stopped = false;
 	}
 
 	const Report& GetReport(bool whole)

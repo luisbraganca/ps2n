@@ -133,11 +133,15 @@ namespace ps2n::wizard
 					process->start(p.program, p.arguments);
 					running.emplace_back(std::move(process), &p);
 				}
-				// (Each is waited for a moment in turn: which ends first is not known.)
+				// (Each is waited for a moment in turn: which ends first is not known.
+				// A single one for as long as it takes, unless another is to be
+				// started: at once, where one ended in this very turn, or when the
+				// file is gone, which is looked for meanwhile.)
 				for (size_t i = 0; i < running.size();)
 				{
 					QProcess& process = *running[i].first;
-					if (process.state() != QProcess::NotRunning && !process.waitForFinished(running.size() == 1 ? -1 : 5))
+					const bool another = next < programs.size() && running.size() < most;
+					if (process.state() != QProcess::NotRunning && !process.waitForFinished(running.size() > 1 ? 5 : another ? 20 : -1))
 					{
 						i++;
 						continue;

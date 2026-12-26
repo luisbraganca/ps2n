@@ -14,7 +14,10 @@
 //  - beside it, all of the EE's code met since the last time, as it was in
 //    memory together: half a minute's compile for a level, minutes on a slow
 //    computer, and it starts no compiler while the first runs. Its code takes
-//    the place of what the first compiled of it.
+//    the place of what the first compiled of it. (None follows the few blocks
+//    a level goes on to meet once its code is compiled, which the first kind
+//    compiles by a lesser measure while this one is idle, docs/adr/0104:
+//    those stay in their module.)
 // Each module is loaded on a thread of its own, and put in use beside the
 // modules there are between two frames: nothing of the machine changes, so
 // that a session played so runs again as itself. Nothing here waits for
@@ -48,6 +51,9 @@ namespace ps2n::host::compile_beside
 		size_t ee = 0, vu = 0, iop = 0;
 		size_t ee_instructions = 0;
 		double ee_part = 0.0;
+		/// And the part of the EE's cycles since the counts began that the
+		/// interpreter spent in those blocks (BesidePlan::LesserTaking).
+		double ee_held = 0.0;
 		std::function<bool(const std::string& folder)> write;
 		/// What gives it back to the runtime where its compile failed or was
 		/// stopped, so that it is taken again with what is met since. Called on
@@ -69,8 +75,9 @@ namespace ps2n::host::compile_beside
 	{
 		std::string folder; // the game's folder: ps2n-remake beside the runtime, its work
 		/// What is taken now for the compile that comes first, the EE's blocks as
-		/// far as `most` instructions go.
-		std::function<Taken(uint32_t most)> take;
+		/// far as `most` instructions go, and none where they come to less than
+		/// `worth` of the EE's cycles since the counts began.
+		std::function<Taken(uint32_t most, double worth)> take;
 		/// And for the compile of all the EE's code met since it was last asked
 		/// (`ee` counts its pieces; no micro code, none of the IOP's).
 		std::function<Taken()> take_whole;
@@ -102,14 +109,20 @@ namespace ps2n::host::compile_beside
 	bool Running();
 
 	/// Stops one that is under way, and waits for it: the game ends, or compiles
-	/// at the menu all it met.
+	/// at the menu all it met. Both kinds then begin as a session does, but
+	/// that a compile of all the code met which was under way or owed is owed
+	/// again at the next reading, unless Replaced() was called meanwhile.
 	void Stop();
+	/// Modules of all the session met were put in the place of those in use
+	/// (the compile at the menu's): nothing of before is owed.
+	void Replaced();
 
 	/// What was done, for the run's report: by the compiles that come first,
 	/// and by those of all the EE's code met (GetReport's two).
 	struct Report
 	{
 		uint32_t taken = 0; // times new code was taken to be compiled
+		uint32_t later = 0; // of those, the ones of blocks of the EE's code taken by the lesser measure (what a level went on to meet; the compiles that come first alone)
 		uint32_t firsts = 0; // of those, the times a module of it was put in use
 		uint32_t compiled = 0; // and the times all of it was compiled and put in use
 		uint32_t modules = 0; // the modules that came to

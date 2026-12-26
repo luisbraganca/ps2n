@@ -17660,7 +17660,9 @@ had been made before they were asked ("Checked" above).
   `build\measure\play102\play102.profdata`.
 - **The 0.9% after a level is compiled,** in Ratchet & Clank 2: not found.
   The two trials are `ee_provider.cpp.with-release-fix` and
-  `vu_interp.cpp.with-brought-fix` in `build\measure\hot103`.
+  `vu_interp.cpp.with-brought-fix` in `build\measure\hot103`. (Found the
+  same day by the step after, ADR 0104, below: the build that was timed,
+  not the step.)
 - **Why the morning of ADR 0102's timing had fewer late frames** on every
   side than the evening and the night after (19 compiled beforehand, where
   62 and 76), and the GS and VU threads 3 to 4% less work: not known. The
@@ -17677,3 +17679,223 @@ had been made before they were asked ("Checked" above).
   ADR 0102's programs in `kit-trial`, the copies of three of their folders
   in `trial` and `legacy`): to delete at the maintainer's word, their
   scripts, logs and the two profiles kept.
+
+## What a level goes on to meet, compiled too, and what else ADR 0103 left (ADR 0104)
+
+The step for what ADR 0103 left, at the maintainer's "4. Yes" of 2026-12-25,
+begun the same day: the 0.9% that step cost once a level was compiled, the
+second reader's points, the two things older than it, and the link that
+gives one of two programs. ADR 0104 has what was found, what was changed and
+the tables; docs/development.md and docs/execution-model.md how it works.
+Built, checked and timed on copies on 2026-12-25 (`build\measure\left104`,
+`notes104.md` there the record as it went, with ADR 0102's scenes and
+folders in `build\measure\play102`). Kept at the maintainer's word on
+2026-12-26 ("The maintainer's answers" below).
+
+### What was found (2026-12-25)
+
+- **What a level costs once it is compiled is what it goes on to meet.** A
+  count for the trial of what the interpreter carries out between two frames
+  and what holds each block (never in the repository): in the 45 s after
+  the last module of Ratchet & Clank 2's first level is in use, 26.7 million
+  instructions interpreted in 635 blocks, 99.9% of them in code the level
+  met after its last taking, a few dozen blocks at a time, each run 40 to
+  200 times a frame: 0.16 to 0.51% of the EE's cycles, under the 1% that
+  was worth a compile, and 1.1 to 1.8% of the CPU thread's work wherever it
+  runs. Where nothing is interpreted the level compiled beside the game
+  costs what the one compiled beforehand does (−0.03%, +0.01%, +0.06%).
+  The second reader's first point, an image of all the code that takes a
+  block it cannot carry out, is 26 of those blocks and 0.07% of what is
+  interpreted.
+- **The 0.9% is the build.** From the folder compiled beforehand, in
+  turns: the build that was timed for ADR 0103, which their folders have, is
+  0.7 to 0.9% slower in Ratchet & Clank 2 than five other builds of the
+  same or nearly the same source, which are within 0.2% of each other; its
+  own source built again with the profile counted a second time is one of
+  the five (0.91% ± 0.36 faster). The two profiles are the same counts to
+  99.993%. In the two builds every function of the hot part with a public
+  name has the same size and the same place among the others, 320 bytes
+  apart: nine places in the seldom-run code before it differ in size by 16
+  to 192 bytes. Yet it is not where the code lies: this step's build linked
+  again with 320, 2,048 and 3,776 bytes of filler before its hot part runs
+  as fast as without (+0.07% ± 0.22, −0.37% ± 0.28, +0.08% ± 0.34). It is
+  other code: disassembled and compared, the commit's two builds differ in
+  126 and 149 lines of 825,000, in 6 of 166 stretches of the hot part, as
+  any two counts of one profile do (the three builds of this step's first
+  source: 6 and 7 stretches, and equally fast); and the dispatcher's
+  stretch (`ps2n::ee::dispatch`), the same in six builds, has two blocks of
+  three instructions in the other order in the commit's alone. In Killzone
+  that build is no slower than the others.
+- **The link that gives one of two programs is the linker's.** With a
+  profile the linker sorts the code by who calls whom, and writes each
+  piece's place down under its symbol's name while walking a table that is
+  in the order of its own memory (`Writer::sortSections`, LLD 22.1.3): two
+  pieces under one name get the place of whichever came last. PCSX2's two
+  recompilers each have a `static void recReserve()` and a `static void
+  recReserveRAM()`. 19 links with the sort gave one of two programs,
+  whether on one thread or without folding; 17 of 17 without it gave one.
+  The two are the same speed (+0.01% ± 0.17): what moves is seldom-run
+  code. Nothing is changed for it.
+- **The two older things:** `ps2n-remake --more` and the first executable
+  names a case a folder the wizard made does not have (the images added
+  are held to the boot executable's CRC, which stays PCSX2's while the game
+  runs the executables it loads itself); the opening run has VU1 on the
+  CPU thread, so nothing raced there, and the count it asks is now one that
+  any run may ask (`vu::PlansMade`).
+
+### What was built (2026-12-25)
+
+- **A lesser measure for the compile that comes first**
+  (`BesidePlan::kWorthEeLater`, 0.1% of the EE's cycles; what it is given
+  has to come to 0.05%, `kHotWorthLater`), in force only while no compile of
+  all the code runs or is owed (`BesidePlan::Idle`), and nothing owed after
+  it (`Lane::later`). Tried first at all times: the level's image of all
+  its code came 6.6 s later, and the CPU thread worked 6% more until it
+  did.
+- **What is owed stays owed:** a compile of all the code that failed is
+  owed again; one that was under way or owed when the game stopped both to
+  compile at the menu is owed again unless that compile put its modules in
+  place (`compile_beside::Stop`, `Replaced`).
+- **The second reader's points** A3 to A10 corrected (ADR 0104 has each),
+  A1 left with its size, A2 measured.
+- **The test for code brought for VU1 in the vector units' run itself**
+  (`Provider::Execute`), one flag asked of VU1's runs alone.
+- **The run's report** says how many of the images added are in use, how
+  many of them are of blocks, how many share a page, and how many takings
+  were by the lesser measure (`ee::GetAddedImages`, `Report::later`).
+- 45 tests in the host's unit suite where 39.
+
+### What was found while it was tried (2026-12-25)
+
+- **A first reading of the 0.9% was wrong, and went into the draft record
+  before it was tried:** that the commit's two builds were the same code
+  320 bytes apart, and that where the code lay was the difference. The
+  publics of the two said so (every hot function the same size, in the same
+  order); the functions' padding to 16 bytes hid what a disassembly then
+  showed. The experiment that disproved it took half an hour
+  (`pad104.ps1`), the comparison that found the dispatcher a minute
+  (`hotfn.sh`).
+- **The check in a window found what two readers, the gates and the first
+  timings had not.** In Gran Turismo 3's first minute, drawn a little
+  slower than in the run before it, a burst of new code (16.53% of the EE's
+  cycles in one half second) was over before the 1.5 s to settle had
+  passed; the reading the compile fell due at was under 1%, the lesser
+  measure's, and three takings took 1,081 blocks, the menu's hot code, with
+  no compile of all the code owed after. A taking now goes by what it holds
+  (`BesidePlan::LesserTaking`): with that the same minute takes 105 blocks
+  by the first measure and all of the code twice, and nothing by the lesser.
+- **The run's new count was wrong for Killzone** (5 compiles of micro code
+  "by the lesser measure"): the flag is true wherever the EE's part is low.
+  It counts takings that hold blocks of the EE's code now.
+- **Two builds at once are not two builds in turns.** Ratchet & Clank 2's
+  whole session with the commit's programs and this step's at the same
+  time, to give both the same sitting: this step's CPU thread worked 2.32%
+  more and interpreted 0.76% of the EE's cycles where 0.54%. The two runs
+  reach each level 20 s apart and compile on the same eight cores, the
+  commit's first every time; alone, the two interpret the same at a level's
+  start to a hundredth of a percent. The session was run again alone.
+- **Stopped twice and made again:** the checks of the second build were
+  stopped for the count's correction, the timings of the third for the
+  rule's. The fourth build is the one that was timed and checked.
+
+### What was measured (2026-12-25)
+
+On the development computer, on copies, in turns (ADR 0104 has the tables;
+`notes104.md` every run):
+
+- **The rule against itself, one binary:** Ratchet & Clank 2's first level,
+  four rounds, the CPU thread −0.54% ± 0.22 over the scene with the lesser
+  measure on, −0.70% ± 0.27 in its last 45 s; with a compile of all the
+  code owed after each such compile −0.14% ± 0.22, which is why none is.
+  Jak 3's first session, three rounds: −0.05% ± 0.04.
+- **The same code with its hot part moved** by 320, 2,048 and 3,776 bytes:
+  +0.07% ± 0.22, −0.37% ± 0.28, +0.08% ± 0.34.
+- **This step's build against the commit's,** which their folders have:
+  Ratchet & Clank 2's first level, three rounds, the CPU thread −0.75% ±
+  0.20 compiling beside the game and −0.82% ± 0.25 from the folder compiled
+  beforehand; with everything on the efficiency cores, two rounds, the
+  scene 118.3 s where 118.8 and 1,240 late frames where 1,365; Killzone's
+  first fight +0.22% ± 0.32 over six rounds (+0.53% ± 0.38 compiled
+  beforehand).
+- **Ratchet & Clank 2's whole session of 67 minutes, alone,** against the
+  night's run of the commit's code alone: the CPU thread 1,196.1 s where
+  1,200.6 (−0.37%), between −0.92% and +0.30% in every five minutes, the
+  last as the first; 50 compiles that came first where 34, 19 of them by
+  the lesser measure, 18 of all the code where 23; 0.45% of the EE's cycles
+  interpreted where 0.47%; 69 images in use at the end, 48 of them of
+  blocks, 9.3 on a page that has any, 27 at most; the notice due at no time.
+- **An hour of Jak 3,** both builds at the same time: the CPU thread −0.11%,
+  nothing growing; 33 compiles that came first where 13 and 7 of all the
+  code where 12, 27.0 MB of modules where 33.4.
+
+
+### Checked (2026-12-25)
+
+On the last of the four builds (`ps2n-host` A403F1FF3B98; ADR 0104 has the
+list, `build\measure\left104\final104.ps1` runs it by parts):
+
+- **The same run with it and without at every event test:** Killzone,
+  Ratchet & Clank 2 and Jak 3 (64, 112 and 94 lines of fingerprints), Gran
+  Turismo 3, Agent Under Fire and Jak and Daxter from the disc alone, Jak
+  and Daxter inside WSL too: the fingerprints of ADR 0102's gates.
+- **With the menu's compile in between:** Killzone three times; and, new,
+  Jak 3 twice, both kinds of compile at work each time.
+- **With a compile that fails:** Killzone's first; and, new, a compile of
+  all the code in Jak 3 (`failwhole104.ps1`), owed again and in use 48 s
+  after its second taking.
+- **From copies whose loaded code is compiled from single blocks:** Jak 3
+  and Ratchet & Clank 2.
+- **Every test of the four trees:** 1,965 and 1,883 on Windows, 1,964 and
+  1,883 inside WSL, none failed, skipped or disabled.
+- **What a session leaves compiles to the same code:** Killzone the same
+  files; Ratchet & Clank 2 at the console's pace, alone, 3,068 block starts
+  fewer in its record and comments apart in four generated files of 141.
+- **The update of a folder** on copies of three of the maintainer's;
+  **in a window,** Gran Turismo 3's first session and the one after, the
+  menu photographed.
+- **Read by another twice** (the first form of the change; the change as it
+  was after the first timings), each reader's points corrected before the
+  build that was timed.
+- **Outside the step:** Ubuntu updated itself inside WSL at 17:20 and
+  replaced system headers; the Linux tree a release is made from, built
+  before that, refused its precompiled headers until they were deleted
+  (docs/development.md, "Linux inside WSL, from Windows").
+
+
+### The maintainer's answers (2026-12-26)
+
+Asked whether to keep it, commit it and push, whether their folders are
+given the commit's programs, whether 0.16 is released with the three steps,
+and what comes after: "1. Yes", "2. Yes", "3. Not yet", "4. Hold it for now"
+(ADR 0104 has the questions as they were put and how the answers are read).
+Committed to `main` and pushed in two commits, the record of their folders'
+update to ADR 0103's commit first, as it was written on 2026-12-25.
+
+### What is left (2026-12-26)
+
+- **A release,** 0.16, with the three steps: "Not yet".
+- **What comes after: "Hold it for now".** Seen by this step and not done,
+  each a step of its own to be measured first: the vector units' run in
+  Ratchet & Clank 2 (the function that carries out a run, with what is
+  inlined into it, is a seventh of the CPU thread's work there, the game
+  running VU0 2.2 million times a second); the dispatcher held where it is
+  fast; the images of blocks dropped from their pages once an image of all
+  their code holds every block of theirs.
+- **The dispatcher's blocks are the compiler's to place still:** a build is
+  timed against the one it replaces before it goes anywhere
+  (docs/development.md, "The runtime itself").
+- **A1** as it was, 0.07% of what is interpreted in a settled level; **the
+  images of blocks stay on their pages' lists** (A2), at no cost a session
+  shows; **code written anew without end** is given four times in every
+  eight minutes (A9).
+- **Not timed:** Linux; an hour of Jak 3 alone (it ran beside three other
+  games); late frames are not told apart, as before.
+- **Not checked:** a compile at the menu given up while a compile of all
+  the code is owed.
+- **The linker's defect** is LLVM's to correct; whether to tell them is the
+  maintainer's.
+- **The measurement folder** `build\measure\left104` (the programs of 24
+  builds with their debug information, 1.9 GB; the links; the trial's
+  count), beside `hot103` and `play102`: to delete at the maintainer's
+  word, the scripts, logs and profiles kept.
+

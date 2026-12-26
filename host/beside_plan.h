@@ -38,6 +38,17 @@ namespace ps2n::host
 		static constexpr double kWorthEe = 0.01;
 		static constexpr double kWorthVu = 0.01;
 		static constexpr double kWorthIop = 0.05;
+		/// And the part of the EE's cycles that is worth a compile of what its
+		/// interpreter spends its time in where no compile of all the code met
+		/// runs or is owed (docs/adr/0104). A level goes on meeting code after
+		/// its own is compiled, a few dozen blocks at a time that each run
+		/// hundreds of times a frame: under kWorthEe at every reading, and
+		/// some fiftieth of the CPU thread's work for the rest of the session
+		/// (Ratchet & Clank 2's first level: 0.2% of the EE's cycles). While a
+		/// compile of all the code runs or is owed, kWorthEe holds: that
+		/// compile brings such code itself, and every compile that comes
+		/// first holds it back.
+		static constexpr double kWorthEeLater = 0.001;
 		/// How long after the first reading worth one it begins: what the
 		/// interpreter spends its time in is counted from that reading
 		/// (Counts()).
@@ -55,12 +66,15 @@ namespace ps2n::host
 
 		/// The plan of the compiles that come first; and, with kWholeApart, none,
 		/// kWholeNothingApart and kNothingDoublings, of those of all the code met.
+		/// `worth_ee_later`: the part of the EE's cycles worth a compile where
+		/// Read() is told that the other kind of compile is not under way.
 		explicit BesidePlan(Clock::duration apart = kApart, Clock::duration again = kAgain, Clock::duration nothing_apart = kNothingApart,
-			int nothing_doublings = 0)
+			int nothing_doublings = 0, double worth_ee_later = kWorthEe)
 			: m_apart(apart)
 			, m_again_for(again)
 			, m_nothing_apart(nothing_apart)
 			, m_nothing_doublings(nothing_doublings)
+			, m_worth_ee_later(worth_ee_later)
 		{
 		}
 		/// The least time to the next asking where there was nothing to take.
@@ -80,6 +94,23 @@ namespace ps2n::host
 		static constexpr double kHotShare = 0.9;
 		static constexpr uint32_t kHotToAProcessor = 1000;
 		static constexpr double kHotWorth = 0.005;
+		/// A tenth of that where the lesser measure is the one in force for the
+		/// EE's part (Later()): the same part of what is worth a compile.
+		static constexpr double kHotWorthLater = 0.0005;
+		/// Whether a reading's part of the EE's cycles goes by the lesser
+		/// measure: under kWorthEe, and the other kind of compile idle.
+		static constexpr bool Later(double ee, bool other_idle) { return other_idle && ee < kWorthEe; }
+		static constexpr double HotWorth(bool later) { return later ? kHotWorthLater : kHotWorth; }
+		/// Whether a taking of blocks is one of the lesser measure's, after
+		/// which no compile of all the code is owed: due by it, and its blocks
+		/// hold less of the EE's cycles since the counts began (`held`) than
+		/// the first measure asks of a taking. A burst of new code that is
+		/// over before the moment to settle has passed leaves a reading under
+		/// kWorthEe, and blocks that are a level's hot code all the same
+		/// (Gran Turismo 3's first minute: a half second at 16%, then under
+		/// 1%, and 1,081 blocks in three takings): those go by the first
+		/// measure, and all of their code follows.
+		static constexpr bool LesserTaking(bool due_later, double held) { return due_later && held < kHotWorth; }
 		/// After one that failed: longer each time, and after kFailures in a row
 		/// no more.
 		static constexpr Clock::duration kAfterFailure = std::chrono::seconds(60);
@@ -99,13 +130,15 @@ namespace ps2n::host
 
 		/// A reading: the parts interpreters carried out since the one before,
 		/// and the time played. True where a compile is to begin now, if there is
-		/// anything to compile.
-		bool Read(double ee, double iop, double vu, Clock::time_point played)
+		/// anything to compile. `other_idle`: the other kind of compile neither
+		/// runs nor is owed, so that less of the EE's cycles is worth one
+		/// (the constructor's `worth_ee_later`).
+		bool Read(double ee, double iop, double vu, Clock::time_point played, bool other_idle = false)
 		{
 			m_counts = false;
 			if (m_running || GaveUp())
 				return false;
-			const bool worth = ee >= kWorthEe || vu >= kWorthVu || iop >= kWorthIop || m_owed;
+			const bool worth = ee >= (other_idle ? m_worth_ee_later : kWorthEe) || vu >= kWorthVu || iop >= kWorthIop || m_owed;
 			// (Worth one a moment ago, and no longer: what the game did for less
 			// than the time it is given to settle was over by itself.)
 			if (!worth)
@@ -131,7 +164,23 @@ namespace ps2n::host
 		bool Counts() const { return m_counts; }
 		/// One is owed whatever the readings say: code was compiled in part, and
 		/// the whole of it is to follow.
-		void Owe() { m_owed = true; }
+		void Owe()
+		{
+			m_owed = true;
+			// (A wait after a taking of nothing was for something to take: there
+			// is something now.)
+			if (m_nothing)
+			{
+				m_not_before.reset();
+				m_nothing = 0;
+			}
+		}
+		bool Owes() const { return m_owed; }
+		/// Neither under way nor to come: not running, and none owed that will
+		/// begin (one that is owed where no more are tried, GaveUp(), will not).
+		/// While the plan of the compiles of all the code met is so, the other
+		/// kind goes by the lesser measure (Read()'s `other_idle`).
+		bool Idle() const { return !m_running && (!m_owed || GaveUp()); }
 
 		void Began()
 		{
@@ -161,7 +210,8 @@ namespace ps2n::host
 				m_again = played + m_apart + m_again_for;
 		}
 		/// Stopped from outside (the game compiles at the menu, or ends): what
-		/// comes after begins as a session does.
+		/// comes after begins as a session does, but for what was loaded and
+		/// what failed, which stay counted (GaveUp()).
 		void Stopped()
 		{
 			m_running = false;
@@ -181,6 +231,7 @@ namespace ps2n::host
 		Clock::duration m_again_for;
 		Clock::duration m_nothing_apart;
 		int m_nothing_doublings;
+		double m_worth_ee_later;
 		bool m_running = false;
 		bool m_counts = false;
 		bool m_owed = false;

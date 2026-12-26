@@ -427,6 +427,29 @@ be listed in `tests/same-as-stock-known-differences.cmake` again.
 `build\measure\rpgo.ps1` is the trial that measured both,
 `build\measure\batch26.ps1` the measurement as 0.2 has it.
 
+**Two builds of one source are not one program** (ADR 0104). The profile of
+play counted twice is the same to 99.99%, and the compiler still places a
+few blocks otherwise, or chooses another register, in half a dozen stretches
+of the hot part each time. Most of that changes nothing that can be timed;
+one build of ADR 0103's commit was 0.9% slower in Ratchet & Clank 2 than six
+others, and the dispatcher (`ps2n::ee::dispatch`) was the one stretch it
+alone had otherwise, two blocks of three instructions in the other order.
+Moving the hot part as a whole, filler before it, changes nothing. So:
+
+- a difference under 1% between two builds is not a property of their
+  sources: it is settled by one program with a switch (the sides of
+  `build\measure\play102\proto102.ps1` take a `programs\<name>\env.txt`),
+  or by several builds of each side;
+- a build that is to go to the maintainer's folders or into a release is
+  timed in turns against the one it replaces, from a folder compiled
+  beforehand (Ratchet & Clank 2's first level is where the slow build showed;
+  Killzone's first fight did not show it), and built again from another count of the profile where it is slower
+  with nothing in its source to say why;
+- `build\measure\left104\hotfn.sh <one> <other> <from> <to>` says in which
+  stretches of the hot part two builds are other instructions (their
+  programs and debug information kept in `build\measure\left104\programs`),
+  and `pad104.ps1` links a tree's objects again with the hot part moved.
+
 ## The compiled code in modules of its own
 
 The compiled code in modules of its own (Phase 4, steps P4.1 and P4.2):
@@ -644,7 +667,7 @@ the run's record into it when the run has ended
 check made it, the folder hid ADR 0084's defect.
 
 A game compiles what it meets for the first time while it is played, and plays
-it compiled from then on, without being asked (ADR 0102, ADR 0103;
+it compiled from then on, without being asked (ADR 0102, ADR 0103, ADR 0104;
 `host/compile_beside.cpp`, its rules in `host/beside_plan.h` with unit tests;
 `ps2n-remake --more`, `wizard/more.cpp`). In a window, where the game's folder
 can compile and the computer has processors to spare. There are two compiles,
@@ -669,22 +692,47 @@ each one at a time, the second beside the first:
   computer. And again two readings after the one before is in use, for as long
   as what is left is worth it. A taking of nothing but a plan or a block or two
   of a processor whose interpreter is not what was worth it is given back.
+
+  **And what a level goes on to meet** (ADR 0104): while no compile of all the
+  code runs or is owed, a tenth of that part of the EE's cycles is worth such
+  a compile (0.1%, `BesidePlan::kWorthEeLater`), and what it is given has to
+  come to a tenth of what it has to otherwise (0.05% of the EE's cycles since
+  the counts began, `kHotWorthLater`). A level meets code for as long as it
+  is played, a few dozen blocks at a time that each run hundreds of times a
+  frame: under 1% at every reading, 0.2% of the EE's cycles in Ratchet &
+  Clank 2's first level, and 1 to 2% of the CPU thread's work wherever it
+  runs. No compile of all the code is owed after such a compile: its blocks
+  stay in their module. Which measure a taking is of goes by what it holds,
+  not by the reading it fell due at (`BesidePlan::LesserTaking`): blocks that
+  hold as much of the EE's cycles since the counts began as the first
+  measure asks of a taking (0.5%) are that measure's, and all of their code
+  follows. A burst of new code that is over before the moment to settle has
+  passed leaves a reading under 1% and a level's hot code all the same (Gran
+  Turismo 3's first minute: half a second at 16%, and 1,081 blocks in the
+  three takings after it).
 - **Beside it, all of the EE's code met** since the last time, as it was in
   memory together (`ee::overlays::TakeNew`; ADR 0102), where the EE's
   interpreter is what is worth a compile, or blocks were compiled by themselves
-  since; five seconds apart. Half a minute's compile for a level on eight
-  efficiency cores, minutes on a slow computer. Its images are looked at first
-  when they come, and take over the blocks that were compiled by themselves
-  (`ee::AddImages`), one they cannot carry out too: a block cut short where
-  code given at an earlier taking begins is interpreted from then on (ADR
-  0103, "The session's choices").
+  since by the first measure; five seconds apart. Half a minute's compile for
+  a level on eight efficiency cores, minutes on a slow computer. Its images
+  are looked at first when they come, and take over the blocks that were
+  compiled by themselves (`ee::AddImages`), one they cannot carry out too: a
+  block cut short where code given at an earlier taking begins is interpreted
+  from then on (left so: 26 blocks, 0.07% of what is interpreted, in a
+  settled level of Ratchet & Clank 2; ADR 0104).
 - **Either:** after three in a row that failed, none of that kind in that
   session, and none once the modules loaded so in a session come to 1 GB.
   Where the runtime has nothing to give, it is asked again two seconds later
   for the first (what there is changes from one second to the next, and asking
   costs next to nothing), and for the second twice as long after each time in
-  a row, from 5 s up to 80 s. Less than those parts is left to the compile
-  after the session.
+  a row, from 5 s up to 80 s; one that is owed does not wait that out. Less
+  than those parts is left to the compile after the session.
+- **What is owed stays owed:** a compile of all the code that failed is owed
+  again, after the time a failure leaves; and one that was under way or owed
+  when the game stopped both to compile at the menu is owed again when the
+  game goes on, unless that compile put its modules in place
+  (`compile_beside::Stop`, `Replaced`). Otherwise blocks compiled by
+  themselves would wait for an image nothing brings (ADR 0104).
 - **What is taken** is taken between two frames (`TakeNewCode`,
   `TakeWholeNewCode` in `host/main.cpp`; docs/execution-model.md, "Images
   added while the machine runs"), on the CPU thread, which waits for no other:
@@ -704,7 +752,10 @@ each one at a time, the second beside the first:
   what was written down and nothing
   else (`ps2n-recomp vu`, `iop` and `compile --outside-only`), compiles the
   files of its modules together, a file of each in turn and as many at a time
-  as it has processors, and links each module as soon as its own files are
+  as it has processors (another started as soon as one ends, or as soon as
+  the first compile's file is gone: where one compiler runs alone and
+  another is to be started, it is waited for 20 ms at a time), and links each
+  module as soon as its own files are
   done: the micro code and the IOP's code into `ps2n-more-first`, the EE's into
   `ps2n-more-ee`. It says each on its output as soon as it is there (`ready
   <module>`; `failed <why>`; and `at <ms> ms, ...`, how far it is, which the
@@ -723,7 +774,13 @@ each one at a time, the second beside the first:
 - **Put in use:** each module is loaded on that thread, on Windows read whole so
   that the game waits for no page of it, and its images put in use between two
   frames beside those there are (`PutMoreInUse`: `ee::AddImages`,
-  `vu::AddImages`, `iop::AddImages`). Nothing in use is replaced. The run goes
+  `vu::AddImages`, `iop::AddImages`). One taking or one module put in use at
+  a frame's end, over both compiles, the first one's before the other's: each
+  is the CPU thread's time between two frames, and what is left is done at
+  the next (`compile_beside::Frame`); a compile's end is noted once all it
+  made is in use, and what a compile that failed took is given back at the
+  frame its end is noted, whatever else is done there. Nothing in use is
+  replaced. The run goes
   on as it would have, and a session in which code was compiled so runs again
   as itself. The EE's and the IOP's code and VU0's micro code are the CPU
   thread's, and are given at once; VU1's micro code is taken by the thread that
@@ -744,8 +801,11 @@ each one at a time, the second beside the first:
 For checks: `ps2n-host -compile-beside on|off` (`game.ps1 -CompileBeside`,
 `tests/guest_test.cmake`'s `COMPILE_BESIDE`); without a window it is off unless
 asked for, so that a session run again is as before. The run's report has what
-was compiled so, how long it took to be in use, and what taking it and putting
-it in use took of the CPU thread's time. `-add-images-event <n>` withholds
+was compiled so, how long it took to be in use, what taking it and putting
+it in use took of the CPU thread's time, and how many of the images added
+are in use, how many of them are of blocks compiled by themselves, and how
+many have a function on one page of 4 KB (`ee::GetAddedImages`).
+`-add-images-event <n>` withholds
 compiled code and puts it in use while the program runs, without a compile
 (the `images-added` tests).
 
@@ -1434,6 +1494,13 @@ profiles of play: it is never deleted or cleaned whole.
 - **For one command of your own,** write it into a file in the scratch folder
   and run `wsl.exe -d Ubuntu-22.04 -- bash /mnt/c/<that file>`: a command line
   given to `wsl.exe` loses its quotes on the way.
+- **Ubuntu updates itself there** (`unattended-upgrade`;
+  `/var/log/apt/history.log` says when). Where it replaces system headers,
+  a tree that was not built since refuses to: "file '/usr/include/...' has
+  been modified since the precompiled header ... was built". Delete that
+  tree's precompiled headers (`find build/<tree> -name cmake_pch.hxx.pch
+  -delete`) and build it again; the tree is compiled whole (2026-12-25:
+  `linux-libc-dev` at 17:20, between two builds of the same afternoon).
 - **Space freed inside WSL stays in its disk file** until the file is
   compacted. With nothing running there:
   - `wsl.exe -d Ubuntu-22.04 -u root -- fstrim -av`;

@@ -599,7 +599,8 @@ ps2n::ee::overlays::Overlay ps2n::ee::overlays::OfBlocks(std::vector<std::pair<u
 		{
 			u32 word;
 			whole = memory.Read(at, &word);
-			words.push_back(word);
+			if (whole)
+				words.push_back(word);
 		}
 		if (!whole)
 			continue;
