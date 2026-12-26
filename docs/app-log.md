@@ -17871,6 +17871,25 @@ and what comes after: "1. Yes", "2. Yes", "3. Not yet", "4. Hold it for now"
 Committed to `main` and pushed in two commits, the record of their folders'
 update to ADR 0103's commit first, as it was written on 2026-12-25.
 
+### Their folders given it (2026-12-26)
+
+After the commit, `c7cf551`, at the maintainer's "2. Yes"
+(`build\measure\update-games-104.log`; ADR 0104 has it). The trial on copies
+had been made before they were asked ("Checked" above).
+
+- **Their eleven game folders,** the PS2Native folder made again from the
+  commit (`ps2n-host` A403F1FF3B98, the build that was timed and checked,
+  byte for byte): each brought up to date, "what its game is made with as it
+  was"; nothing to compile and nothing to link in any; 900 frames of a
+  session of each of the ten that have one, 18 of 18 fingerprints; asked
+  again, each up to date and nothing changed; every memory card the bytes it
+  was. The six that count once more after their next session still do. The
+  version they show is still 0.15.
+- **Inside WSL:** the clone at the commit, the tree a release is made from
+  as it was built and tested that night, `build/PS2Native` made again from
+  it, no games there; its runtime is built with Linux's profile of play as
+  0.15 has it.
+
 ### What is left (2026-12-26)
 
 - **A release,** 0.16, with the three steps: "Not yet".

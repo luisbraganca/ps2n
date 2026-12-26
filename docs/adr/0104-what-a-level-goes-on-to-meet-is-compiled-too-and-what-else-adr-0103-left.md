@@ -3,7 +3,7 @@
 - Date: 2026-12-25
 - Status: accepted. Worked on at the maintainer's word (their fourth answer
   to ADR 0103); built, checked and measured on copies; kept and committed at
-  their word on 2026-12-26, their folders to be given it from the commit, no
+  their word on 2026-12-26, their folders given it from the commit, no
   release yet, and nothing begun after it ("What was put to the maintainer,
   and their answers"). How it is done is the session's choice, listed near
   the end for the maintainer to decide otherwise.
@@ -718,3 +718,33 @@ How they are read:
   units' run in Ratchet & Clank 2 is not measured, nothing is done to the
   dispatcher, the images of blocks stay on their pages. They are listed in
   the app log's "What is left", for when the maintainer says.
+
+## Their folders given it (2026-12-26)
+
+After the commit (`c7cf551`), by the usual update (`update-games`;
+`build\measure\update-games-104.log`). The trial on copies of three of their
+folders, and the gates from copies whose loaded code is compiled from single
+blocks, had been made before they were asked ("Checked").
+
+- **Their eleven game folders** (`build\kit\games`), the PS2Native folder
+  made again from the commit, its runtime the tree's as it was timed and
+  checked, byte for byte (SHA-256 A403F1FF3B98; `ps2n-remake` 87A9AD1BC9D6):
+  each "Made with another build of PS2Native 0.15. Brought up to date
+  (PS2Native 0.15), what its game is made with as it was."; nothing to
+  compile and nothing to link in any ("nothing new: the modules have all the
+  sessions met"); 900 frames of a session of each of the ten that have one
+  the session at 18 of 18 fingerprints (Resident Evil – Code: Veronica X has
+  none); asked again, each up to date and no file of its root changed; every
+  memory card the bytes it was. The six that count once more after their
+  next session of three minutes still do.
+- **Inside WSL:** the clone at the commit, its tree a release is made from
+  as it was built and tested that night (its precompiled headers made anew
+  after Ubuntu's update), and `build/PS2Native` made again from it; no games
+  there. Its runtime is built with Linux's profile of play as 0.15 has it,
+  which lacks the counts of what the three steps change.
+- **What they get:** the version shown is still 0.15. The build they had,
+  the one that came out 0.7 to 0.9% slower in Ratchet & Clank 2, is no
+  longer in any folder. A game goes on having what it meets compiled once a
+  level's code is in use: the few dozen blocks it meets later are compiled
+  a second or two after they show, while no compile of all the code is
+  under way.
