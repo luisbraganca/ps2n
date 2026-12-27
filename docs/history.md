@@ -1622,5 +1622,9 @@ cuts an executable's. With the compile beside the game all 31 were the
 stock run too. Against stock PCSX2 they took 1.01 times its time in the
 median, 0.70 to 1.15, as a game's folder is before its first long session;
 the eight slowest, compiled for how they are played as a folder is after
-it, went from 1.06 to 1.00. docs/app-log.md, "The games never tried,
+it, went from 1.06 to 1.00. The maintainer's answers brought three things
+more the same day: the notice of new code only where such code is at least a
+thousandth of a processor's work, a new game's memory cards formatted as the
+console would, and the two zipped games, unpacked, made and run as the others
+were, their copies deleted after. docs/app-log.md, "The games never tried,
 made and run, and what they showed corrected (ADR 0105)".

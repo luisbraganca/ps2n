@@ -80,6 +80,7 @@ add_executable(ps2n-wizard WIN32
 	"${CMAKE_CURRENT_LIST_DIR}/host_interface.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/include_closure.h"
 	"${CMAKE_CURRENT_LIST_DIR}/main.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/memory_card.h"
 	"${CMAKE_CURRENT_LIST_DIR}/merge_plan.h"
 	"${CMAKE_CURRENT_LIST_DIR}/newer_release.h"
 	"${CMAKE_CURRENT_LIST_DIR}/opening.cpp"

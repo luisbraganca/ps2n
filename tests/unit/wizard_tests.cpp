@@ -10,6 +10,7 @@
 #include "testing.h"
 
 #include "include_closure.h"
+#include "memory_card.h"
 #include "merge_plan.h"
 #include "newer_release.h"
 #include "opening_plan.h"
@@ -230,6 +231,67 @@ TEST_CASE(the_openings_memory_card_is_formatted_for_pcsx2) {
     CHECK(block[0x30] == 0x00 && block[0x31] == 0x20 && block[0x32] == 0 && block[0x33] == 0);
     CHECK(block[0x150] == 2);
     CHECK(block[0x200] == 0xFF);
+}
+
+// The memory cards a new game's folder begins with (wizard/memory_card.h,
+// docs/adr/0105), held to a card the PS2's own code formatted: DOA 2 - Hardcore
+// asked for it in its first session, at 10:51:44 on 26 December 2026 by the
+// console's clock, on a card PCSX2 plays from a file.
+
+namespace {
+// The 16 bytes beside a page of a card, as text.
+std::string Beside(const std::vector<uint8_t>& card, size_t page) {
+    using namespace ps2n::wizard::memory_card;
+    std::string text;
+    for (size_t i = 0; i < kSpare; i++) {
+        const uint8_t b = card[page * (kPage + kSpare) + kPage + i];
+        text += "0123456789abcdef"[b >> 4];
+        text += "0123456789abcdef"[b & 15];
+    }
+    return text;
+}
+uint32_t Word(const std::vector<uint8_t>& card, size_t page, size_t at) {
+    using namespace ps2n::wizard::memory_card;
+    const uint8_t* p = card.data() + page * (kPage + kSpare) + at;
+    return p[0] | (uint32_t{p[1]} << 8) | (uint32_t{p[2]} << 16) | (uint32_t{p[3]} << 24);
+}
+} // namespace
+
+TEST_CASE(a_new_games_memory_card_is_what_the_console_formats) {
+    using namespace ps2n::wizard::memory_card;
+    const std::vector<uint8_t> card = Formatted(Time{2026, 12, 26, 10, 51, 44});
+    CHECK(card.size() == 8650752); // what PCSX2 takes for a card of 8 MB
+    // The superblock: the format's name, and the flags of a card with its error
+    // correction code beside its pages.
+    CHECK(std::string(reinterpret_cast<const char*>(card.data()), 28) == "Sony PS2 Memory Card Format ");
+    CHECK(card[0x150] == 2 && card[0x151] == 0x2B);
+    // Its error correction codes as the console wrote them: of an erased page of
+    // the first block, of the table of the tables, of a page of the allocation
+    // table all free, and of the root directory's second entry.
+    CHECK(Beside(card, 2) == "777f7f777f7f777f7f777f7f00000000");
+    CHECK(Beside(card, 16) == "251c63777f7f777f7f777f7f00000000");
+    CHECK(Beside(card, 17) == "777f7f777f7f777f7f777f7f00000000");
+    CHECK(Beside(card, 20) == "777f7f777f7f777f7f777f7f00000000");
+    CHECK(Beside(card, 83) == "117e7e777f7f777f7f777f7f00000000");
+    // The allocation table: the root directory's cluster, everything free after
+    // it, and nothing past the last cluster files can have.
+    CHECK(Word(card, 16, 0) == 9 && Word(card, 16, 4 * 31) == 40 && Word(card, 16, 4 * 32) == 0xFFFFFFFF);
+    CHECK(Word(card, 18, 0) == 0xFFFFFFFF && Word(card, 18, 4) == 0x7FFFFFFF);
+    const auto entry = [&card](size_t cluster) { return Word(card, 18 + cluster / 128, 4 * (cluster % 128)); };
+    size_t free = 0;
+    for (size_t cluster = 0; cluster < 8192; cluster++)
+        free += entry(cluster) == 0x7FFFFFFF;
+    CHECK(free == 8134);
+    CHECK(entry(8134) == 0x7FFFFFFF && entry(8135) == 0xFFFFFFFF && entry(8191) == 0xFFFFFFFF);
+    // The root directory: itself, with two entries, and its parent.
+    CHECK(Word(card, 82, 0) == 0x8427 && Word(card, 82, 4) == 2 && card[82 * 528 + 0x40] == '.');
+    CHECK(Word(card, 83, 0) == 0xA426 && Word(card, 83, 4) == 0);
+    CHECK(Word(card, 82, 8) == 0x0A332C00 && Word(card, 82, 12) == 0x07EA0C1A); // 10:51:44, 26 December 2026
+    // Every other page as a card's erased flash is.
+    bool erased = true;
+    for (size_t at = 84 * (kPage + kSpare); at < card.size(); at++)
+        erased = erased && card[at] == 0xFF;
+    CHECK(erased);
 }
 
 // Which of a game's folder's records its compile merges (wizard/merge_plan.h,

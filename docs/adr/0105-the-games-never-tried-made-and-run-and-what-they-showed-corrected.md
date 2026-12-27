@@ -359,3 +359,31 @@ How they are read:
 - **Their folders and a release:** the report said that nothing here changes
   a game they have, and that their folders can wait for the next release;
   they said nothing to it. So neither is done.
+
+## Done after the two commits, at those answers
+
+- **The notice's least share** (3; `host/new_code_notice.h`): over the
+  readings in which the game is behind, at least 0.1% of one processor's work
+  has to be code not compiled yet: the EE's by its cycles, the vector units'
+  and the IOP's by their blocks. Tried in first sessions on copies of the
+  folders, at the console's pace: Hitman – Contracts and Tony Hawk's Pro
+  Skater 4 fell behind again, with at most 0.01% interpreted, and show no
+  notice, where each had shown one; WWE SmackDown! Here Comes the Pain and
+  FIFA Street 2, with 48% and 43% of the vector units' blocks interpreted,
+  show it once, as before.
+- **Formatted memory cards** (4; `wizard/memory_card.h`): the wizard writes
+  both into a folder that has none, as a game's own format leaves them. Held
+  to a card DOA 2 formatted in its own first session: the error correction
+  codes of all 271 pages it wrote come out the same, and so do the
+  superblock's fields and where its tables lie. The four games that had
+  stopped at "not formatted" go on with them: Manhunt into play, FIFA 14 to
+  its team's screen, Dog's Life and SoulCalibur II to their own question
+  whether to create a save. A folder made earlier keeps the cards it has.
+- **The two zipped games** (6): Need for Speed – Underground and Silent Hill –
+  Origins, unpacked into the build tree, made in 283 and 120 seconds and
+  played for 9,000 frames as the 31 were. Silent Hill – Origins
+  is the stock run in everything, at every sync point; Need for Speed –
+  Underground in all but HI at 6 sync points, after the division its sequel
+  differs in (`recDIVconst`, above). With the compile beside the game both
+  give stock PCSX2's pictures, sound and cycles. The first ends in a menu, the
+  second in play. The copies were deleted after the last run with them.

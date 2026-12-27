@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "package.h"
+#include "memory_card.h"
 #include "newer_release.h"
 #include "pipeline.h"
 #include "platform.h"
@@ -22,6 +23,7 @@
 #include <QtCore/QSaveFile>
 
 #include <algorithm>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -235,6 +237,36 @@ namespace ps2n::wizard
 				   file.commit();
 		}
 
+		// The memory cards the game begins with (memory_card.h): one in each slot,
+		// formatted and empty, where the folder has none. One that is there is the
+		// player's, whatever is on it.
+		bool WriteCards(const QDir& folder, QString* error)
+		{
+			const QDateTime japan = QDateTime::currentDateTimeUtc().addSecs(9 * 60 * 60);
+			const memory_card::Time now = {static_cast<uint16_t>(japan.date().year()), static_cast<uint8_t>(japan.date().month()),
+				static_cast<uint8_t>(japan.date().day()), static_cast<uint8_t>(japan.time().hour()),
+				static_cast<uint8_t>(japan.time().minute()), static_cast<uint8_t>(japan.time().second())};
+			const QDir cards(folder.filePath(QStringLiteral("data/PCSX2/memcards")));
+			std::vector<uint8_t> card;
+			for (const char* name : {"Mcd001.ps2", "Mcd002.ps2"})
+			{
+				const QString path = cards.filePath(QString::fromLatin1(name));
+				if (QFileInfo::exists(path))
+					continue;
+				if (card.empty())
+					card = memory_card::Formatted(now);
+				QSaveFile file(path);
+				if (!QDir().mkpath(cards.path()) || !file.open(QIODevice::WriteOnly) ||
+					file.write(reinterpret_cast<const char*>(card.data()), static_cast<qint64>(card.size())) != static_cast<qint64>(card.size()) ||
+					!file.commit())
+				{
+					*error = QObject::tr("Cannot write %1.").arg(QDir::toNativeSeparators(path));
+					return false;
+				}
+			}
+			return true;
+		}
+
 		// programs.txt: which PS2Native's the folder's programs are.
 		bool WritePrograms(const QDir& runtime, const QDir& toolchain, const QDir& folder)
 		{
@@ -381,6 +413,9 @@ namespace ps2n::wizard
 			*error = QObject::tr("Cannot write %1.").arg(QDir::toNativeSeparators(folder.filePath(QStringLiteral("make.txt"))));
 			return false;
 		}
+
+		if (!WriteCards(folder, error))
+			return false;
 
 		// Which PS2Native's its programs are, for a later one to tell.
 		if (!WritePrograms(runtime, QDir(input.toolchain), folder))

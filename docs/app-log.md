@@ -18121,12 +18121,41 @@ Sure" to the two zipped games, unpacked, tried, the copies deleted; and "7.
 c": what comes next is the FPU's mode Full. The record has how they were
 read.
 
+### The three things done after the commits (2026-12-26)
+
+- **The notice of new code** (`host/new_code_notice.h`) shows where the game
+  is behind and at least 0.1% of one processor's work in one of the last six
+  readings was code not compiled yet: the EE's by its cycles, the vector
+  units' and the IOP's by their blocks. Tried in first sessions on copies of
+  the folders, at the console's pace: Hitman – Contracts (its slowest stretch
+  44.91 of 50 frames a second) and Tony Hawk's Pro Skater 4 (47.61) were
+  behind again with at most 0.01% interpreted, and show none, where each had
+  shown one; WWE SmackDown! Here Comes the Pain and FIFA Street 2, with 48%
+  and 43% of the vector units' blocks interpreted, show it once, as before.
+- **Formatted memory cards for new games** (`wizard/memory_card.h`): the
+  wizard writes both where the folder has none, with the superblock, the
+  tables and the root directory a game's own format writes, and each page's
+  error correction. Held to the card DOA 2 formatted in its first session:
+  the codes of all 271 pages it wrote come out the same. The four games that
+  had stopped at "not formatted" go on: Manhunt into play, FIFA 14 to its
+  team's screen, Dog's Life and SoulCalibur II to their own question whether
+  to create a save. A folder made earlier keeps the cards it has.
+- **The two zipped games,** unpacked into the build tree, made by the wizard
+  with these cards and tried as the 31 were (their first sessions ran beside
+  three others). The copies are deleted.
+
+| Game | Made in | Reaches | Behind | Held to stock | Compiled beside | Time against stock: run, CPU thread |
+|---|---|---|---|---|---|---|
+| Need for Speed – Underground (SLES-51967) | 283 s | play | 3 | registers | the same (4) | 0.92, 0.92 |
+| Silent Hill – Origins (SLUS-21731) | 120 s | a menu | 1 | the same | the same (2) | 1.31, 1.26 |
+
+  Need for Speed – Underground's general registers differ at 6 sync points in
+  a row, HI alone, after a division of -5,898,240 by 360: -1 under stock, 0
+  here, as its sequel's do and for the same cause (`recDIVconst`, above).
+
 ### What is left (2026-12-26)
 
-- **The three things they said yes to and that are not in these commits:**
-  the notice's least share, formatted memory cards for new games, the two
-  zipped games.
-- **Not known:** whether any of the 31 can be played to its end; what they
+- **Not known:** whether any of the 33 can be played to its end; what they
   do past their first two and a half minutes. 15 of them stopped at a menu,
   a film or the memory card's question.
 - **Not tried:** any of the 31 on Linux.

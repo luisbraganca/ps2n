@@ -234,10 +234,11 @@ As of 2026-12-26. This section is replaced when it changes, never added to.
   - **Their answers** (2026-12-26): kept, committed and pushed, the record
     of their folders' update to ADR 0104's commit first; the change to
     PCSX2's code carried; one sentence on the website and in the README;
-    **yes to three things not done yet:** the notice of new code only where
-    at least 0.1% of the work is new code, formatted memory cards for games
-    made from now on, and the two zipped games of their library unpacked,
-    tried and the copies deleted. **What comes next, "c":** the EE's FPU in
+    **yes to three things, done the same day** in a commit of their own: the
+    notice of new code only where at least 0.1% of a processor's work is new
+    code, formatted memory cards for games made from now on, and the two
+    zipped games of their library unpacked, made and run as the others were
+    (33 now) and the copies deleted. **What comes next, "c":** the EE's FPU in
     the mode Full made faster, measured first.
   - Their folders were not given this commit's programs: nothing in it
     changes a game they have. `build\measure\sweep105` (`notes105.md`

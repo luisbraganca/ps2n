@@ -79,7 +79,7 @@ Ratchet & Clank 2 averaged 59.75 against 59.93 Hz in 67 minutes of play,
 with some slowdowns. These rates measure how fast the console runs.
 The game itself can draw fewer new pictures per second. See the
 [session records](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090).
-Another 31 games were made and run for their first two and a half minutes by
+Another 33 games were made and run for their first two and a half minutes by
 a script, without a player, and are not counted here
 ([what they showed](docs/app-log.md#the-games-never-tried-made-and-run-and-what-they-showed-corrected-adr-0105)).
 Other games are untried and may not work.

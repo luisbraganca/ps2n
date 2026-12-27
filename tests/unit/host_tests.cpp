@@ -143,8 +143,9 @@ TEST_CASE(pointer_shows_when_the_window_stops_covering_the_screen) {
 }
 
 // When the notice of code met for the first time shows (host/new_code_notice.h,
-// docs/adr/0084): where the game falls behind the console's pace over the last
-// few seconds while it runs such code, at most once a minute.
+// docs/adr/0084 and 0105): where the game falls behind the console's pace over
+// the last few seconds while such code is at least a thousandth of a
+// processor's work, at most once a minute.
 
 namespace {
 
@@ -161,22 +162,32 @@ struct Played {
     int behind = 0;
 
     // One reading, `seconds` after the one before.
-    void Reading(double seconds, bool new_code, double menu = 0.0) {
+    void Reading(double seconds, const NewCodeNotice::Interpreted& ran, double menu = 0.0) {
         const auto step = std::chrono::duration_cast<NewCodeNotice::Clock::duration>(std::chrono::duration<double>(seconds));
         const auto menu_step = std::chrono::duration_cast<NewCodeNotice::Clock::duration>(std::chrono::duration<double>(menu));
         frame += 30;
         played += step;
         wall += step + menu_step;
-        if (notice.Read(frame, played, new_code, console, wall))
+        if (notice.Read(frame, played, ran, console, wall))
             shown++;
         if (notice.Behind())
             behind++;
+    }
+    // The same, all the EE did new code or none of anything.
+    void Reading(double seconds, bool new_code, double menu = 0.0) { Reading(seconds, All(new_code), menu); }
+
+    static NewCodeNotice::Interpreted All(bool new_code) {
+        return new_code ? NewCodeNotice::Interpreted{true, 1.0, 0.0, 0.0} : NewCodeNotice::Interpreted{};
     }
 
     // `count` readings at `fps` frames a second.
     void Run(int count, double fps, bool new_code) {
         for (int i = 0; i < count; i++)
             Reading(30.0 / fps, new_code);
+    }
+    void Run(int count, double fps, const NewCodeNotice::Interpreted& ran) {
+        for (int i = 0; i < count; i++)
+            Reading(30.0 / fps, ran);
     }
 };
 
@@ -245,6 +256,54 @@ TEST_CASE(notice_not_shown_for_a_frame_or_two_late) {
     CHECK(p.behind == 0);
     p.Reading(0.5 + 2.0 / 60.0, true);
     p.Reading(0.5 + 2.0 / 60.0, true);
+    CHECK(p.shown == 1);
+}
+
+TEST_CASE(notice_not_shown_for_next_to_no_new_code) {
+    // Late at a load, with the odd piece of new code in it: at most a
+    // ten-thousandth of a processor's work, as in 7 of 31 games' first
+    // sessions (docs/adr/0105). Not what makes the game late.
+    using Ran = NewCodeNotice::Interpreted;
+    for (const Ran& ran : {Ran{true, 0.0001, 0.0, 0.0}, Ran{false, 0.0, 0.0001, 0.0}, Ran{false, 0.0, 0.0, 0.0001}, Ran{true, 0.0009, 0.0009, 0.0009}}) {
+        Played p;
+        p.Run(10, 60.0, ran);
+        p.Run(200, 45.0, ran);
+        CHECK(p.shown == 0);
+        CHECK(p.behind == 0);
+    }
+}
+
+TEST_CASE(notice_shown_from_a_thousandth_of_any_processors_work) {
+    // Each processor's share for itself, and 0.37% of the EE's cycles, the most
+    // in the session whose player asked for the notice (docs/adr/0055).
+    using Ran = NewCodeNotice::Interpreted;
+    for (const Ran& ran : {Ran{true, 0.001, 0.0, 0.0}, Ran{false, 0.0, 0.001, 0.0}, Ran{false, 0.0, 0.0, 0.001}, Ran{true, 0.0037, 0.0, 0.0}}) {
+        Played p;
+        p.Run(10, 60.0, ran);
+        p.Run(5, 45.0, ran);
+        CHECK(p.shown == 1);
+    }
+    // In one of the readings is enough.
+    Played p;
+    p.Run(10, 60.0, false);
+    p.Reading(30.0 / 45.0, Ran{false, 0.0, 0.0, 0.4});
+    p.Run(static_cast<int>(NewCodeNotice::kReadings) - 1, 45.0, false);
+    CHECK(p.shown == 1);
+}
+
+TEST_CASE(notice_goes_by_the_ees_new_code_not_all_it_interprets) {
+    // What the EE interprets that no compile takes in (docs/adr/0057) is no new
+    // code, however much of it runs.
+    using Ran = NewCodeNotice::Interpreted;
+    Played p;
+    p.Run(10, 60.0, Ran{false, 0.5, 0.0, 0.0});
+    p.Run(30, 45.0, Ran{false, 0.5, 0.0, 0.0});
+    CHECK(p.shown == 0);
+    CHECK(p.behind == 0);
+    // A piece met at the end of a half second does its work in the next: the
+    // two readings go together.
+    p.Reading(30.0 / 45.0, Ran{true, 0.0001, 0.0, 0.0});
+    p.Reading(30.0 / 45.0, Ran{false, 0.1, 0.0, 0.0});
     CHECK(p.shown == 1);
 }
 

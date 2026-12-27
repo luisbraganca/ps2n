@@ -4005,16 +4005,18 @@ namespace
 				{
 					// When code met for the first time ran interpreted (WatchNewCode),
 					// how much of the work it was at most, at how many readings the
-					// game was behind the console's pace while it ran such code, and
-					// how often the notice was due and shown.
+					// game was behind the console's pace while it ran enough of it
+					// (NewCodeNotice::kLeastShare), and how often the notice was due
+					// and shown.
 					const std::string first =
 						s_new_code.over > 0 ? fmt::format(", the first at frame {}", s_new_code.first_over) : std::string();
 					std::fprintf(stderr,
 						"ps2n-host: code met for the first time, interpreted: in %u of %u half seconds%s; at most %.2f%% of the EE's "
 						"cycles, %.2f%% of the IOP's blocks and %.2f%% of the vector units' blocks in one; behind the console's "
-						"pace with it at %u of them; the notice due %u times, shown %u times\n",
+						"pace with at least %.1f%% of a processor's work at %u of them; the notice due %u times, shown %u times\n",
 						s_new_code.over, s_new_code.halves, first.c_str(), s_new_code.most_ee * 100.0, s_new_code.most_iop * 100.0,
-						s_new_code.most_vu * 100.0, s_new_code.behind, s_new_code.due, s_new_code.shown);
+						s_new_code.most_vu * 100.0, ps2n::host::NewCodeNotice::kLeastShare * 100.0, s_new_code.behind, s_new_code.due,
+						s_new_code.shown);
 				}
 #if defined(PS2N_GAME_MODULE)
 				if (ps2n::host::compile_beside::Available())
@@ -4766,13 +4768,15 @@ static double InterpretedShare(u64 all, u64 interpreted)
 // write into its settings), where the game has fallen behind the console's
 // pace over the last three seconds or so while the EE met code the run records
 // for the next compile (ee::Stats::new_code, not every instruction
-// interpreted: docs/adr/0057), or the IOP or a vector unit ran a block of such
-// code (host/new_code_notice.h, docs/adr/0084; until then for any such code,
-// docs/adr/0055, and before that where it was at least 1% of a processor's
-// work); for five seconds, at most once a minute. What it sees is kept for the
-// run's report (s_new_code), in a session run again (-input) too, where there
-// is no notice to show, and without a window no pace to hold the game to (the
-// run goes as fast as it can). CPU thread, where the providers count.
+// interpreted: docs/adr/0057), or the IOP or a vector unit ran blocks of such
+// code, and it was at least a thousandth of that processor's work in one of
+// the half seconds (host/new_code_notice.h, docs/adr/0084 and 0105; at first
+// where it was at least 1% of a processor's work, then for any such code,
+// docs/adr/0055); for five seconds, at most once a minute. What it sees is
+// kept for the run's report (s_new_code), in a session run again (-input) too,
+// where there is no notice to show, and without a window no pace to hold the
+// game to (the run goes as fast as it can). CPU thread, where the providers
+// count.
 // Set where modules were put in place of those in use (SwapGameModules): the
 // IOP's counts of what ran interpreted are of the blocks it has compiled now,
 // so the next reading begins anew. A reboot begins them anew too.
@@ -4813,21 +4817,25 @@ static void WatchNewCode()
 	if (!std::exchange(s_have_last, true))
 		return;
 
-	// (Since the reading before, compiled code came for some of what was
-	// interpreted: the counts are of other code than they were, and say nothing
-	// of the parts. Code met for the first time was interpreted until it came.)
-	bool new_code = true;
+	ps2n::host::NewCodeNotice::Interpreted ran;
+	ran.ee_met = now.ee_new != last.ee_new;
+	ran.ee = InterpretedShare(now.ee - last.ee, now.ee_interpreted - last.ee_interpreted);
+	// (Where compiled code came since the reading before for some of what was
+	// interpreted, the counts of the IOP's and the vector units' blocks are of
+	// other code than they were, and say nothing of the parts. The readings
+	// before it saw what ran interpreted until it came.)
 	if (!put_beside)
 	{
-		const double ee = InterpretedShare(now.ee - last.ee, now.ee_interpreted - last.ee_interpreted);
+		const double ee = ran.ee;
 		const double iop = InterpretedShare(now.iop - last.iop, now.iop_interpreted - last.iop_interpreted);
 		const double vu = InterpretedShare(now.vu - last.vu, now.vu_interpreted - last.vu_interpreted);
+		ran.iop = iop;
+		ran.vu = vu;
 		s_new_code.halves++;
 		s_new_code.most_ee = std::max(s_new_code.most_ee, ee);
 		s_new_code.most_iop = std::max(s_new_code.most_iop, iop);
 		s_new_code.most_vu = std::max(s_new_code.most_vu, vu);
-		new_code = now.ee_new != last.ee_new || now.iop_interpreted != last.iop_interpreted || now.vu_interpreted != last.vu_interpreted;
-		if (new_code)
+		if (ran.ee_met || now.iop_interpreted != last.iop_interpreted || now.vu_interpreted != last.vu_interpreted)
 		{
 			s_new_code.over++;
 			if (s_new_code.first_over == 0)
@@ -4838,7 +4846,7 @@ static void WatchNewCode()
 #endif
 	}
 	const double console = static_cast<double>(GetVerticalFrequency());
-	const bool due = s_notice.Read(s_frames, s_latest_frame_time, new_code, console, std::chrono::steady_clock::now());
+	const bool due = s_notice.Read(s_frames, s_latest_frame_time, ran, console, std::chrono::steady_clock::now());
 	if (s_notice.Behind())
 		s_new_code.behind++;
 	if (!due)

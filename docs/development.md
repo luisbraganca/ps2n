@@ -621,6 +621,17 @@ folder no session has been merged into runs it. `ps2n-wizard --no-opening`
 leaves it out: for checks, and for a first session compared with a release
 before it, whose folders had no opening.
 
+A new game's folder gets two memory cards, formatted and empty (ADR 0105;
+`wizard/memory_card.h`, written by `WriteCards` in `wizard/package.cpp` where
+the folder has none: `data\PCSX2\memcards\Mcd001.ps2` and `Mcd002.ps2`), as the
+opening is played with. PCSX2's own new cards are not formatted, and so were a
+folder's until then: a first session began with the game's "not formatted"
+screens, which the opening had not met, and a game that does not format a card
+stopped there. They hold what the PS2's own code writes when a game has it
+format an 8 MB card, each page with its error correction (held to a card DOA 2
+had formatted), and nothing of any game. A folder brought up to date keeps the
+cards it has.
+
 A game compiles at the menu over it, at the player's word, what the session
 has met that is not compiled yet (ADR 0082; `host/compile_at_menu.cpp`,
 `ps2n-remake --paused`). The menu offers "Compile new code" where the session
@@ -790,7 +801,8 @@ each one at a time, the second beside the first:
   carries VU1 out, where a run of VU1 next begins. Nothing waits for PCSX2's VU
   thread.
 - **The notice and the menu** are as they were. The notice shows where the game
-  falls behind while it runs such code (ADR 0084), and says then that the code
+  falls behind while such code is at least 0.1% of a processor's work in one of
+  the last six half seconds (ADR 0084, ADR 0105), and says then that the code
   is being compiled. "Compile new code" is offered where anything the session
   met is not in use compiled; chosen, it stops a compile beside the game and
   compiles all the session met. What a compile beside the game is not given (a
