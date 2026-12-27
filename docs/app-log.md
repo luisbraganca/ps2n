@@ -18640,3 +18640,284 @@ What differs from 0.14's making, the last that was timed:
   where that is not possible. It says too, for the first time, that the opening is
   played (ADR 0080), that the menu compiles new code (ADR 0082), and that a new
   game's memory cards are formatted.
+
+### Made and tried (2026-12-27)
+
+From `bf350a0`, committed and pushed, both systems at once on the hidden desktop
+(`build\measure\release-16-a.ps1`, `release-16-linux.ps1`), then the download's
+game in a window (`window-16.ps1`) and the timing alone (`release-16-time.ps1`),
+each waiting for those before it.
+
+**Windows** (`build\release\release-0.16a.log`, 15:28 to 16:07 UTC):
+
+- **The training folders,** the seven of `build\pgo\training.txt`, among them
+  the four timed copies, brought from 0.14's programs to this tree's: 5 to 26 s
+  each, and not one file of their code came out other than before (0 of 462,
+  101, 167, 85, 73, 73 and 73 looked at).
+- **The tree** built with ADR 0106's profile of play in 292 s.
+- **The runtime is the program ADR 0106 timed and checked.** Its `ps2n-host` was
+  held to that step's P6 as machine code, every function's instructions with the
+  numbers taken out (`build\measure\full106\samecode.sh`): 30,082 pieces in
+  both, none in only one of the two. The bytes differ in 118,860 places:
+  addresses, one of the two ways a link of the same objects comes out (ADR
+  0103).
+- **Every test:** 2,059 passed, none failed, none skipped, none disabled (1,320
+  s, the Linux parts at the same time); the tools' unit tests, 4.
+- **The download:** `PS2Native-0.16-windows-x64.zip`, 117,083,988 bytes, SHA-256
+  `04bf7aa3120bf57bec888ab90ba9c18af00e3d389767182a79c626bfeebed6d3`; the folder
+  499 files, one more than 0.15's, the eighth change to PCSX2's code. Beside it
+  only the runtime's host, the wizard, `ps2n-remake`, `ps2n-recomp`, the version
+  and three texts differ from 0.15's download; the compiler and the headers are
+  the same bytes.
+- **Unpacked** with nothing but Windows on PATH: its runtime read Primal's
+  `.chd`; its wizard made Jak and Daxter's folder from its disc image with every
+  default in 340 s, the opening played, two formatted memory cards in it, and
+  found it up to date when asked again; the session `20261119-110909` run again
+  whole from that folder in 95 s, the session at all 167 fingerprints.
+- **0.15's own PS2Native brought itself up to date with it** (the part
+  `update`): its download, unpacked, found 0.16 in a list laid beside it,
+  fetched it, put it in place at its restart and was 0.16's download to the byte
+  after 31 s, what is its user's as it was, no `update` folder left; asked again
+  it was the newest. The game 0.15's check made was offered, ticked, and brought
+  up to date in the same window: nothing compiled ("the 436 files are as they
+  were"), its modules linked again; 900 frames of the session, at all 18
+  fingerprints.
+- **A folder 0.15's download made,** brought up to date by this download's
+  wizard without a window: nothing compiled, its code looked through and linked
+  again in 10 s; 900 frames, at all 18 fingerprints; up to date when asked
+  again.
+- **Its game in a window** (`build\measure\window-16.ps1`, on the hidden
+  desktop, muted, keys only and none pressed;
+  `build\release\release-0.16-window.log`, the Linux tests at the same time).
+  The download, unpacked elsewhere, made Gran Turismo 3 from its disc in 23 s,
+  its opening not played, so that all it met was new: two memory cards in its
+  folder, each beginning "Sony PS2 Memory Card Format".
+  - The first session, 4,500 frames: "new code is compiled beside the game, on
+    the processors 12 to 19"; code taken five times and five modules put in use
+    while it ran, those of what came first 5.3 s after it was taken on average
+    and 6.9 s at the longest (2 s alone on the computer, ADR 0103); interpreted
+    in 39 of 143 half seconds, 1.47% of the EE's cycles; the notice due once and
+    shown, at frame 300, in the boot; 59.09 frames a second over the whole.
+  - The folder's own compile after it, 23 s.
+  - The second session: nothing interpreted (111 EE cycles of 22,383,851,068),
+    nothing taken, no notice, 59.18 frames a second, nothing left in `work` of
+    what the first had compiled. Both ended at the same EE cycle.
+  - Two lines added to the folder's `settings.txt`, `-compile-beside` and `off`
+    under it, and its runtime started with no option of its own: it says nothing
+    of compiling beside the game and does not (`rec16\off-16.ps1`), as the notes
+    tell a player who wants that.
+
+**Linux, inside WSL 2** (`build\wsl\release-0.16.log`, 15:28 to 16:22 UTC):
+
+- **The clone given back to its commit** first
+  (`build\measure\wsl-clone-clean-16.sh`): 36 changes that ADR 0106's test
+  batches had carried over, 7 files not in git among them.
+- **The training folders** brought up to date, nothing compiled in any.
+- **The runtime's profile of play made again** in 973 s, the count's session of
+  Jak and Daxter and Gran Turismo 3's the session at every fingerprint compared.
+  One function came without its counts, PCSX2's `GSTextureCache::Move`, as in
+  the releases before; none of PS2Native's.
+- **The trees** built in 104 s and 19 s.
+- **Every test:** 2,058 passed in the tree the download is made from (851 s),
+  1,975 in the development tree (677 s), none failed, none skipped, none
+  disabled; the tools' unit tests, 4.
+- **The download:** `PS2Native-0.16-linux-x64.tar.xz`, 147,002,660 bytes,
+  SHA-256 `960e4eee281ccf43c962daf9df16ca7192f600540a23e9a56151d5a41551d7db`;
+  the folder 604 files, one more than 0.15's, the same change to PCSX2's code.
+  Thirteen of Ubuntu's libraries in it (OpenSSL's, curl's and Kerberos' among
+  them) are newer than in 0.15's: Ubuntu's own automatic updates of 2026-12-25.
+- **Unpacked** with nothing but the system on PATH: its runtime read a disc; its
+  wizard made Jak and Daxter's folder with every default in 315 s, the opening
+  played, and found it up to date when asked again; the session run again whole
+  in 62 s, the session at all 167 fingerprints.
+- **0.15's own PS2Native brought itself up to date with it,** as on Windows, in
+  19 s: 0 lines different, nothing compiled; 600 frames, at all 12 fingerprints.
+- **A folder 0.15's download made,** brought up to date: linked again in 2 s,
+  nothing compiled; 600 frames, at all 12 fingerprints; up to date when asked
+  again.
+
+### Timed (2026-12-27)
+
+Alone on the computer (`build\measure\release-16-time.ps1`, 16:22 to 17:32 UTC;
+`build\release\release-0.16-time.log`), ten rounds in turns (`time-turns.ps1`,
+the mark R16), three sides to a round: stock PCSX2 v2.9.198 built as its
+releases are, with its VU thread on; 0.15's own runtime, from its download; and
+the tree the download was made from. The compiled games ran with VU1 on PCSX2's
+VU thread. Their folders are the four copies of 0.14's timing, not one file of
+their code compiled again since:
+
+| Game | Stock PCSX2 (s) | 0.15 (s) | 0.16 (s) | 0.16 to stock | 0.14's, as published | 0.16 to 0.15 | The session at every fingerprint |
+|---|---:|---:|---:|---:|---:|---|---|
+| Jak and Daxter | 33.52 | 30.30 | 30.29 | 0.90 | 0.91 | 0.04% less (0.2) | in 30 of 30 runs |
+| Gran Turismo 3 | 18.17 | 17.50 | 17.55 | 0.97 | 0.97 | 0.24% more (1.4) | in 30 of 30 |
+| Agent Under Fire | 26.52 | 20.07 | 19.94 | 0.75 | 0.76 | 0.69% less (5.0) | in 0 of 30, as before: its runs with the VU thread on part from the session |
+| Killzone | 32.67 | 30.15 | 30.17 | 0.92 | 0.92 | 0.09% more (0.5) | in 30 of 30 |
+
+In parentheses, how many standard errors the difference is. Each game takes the
+time it took with 0.15: every difference is under the 0.9% two builds of one
+source can differ by (ADR 0104), and ADR 0106 had found these four among the
+games that wait little that way. Both versions ran the same EE cycles in every
+run but Agent Under Fire's, whose runs differ by up to three either way, and
+interpreted the same: 1,063 of Jak and Daxter's 41,554,654,904, 111 of Gran
+Turismo 3's, 1,053 of Killzone's and 1,065 of Agent Under Fire's, as in 0.14's
+timing. Every side took less time than in 0.14's (stock PCSX2's Jak and Daxter
+33.52 s where 35.75 s): only runs made in turns are compared.
+
+**Inside WSL** (`release.sh --parts stock,time --rounds 10`,
+`build\wsl\release-0.16-time.log`, 17:20 to 17:32 UTC): Jak and Daxter 33.16 s
+where stock PCSX2 took 35.84 s, 0.93 (0.14's 0.92: before rounding 0.9252 where
+0.9245), every run the session at every one of its 167 fingerprints. 0.15 was
+not timed there.
+
+**At the console's pace** (`build\measure\rec16\pace-16.ps1`, 17:33 to 17:41
+UTC): the first 3,600 frames of four of ADR 0106's sessions, the release's
+runtime with its look ahead on and off in turns, four rounds, the four games at
+once on a computer doing nothing else, every run a minute long either way:
+
+| Session | CPU thread with it (s) | Without (s) | Less |
+|---|---:|---:|---:|
+| Max Payne 2, its menu | 14.19 | 16.48 | 14% (12 to 16% a round) |
+| Max Payne 2, its play | 15.56 | 16.84 | 8% (4 to 9%) |
+| Black | 14.60 | 17.86 | 18% (16 to 20%) |
+| Extermination | 12.57 | 14.90 | 16% (14 to 17%) |
+
+A first try, 16:11 to 16:16, was not used: the Linux tests ran beside its first
+round and had ended in its second, and its two rounds gave 7% and 25% for one
+game. The session had already given the maintainer its averages, and took them
+back.
+
+### A new game played through its own launcher (2026-12-27)
+
+After the draft was made (17:45 to 18:09 UTC;
+`build\measure\rec16\launcher-16.ps1` to `launcher-16c.ps1`, on the hidden
+desktop, muted). A copy of the Jak and Daxter the download's wizard had made was
+started by its launcher, as a double-click does, and closed as a player closes
+it; the checks above start the runtime with the folder's settings and not the
+launcher.
+
+- The first session, 205 s, met new code. Closed, the folder compiled 71 of its
+  436 files in 13 s, made itself again to count, ran the session again and
+  compiled the game for how it is played: 179 s in all, and it started again.
+- **A game saved and loaded.** A new game saved on the folder's formatted card
+  (`BESCES-50361AYBABTU`); closed, the folder compiled 98 of its 442 files in
+  21 s; started afresh, the game listed the save (Geyser Rock, 0%) and loaded it,
+  and Jak and Daxter stand there. Outside the stretches a picture was asked in,
+  both sessions ran at 49.5 to 50.0 frames a second over every 300 frames, the
+  longest frame 78 ms as the game started and 67 ms once as the level was loaded,
+  with at most 1.6% of the EE's cycles and 1.4% of the IOP's blocks interpreted;
+  code was compiled twice beside the second while it was played.
+- **Three pictures looked wrong and were not.** In the title's film Daxter stood on
+  black without a head, and a black shape hid the island. The session, run again
+  from its record by stock PCSX2, by 0.15 and by 0.16, with and without PCSX2's
+  VU thread, gave the same 47 pictures to the pixel, one in 50 frames
+  (`title-16.ps1`); and the two, taken while the game was played in its window,
+  are stock PCSX2's own at frames 688 and 1,433, to the pixel (`scan-16.ps1`): he
+  turns his back, and the panel the title's letters break through comes first.
+  The third, taken as the save was loaded, was black all over: so is stock
+  PCSX2's from frame 2,600 to 2,800, and 40 pictures of that session, one in
+  100 frames, are the same in the same four runs (`load-16.ps1`).
+- **A picture asked of a game's window holds it for two to three seconds** at
+  three times the console's resolution (its PNG is written on the CPU thread):
+  those are the long frames in these sessions' records, and presses sent
+  meanwhile never reached the game. A check leaves five seconds after one.
+
+### The notes, the draft, and published (2026-12-27)
+
+- **The notes,** `build\release\notes-0.16.md`: the five steps for a player, what
+  they corrected, how 0.15 gets it by itself and who fetches it by hand, the
+  processor that compiling during play takes, the 33 games by name and that
+  nobody has played them, the speed figures of the timing above. Read by another
+  before the draft, with the records as the only source: seventeen sentences
+  said more than those do, and were corrected (ADR 0107).
+- **The draft,** a pre-release on `bf350a0`, was made by `release.ps1 -Parts
+  draft` (17:42 UTC, `build\release\release-0.16-draft.log`), the tree differing
+  from the commit in no file. Read back from GitHub, its two files had the
+  SHA-256 of the notes (GitHub's own digests) and its notes were the file's
+  text. The list of releases as anyone is given it did not have it.
+- **Put to the maintainer** with the draft: publishing it, 0.15's release files,
+  and the records' commit (ADR 0107 has the questions). Their answer: "1. Yes 2.
+  Yes 3. Yes". The copy made for playing it by hand first had not been started.
+- **Published** at 18:31:13 UTC by the session (`gh release edit v0.16
+  --draft=false`), a pre-release, the tag `v0.16` on `bf350a0`. Both files were
+  fetched without signing in, in 8.3 and 9.7 s, and were the ones made here;
+  GitHub gives them as 112 MB and 140 MB.
+- **Found, fetched and put in place by 0.15's own PS2Native**
+  (`build\measure\published-16.ps1`, `published-16.sh`;
+  `build\release\0.16\published.log`, `published-linux.log`): the first update
+  from one version to the next out of a release that is out. On each system
+  0.15's own download was unpacked into a folder of its own and opened with
+  nothing said of where to look: "PS2Native 0.16 is out. This is 0.15.",
+  Install (112 MB), restarted. It was 0.16's download to the byte, what is its
+  user's as it was, no `update` folder left, after 12 s on Windows and 20 s
+  inside WSL 2; asked again, the newest.
+
+### Their folders given 0.16, and what was deleted (2026-12-27)
+
+Done from 18:32 to 18:36 UTC, no game running; the tree differed from `bf350a0`
+in no file until the folders had it:
+
+- **Their PS2Native folders** made again from `bf350a0`
+  (`build\measure\release-16-theirs.ps1`, its log
+  `build\release\0.16\theirs-all.log`; 3 s and 4 s), their game folders as they
+  were. Compared with the downloads file for file, their games and PCSX2's
+  patches aside: `build\kit` holds the zip's 499 files and `build/PS2Native`
+  inside WSL the tarball's 604 (`build\measure\compare-16-linux.sh`), the same
+  bytes (and modes, on Linux), and no other file.
+- **Their eleven game folders** given its programs by that folder's wizard and
+  checked (`update-games.ps1 -Parts saves,update,remake,check,again`, 166 s where
+  0.15's took 94 s; `build\measure\update-games-0.16.log`). They had ADR 0104's
+  programs, which said 0.15. Each was brought up to date in 2.5 to 2.9 s; its own
+  `ps2n-remake --before-play` then wrote the game's code out again, since
+  `ps2n-recomp` had changed (ADR 0105), found every file as it was ("Nothing to
+  compile", 77 files in Resident Evil – Code: Veronica X, 899 in Jak 3) and
+  linked the modules again, in 4 to 23 s.
+- **The checks:** the start of a session of each of the ten that have one, run
+  again with the new programs, was the session at 18 of 18 fingerprints;
+  Resident Evil – Code: Veronica X has no session. Asked again, the wizard
+  changed nothing; no memory card changed, and every session is there. The six
+  that count once more after their next session still do (Gran Turismo 3, Jak 3,
+  Jak II, Primal, Ratchet & Clank 2, SSX Tricky).
+- **0.15's release files deleted** on both systems once the folders had 0.16,
+  after a look at what they held (`build\measure\delete-16-files.ps1`,
+  `delete-16-files-linux.sh`, their logs beside them): no memory card and no
+  session on either system; inside WSL eight links to the maintainer's BIOS
+  dumps, removed as links first, the dumps looked at after and as they were.
+  1,771,511,230 bytes on Windows and 2,823,506,146 inside WSL. Kept: the logs,
+  and inside WSL the pace record and the update part's six pictures. The maintainer's
+  74 memory cards in `build\kit\games`, hashed before and after, were the same
+  bytes.
+
+### The website and the README (2026-12-27)
+
+- **The page** (`docs/index.html`) and **the README** moved to 0.16: the download
+  section's title, date, lead (it compiles new code while you play, and 0.15
+  finds it by itself), files, SHA-256 and links; where new code is described,
+  that the game compiles it in the background and the processor that takes; the
+  replay table, with this version's timing; eight changes to PCSX2's code; the
+  version in the pipeline, the metadata and both calls to action; the date at
+  the foot. `docs/site/README.md` says where each comes from.
+- **The picture of the wizard's first page** (`docs/site/screens/game.png`)
+  stays: the published 0.16's, photographed the same way
+  (`build\measure\rec16\photo-16.ps1`), is the same file to the byte.
+- **Looked at** in a browser with no network and a profile of its own
+  (`build\measure\rec16\look-site.ps1`), 1,280 and 390 pixels wide with reduced
+  motion, and with JavaScript off: nothing wider than the screen, the links and
+  checksums 0.16's, `#updates` opening its answer; what still says 0.15 is that
+  it finds this version by itself, and since when PS2Native looks for one.
+
+### Seen and left for a later version (2026-12-27)
+
+- An update's list says "Brought up to date, and compiled again" of a game that
+  was only linked again, and `ps2n-remake`'s log "new code met" for the same: it
+  means that the programs or what goes into them changed.
+- While a new game is made, the wizard's page of memory cards lists both cards as
+  "[Missing]": they are formatted at the end of the recompile.
+- Linux's `README.txt` names the archive as it was called before 0.1 and does not
+  say that Linux was tried under WSL 2 only; neither README says that many
+  laptops have two fast cores, too few for compiling while a game is played. The
+  release's notes say both.
+- A header git writes again with Windows' line ends makes every game on Windows
+  look at each of its files at an update (ADR 0107, "Found while it was made"):
+  the release's scripts do not hold the headers to the last release's, and
+  docs/development.md now says to. The wizard could leave line ends out of what
+  it knows a file by; that would itself have every game look once.

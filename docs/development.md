@@ -1788,6 +1788,16 @@ through the same parts (`scripts\windows\release.ps1`,
    the addresses in them taken out (`build\measure\su100\same-functions.sh`,
    `same-functions-linux.sh`, half a minute each), and the notes say whose speed
    figures they give.
+   Where the last step's program was timed and checked whole just before the
+   release (0.16, ADR 0107), its own profile of play is put in
+   `build\pgo\runtime-windows.profdata`, the part `profile` is left out on
+   Windows, and the release's `ps2n-host` is held to that program the same way
+   (`build\measure\full106\samecode.sh`, 15 s): counted again, the profile gives
+   another program, which can be 0.9% slower. The timing has the last release's
+   runtime as a third side in the turns (`build\measure\release-16-time.ps1`).
+   What a game compiles beside itself no part of the scripts tries: the
+   download's game is played in a window on the hidden desktop, its opening not
+   played (`build\measure\window-16.ps1`, a few minutes).
 6. **The notes,** `build\release\notes-<version>.md`: what it is, the two
    downloads with their SHA-256, how it works, what it needs, the games tried,
    known limits, the licences. Each speed claim says which stock PCSX2. The
@@ -1805,8 +1815,8 @@ through the same parts (`scripts\windows\release.ps1`,
    Then what only a published release can show: both files fetched without
    signing in are the ones made here, and a PS2Native in a folder of its own, of
    the release before or said to be, finds the release in GitHub's list, fetches
-   it, and is the download to the byte (`build\measure\published-15.ps1`,
-   `published-15.sh`, half a minute).
+   it, and is the download to the byte (`build\measure\published-16.ps1`,
+   `published-16.sh`, half a minute).
 9. **After it is published:** at the maintainer's word their own PS2Native
    folders are made again from the release's commit (`-Parts theirs`,
    `--parts theirs`) and their game folders brought up to date (`-Parts
@@ -1833,6 +1843,15 @@ What has gone wrong before:
   version changed, the training runs would not load them: the `training` part
   brings each folder up to date and compiles it first. On Linux each training
   folder is one made on Linux.
+- **The headers a game's code is compiled with are the last release's to the
+  byte, where their text is.** The wizard knows a compiled file by the headers'
+  bytes too, and git writes a file it changes with Windows' line ends: between
+  0.15 and 0.16 `ops_fpu_full.h` had come to have them, its text the same, and
+  every game on Windows would have looked at each file of its EE code again at
+  the update (14 s for Jak and Daxter, none of them compiled). Linux said
+  "Nothing to compile" where Windows did not, which is how it was found. Before
+  the `build` part, `runtime\include\ps2n` is held to
+  `build\release\<the last one>\PS2Native\toolchain\include\ps2n`.
 - **A profile made again under the same name** is compiled with: the build
   gives the compiler a copy named after what the profile holds. What was
   compiled with two profiles does not link.

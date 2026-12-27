@@ -28,35 +28,38 @@ and nothing generated from them is.
 
 ## Download
 
-**PS2Native 0.15**, a pre-release, published on 2026-12-24:
-[the release, with its notes](https://github.com/luisbraganca/ps2n/releases/tag/v0.15).
+**PS2Native 0.16**, a pre-release, published on 2026-12-27:
+[the release, with its notes](https://github.com/luisbraganca/ps2n/releases/tag/v0.16).
 
 | | File | Runs on |
 |---|---|---|
-| Windows | `PS2Native-0.15-windows-x64.zip` | Windows 10 (version 1803 or later) or Windows 11, 64-bit |
-| Linux | `PS2Native-0.15-linux-x64.tar.xz` | 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later) |
+| Windows | `PS2Native-0.16-windows-x64.zip` | Windows 10 (version 1803 or later) or Windows 11, 64-bit |
+| Linux | `PS2Native-0.16-linux-x64.tar.xz` | 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, Linux Mint 21 and later) |
 
 Nothing to install: unpack it and start **PS2Native**. Its wizard takes five
-steps: the game's disc image, in any format PCSX2 plays; the BIOS; the
-settings, which are PCSX2's own pages for the game; the recompile, a few
-minutes, then the game's opening played by itself, out of sight, and
-compiled too, so that the first session finds it compiled (Skip ends it);
-and the game's folder, which plays the game from then on. Code a session
-still meets for the first time runs interpreted until it is compiled, and a
-notice over the picture says so where that slows the game. It is compiled
-from the menu over the game (Esc, then **Compile new code**), while the game
-waits, after which the game runs it compiled; or when you close the game.
+steps: the game's disc image, in any format PCSX2 plays; the BIOS; the settings,
+which are PCSX2's own pages for the game; the recompile, a few minutes, then the
+game's opening played by itself, out of sight, and compiled too, so that the
+first session finds it compiled (Skip ends it); and the game's folder, which
+plays the game from then on. Code a session still meets for the first time runs
+interpreted until it is compiled, and a notice over the picture says so where
+that slows the game. Since 0.16 the game compiles it by itself while you play,
+on processor cores it does not need: that takes four fast cores, or three and
+four slower ones, which many laptops, with two fast cores, do not have. It can
+also be compiled from the menu over the game (Esc, then **Compile new code**),
+while the game waits; and what a session met is compiled into the game's own
+files when you close it. A new game has two memory cards, formatted and empty.
 
 Since 0.15 PS2Native brings itself up to date, at your word. The wizard looks
 for a newer version each time it opens, fetches and checks it when you press
 Install, and puts it in place at its next start. Where you have games made with
-an earlier version, it then lists them ("Games made earlier..." in its first
-step): those you tick get the new programs, and what these change of a game is
-compiled there and then. To look, it asks GitHub for the list of releases,
-which says nothing of you, your computer or your games; a checkbox in the first
-step switches that off, and a game's own programs never go online. 0.14 and
-earlier do not look: fetch 0.15 by hand, unpack it beside your earlier folder,
-and add that folder to the list.
+an earlier version, it then lists them, each one ticked ("Games made earlier..."
+in its first step): those you leave ticked get the new programs, and what these
+change of a game is compiled there and then. To look, it asks GitHub for the
+list of releases, which says nothing of you, your computer or your games; a
+checkbox in the first step switches that off, and a game's own programs never go
+online. 0.14 and earlier do not look: fetch 0.16 by hand, unpack it beside your
+earlier folder, and add that folder to the list.
 
 It needs a processor with SSE4.1, a graphics driver with Vulkan (or another
 renderer chosen in the game's settings), and about 1 GB of disk for each game
@@ -88,11 +91,10 @@ Other games are untried and may not work.
   the development computer. PCSX2 gives the console's second vector unit
   (VU1) a thread of its own by default, on a computer with three cores or
   more, and PS2Native does too, wherever PCSX2 would. On the maintainer's own
-  sessions played back, a compiled game as 0.14 has it takes 0.76 to 0.97
+  sessions played back, a compiled game as 0.16 has it takes 0.75 to 0.97
   times the time of stock PCSX2 2.9.198 with its VU thread on, built as
-  PCSX2's releases are: Jak and Daxter 0.91, Gran Turismo 3 0.97, Agent
-  Under Fire 0.76, Killzone 0.92 (0.15 changed nothing that runs a game, and
-  was not timed again). Ratchet & Clank 2, which loads its code as
+  PCSX2's releases are: Jak and Daxter 0.90, Gran Turismo 3 0.97, Agent
+  Under Fire 0.75, Killzone 0.92. Ratchet & Clank 2, which loads its code as
   it plays, took 2.86 times stock PCSX2's time in its session of 67 minutes
   with 0.11, and 1.06 times with 0.12. With 0.13 a level's first visit,
   where the game meets code not compiled yet, runs faster: Ratchet & Clank
@@ -100,7 +102,14 @@ Other games are untried and may not work.
   and Killzone's first fight 15.4% less. With 0.14 compiled play uses less
   of the processor: the thread that runs the game's code needed 1.0 to 2.7%
   less time at the console's pace in Ratchet & Clank 2, Jak II, Jak 3, Gran
-  Turismo 3 and Killzone. The wizard plays a new game's
+  Turismo 3 and Killzone. With 0.16 a game compiles what it meets while it is
+  played: in that session of Ratchet & Clank 2, started as a new game, under half
+  a percent of the PS2's main processor's time runs interpreted, where it was 43%
+  without. And loops in which a program only waits pass at once: in 20 of 35
+  sessions of the 33 games above that skips more than 1% of the time beyond what
+  0.15 skipped; run as fast as they go, ten of those 20 take 12 to 55% less time
+  than without it, and their median against stock PCSX2 is 0.91 where it was 0.98.
+  The wizard plays a new game's
   opening by itself and compiles what it met before the game is first played:
   measured with 0.9, Jak and Daxter's first session then took 35.5 s where
   stock PCSX2's took 41.8 s, Gran Turismo 3's 18.7 s where 18.3 s. What a session
@@ -111,22 +120,23 @@ Other games are untried and may not work.
   [docs/app-log.md](docs/app-log.md).
 - **Linux x64.** Built and tested only inside WSL 2 (Ubuntu 22.04) on the
   development computer so far, every test passing there, and games made and
-  played there. One game was timed, Jak and Daxter: as 0.14 has it, 0.92
+  played there. One game was timed, Jak and Daxter: as 0.16 has it, 0.93
   times the time of stock PCSX2 with its VU thread on. The menu over a game,
-  compiling from it, the notice, the second controller and the hiding
-  pointer have not yet been tried in a game's window there. Nothing is known to work on a
+  compiling from it or during play, the notice, the second controller and the
+  hiding pointer have not yet been tried in a game's window there. Nothing is known to work on a
   Linux machine of its own yet.
 - **What a compiled game is held to.** A run on PS2Native is compared with
   the same run on stock PCSX2 at every point where the two can be compared,
   and with recordings made on a console: 1,975 tests in the development
   build, 2,059 on Windows and 2,058 on Linux in the builds a release is made
-  from. A session in which the game compiled at its menu runs again as
-  itself.
+  from. A session in which the game compiled at its menu, or while it was
+  played, runs again as itself.
 - **No recompiler for PS2 code is in a game's folder.** Code a session meets
   for the first time (some games load theirs from their data) runs
   interpreted, slower, with a notice over the picture where that slows the
-  game, and is compiled by the folder's own compiler, from the menu while the
-  game waits or when you close the game; never while the game plays. A new
+  game, and is compiled by the folder's own compiler, a program beside the
+  game and not in it: while the game plays, from the menu while it waits, or
+  when you close the game. A new
   game's opening, played by the wizard, is compiled before its first
   session.
 
@@ -180,7 +190,7 @@ or later ([LICENSE](LICENSE)). It builds on PCSX2 (GPL-3.0 or later,
 Copyright PCSX2 Dev Team), which is included as PCSX2 released it, as a
 submodule under `third_party/pcsx2`. PS2Native's own changes to PCSX2's code
 are the patches in [patches/pcsx2](patches/pcsx2/), each saying what it
-changes and why; 0.13 to 0.15 have the first seven (the eighth is in no release yet), 0.12 the first six, 0.8 to 0.11 the first four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
+changes and why; 0.16 has all eight, 0.13 to 0.15 the first seven, 0.12 the first six, 0.8 to 0.11 the first four, 0.5 to 0.7 the first two, 0.3 and 0.4 the first, 0.2 and 0.1 none. Each
 download's `licences` folder has the licence of everything in it, and where
 the source of each is.
 

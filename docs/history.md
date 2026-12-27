@@ -1662,3 +1662,24 @@ games, which wait little that way, take the time they took. They kept it, for
 their games with the next release, and had that release, 0.16, come next.
 docs/app-log.md, "A program's waits pass at once wherever an event test finds
 them (ADR 0106)".
+
+**2026-12-27 (ADR 0107).** 0.16 was made with the five steps of ADR 0102 to
+0106, the version committed first. Its runtime on Windows was built with the
+profile ADR 0106 had counted that morning, so that the program released is,
+instruction for instruction, the one that step had timed and checked. Every test
+passed in the trees the downloads were made from, none skipped (2,059 and
+2,058); each download's wizard made Jak and Daxter, and the session ran whole
+from it as itself. For the first time a version before it did what ADR 0100 was
+for: 0.15's own PS2Native found 0.16, fetched it, put it in place and brought
+its game up to date, with nothing to compile. Two things were found on the way.
+A header whose text was 0.15's had come to have Windows' line ends in the tree,
+and every game would have had its files looked through one by one for it. And
+the notes, read by another before the draft, said more than the records do in
+seventeen places, one of them left out altogether: that nobody has played a game
+by hand with any of what is new. Ten rounds in turns gave the four timed games
+0.15's times, and 0.90, 0.97, 0.75 and 0.92 times stock PCSX2's. It was
+published at the maintainer's word before a person had played with anything new
+in it, and 0.15's own PS2Native then found it on GitHub, fetched it and put it
+in place, on both systems. Their folders took it, nothing to compile in any of
+the eleven games', and 0.15's release files were deleted, their logs kept.
+docs/app-log.md, "0.16 (ADR 0107)".

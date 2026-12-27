@@ -2233,3 +2233,15 @@ The numbers are the records' own; each is in the list below.
     ADR 0106's own profile of play, so that it is the program timed and checked
     there; inside WSL the profile is counted again. Timed in turns with 0.15's
     runtime as well as with stock PCSX2.
+  - **Made and published:** the runtime on Windows is ADR 0106's program,
+    instruction for instruction; every test passed in the trees the downloads
+    are made from, none skipped (2,059 and 2,058); 0.15's own PS2Native brought
+    itself and its game up to date with each download; the four games take
+    0.15's time, and 0.90, 0.97, 0.75 and 0.92 times stock PCSX2's with its VU
+    thread on (0.93 under WSL 2). Published on 2026-12-27 from its draft, at the
+    maintainer's "1. Yes", before a person had played with anything new in it.
+  - **After it:** 0.15's PS2Native found it on GitHub, fetched it and put it in
+    place, on both systems; their PS2Native folders and eleven game folders have
+    it, nothing compiled in any; 0.15's release files deleted, their logs kept
+    ("2. Yes"); the records committed and pushed, the website and the README
+    moved to it ("3. Yes").

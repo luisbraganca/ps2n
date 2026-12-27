@@ -385,5 +385,6 @@ How they are read:
   is the stock run in everything, at every sync point; Need for Speed –
   Underground in all but HI at 6 sync points, after the division its sequel
   differs in (`recDIVconst`, above). With the compile beside the game both
-  give stock PCSX2's pictures, sound and cycles. The first ends in a menu, the
-  second in play. The copies were deleted after the last run with them.
+  give stock PCSX2's pictures, sound and cycles. The first ends in play, a
+  race, the second at its title's menu. The copies were deleted after the last
+  run with them.
