@@ -1,0 +1,5 @@
+-- TEST BEGIN
+asked by a function: the bit came 16 times
+in a loop of one block: the bit came 16 times
+in a loop with a count: the bit came 16 times
+-- TEST END

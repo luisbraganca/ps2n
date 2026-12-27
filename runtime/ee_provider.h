@@ -155,6 +155,57 @@ namespace ps2n::ee
 	inline constexpr const char* kCop2KindNames[kCop2Kinds] = {
 		"VU0 instructions", "QMFC2", "QMTC2", "LQC2", "SQC2", "CFC2", "CTC2", "VCALLMS, VCALLMSR and others"};
 
+	/// Whether an event test looks ahead for a loop the program only waits in,
+	/// whose times round up to the next event then pass at once (docs/adr/0106).
+	/// On by default; a run without is indistinguishable but for its time.
+	/// It rests while a program waits for nothing. `places`, for checks: it never
+	/// does, notes where, for AheadPlaces(), and looks at a wait it knows again all
+	/// the same: one that is none ends the run as failed.
+	void SetLookAhead(bool on, bool places = false);
+
+	/// The loops of a program that may have times round pass at once, by who finds
+	/// them: an event test looking ahead; compiled code, at the end of a loop of
+	/// one block (skipFixedLoop) and at that of one of several blocks or with a
+	/// count (waitLoopRounds).
+	enum WaitKind
+	{
+		kWaitAhead,
+		kWaitFixed,
+		kWaitCounted,
+		kWaitKinds
+	};
+
+	/// What ended a look ahead.
+	enum AheadEnd : uint8_t
+	{
+		kAheadWait, // all as it was: a wait
+		kAheadChanged, // it came by with other registers, as far as it was followed
+		kAheadStore, // it stored something else than memory held, or beside code
+		kAheadMemory, // it went to memory that is not plain
+		kAheadOther, // an instruction that is not looked ahead over
+		kAheadBlock, // a block not formed, or one with something to do at every execution
+		kAheadIdle, // one of PCSX2's idle loops
+		kAheadLong, // it did not come by, as far as it was followed
+		kAheadEvent, // an event is due before it does
+		kAheadEnds,
+	};
+	/// A place the program was at after an event test that was looked ahead from:
+	/// the EE cycles that passed there at once, how many looks there were, how many
+	/// found a wait, and what ended most of the others: how many, by what, and the
+	/// address or the instruction it was at the last of them.
+	struct AheadPlaceReport
+	{
+		uint32_t pc;
+		uint64_t cycles;
+		uint64_t looks;
+		uint64_t waits;
+		uint64_t ended;
+		uint32_t what;
+		uint8_t end;
+	};
+	/// All of them, by their address.
+	std::vector<AheadPlaceReport> AheadPlaces();
+
 	/// How the instructions executed so far were carried out. Nothing is
 	/// interpreted or delegated without being counted here.
 	struct Stats
@@ -292,6 +343,25 @@ namespace ps2n::ee
 		uint64_t wait_loop_rounds = 0;
 		uint64_t wait_loop_cycles = 0;
 		uint64_t wait_loop_skips = 0;
+		/// Waits looked ahead over at an event test (docs/adr/0106): the times
+		/// round that passed at once and their EE cycles; the instructions carried
+		/// out ahead for that; how many of those let pass were known again, without
+		/// a look; and those let pass with the looks in vain, by what ended them
+		/// (AheadEnd).
+		uint64_t ahead_rounds = 0;
+		uint64_t ahead_cycles = 0;
+		uint64_t ahead_steps = 0;
+		uint64_t ahead_known = 0;
+		uint64_t ahead_ends[kAheadEnds] = {};
+		/// Times a loop was left alone, by WaitKind, at most one of compiled code's
+		/// from an event test to the next: because PCSX2's VU thread had work whose
+		/// end the program may be waiting for, and because a network adapter or a
+		/// hard disk is switched on.
+		uint64_t waits_left_vu1[kWaitKinds] = {};
+		uint64_t waits_left_devices[kWaitKinds] = {};
+		/// The event tests at whose end PCSX2's VU thread was known to have told
+		/// the program something since the one before (ps2n::vu::TakeTold).
+		uint64_t vu1_told = 0;
 		/// COP2 instructions, LQC2 and SQC2 that compiled code handed to the
 		/// runtime (cop2Instruction, and vcallms for VCALLMS and VCALLMSR), by
 		/// Cop2Kind; and of them, those at which VU0 was running a micro

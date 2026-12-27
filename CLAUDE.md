@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-26. This section is replaced when it changes, never added to.
+As of 2026-12-27. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are
   done.
@@ -47,202 +47,99 @@ As of 2026-12-26. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 as on stock
   PCSX2, and 1.06 times on 0.12 (ADR 0091, ADR 0092). See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for ADR 0090's profile of `blockStart` and the blocks crossing functions.
-- **Kept, at the maintainer's word** (ADR 0102, 2026-12-24), **and in no
-  release yet: a game compiles what it meets for the first time while it is
-  played.** From their question what to improve next, and as they then turned
-  it: the notice and the menu's "Compile new code" stay as they are, and the
-  compile during play is one that costs the play nothing.
-  - **How:** the runtime gives what it met since it was last asked
-    (`TakeNew`; `GiveBack` where its compile fails), the folder's own
-    `ps2n-remake --more` compiles that alone at idle priority on processors
-    the game does without, and the modules' images are put in use beside
-    those there are, between two frames (`AddImages`;
-    `host/compile_beside.cpp`, its rules in `host/beside_plan.h`). Nothing in
-    use is replaced, no compiler is in the game's process, the module version
-    stays 9. docs/development.md and docs/execution-model.md ("Images added
-    while the machine runs") have it.
-  - **Measured** on the development computer, sessions run again from a new
-    player's folder at the console's pace: Ratchet & Clank 2's first level 14
-    late frames where 480, no more than a folder that had it compiled
-    beforehand, and its recorded session of 66 minutes 944 where 8,057;
-    Killzone and Jak 3, which keep their pace either way, 5% and 3% less of
-    the CPU thread; with nothing new, the same as 0.15's runtime. A compile
-    costs the game's threads 1 to 6% of processor time while it runs. On the
-    efficiency cores alone a level's code is not compiled in two minutes,
-    which the step after is for.
-  - **Checked:** the same run with it and without at every event test in six
-    games (one on Linux too), with the menu's compile in between and with a
-    compile that fails; what a session leaves compiles to the same code.
-    `ctest` runs no compile beside a game: those checks are scripts in
-    `build\measure\play102` (`notes102.md` there).
-  - **Their answers** (2026-12-24): it is "not affecting gameplay" as they
-    meant it; kept, committed and pushed; a release with it, 0.16, "Not
-    yet"; their folders given this commit's programs the same day, by the
-    usual update, the version still 0.15; processors with two fast cores and
-    slower ones left without it until one is measured.
-  - **The step after it** is ADR 0103, below. ADR 0102's own profile of play
-    is `build\measure\play102\play102.profdata` (counted because the step
-    changes the dispatcher), and its programs as committed are kept in
-    `build\measure\play102\kit-trial`, to time a later step against.
-    `build\pgo\runtime-windows.profdata` is still 0.15's, with which the
-    four functions that run most are compiled without their counts.
-- **Kept, at the maintainer's word** (ADR 0103, 2026-12-25), **and in no
-  release yet: the code a game spends its time in is compiled first.** The
-  step after ADR 0102, at their "6. Yes" and "Start now (Recommended)".
-  - **How:** two compiles where there was one. First the blocks the EE's
-    interpreter spends its time in, which it counts as it carries them out
-    (`ee::TakeHot`, the choice in `ps2n/hot_blocks.h`), with the micro code
-    and the IOP's code met: in use a second or two later, and again while it
-    is worth it. Beside it all of the EE's code met, as ADR 0102 has it,
-    whose images take over the blocks compiled by themselves. Nothing waits
-    for PCSX2's VU thread any more: the thread that carries VU1 out lists its
-    plans and takes its compiled code itself. `host/compile_beside.cpp`
-    (`Lane`), `host/beside_plan.h`; docs/development.md and
-    docs/execution-model.md have it. The module version stays 9.
-  - **Measured** against ADR 0102 as committed, in turns: Ratchet & Clank
-    2's first level on the development computer, the CPU thread 8.7% less in
-    the evening and 7.5% after midnight (what a new level costs it over
-    "compiled beforehand" halved); with everything on the efficiency cores,
-    the stand-in for a slower computer, the level 118 s where 135 s
-    (compiled beforehand: 118 s) and 1,275 late frames where 4,083.
-    Killzone, whose new code is micro code, and Jak 3 the same.
-  - **The 0.9% of the CPU thread it seemed to cost once a level is
-    compiled** (+0.87% ± 0.17 against ADR 0102 in Ratchet & Clank 2, six
-    rounds in turns) **was the build that was timed, not the step** (ADR
-    0104, below). Over that game's whole session of 67 minutes: 1,200.6 s
-    of the CPU thread where 1,211, 78 modules, no late frame at any; over
-    an hour of Jak 3 nothing grows.
-  - **Late frames on the whole computer do not tell the two steps apart**
-    (−9.0 ± 8.2 over six rounds, of some 45 in 6,899 frames), and the scene
-    compiled beforehand had more than either both times (62, 76), where it
-    had 19 on the morning ADR 0102 was timed. Nothing else was at work after
-    midnight: why that morning had fewer was not found. Nothing of one
-    sitting's late frames is compared with another's.
-  - **Checked:** the same run with it and without at every event test in
-    six games (one on Linux too), with the menu's compile in between and
-    with a compile that fails; every test of the four trees; what a session
-    leaves compiles to the same code; the update of a folder on copies of
-    three of the maintainer's, and the gates from copies whose loaded code
-    is compiled from single blocks; and read by another twice: the first
-    reader's points corrected before the timings, the second's (speed, no
-    run) left for the step after and listed in the record. ADR 0102's scripts
-    (`build\measure\play102`), their logs in `build\measure\hot103`
-    (`notes103.md`).
-  - **Two things the checks found besides:**
-    - **A session's record lacks the block starts of blocks that first ran
-      from code compiled beside the game** (Ratchet & Clank 2's session:
-      3,241 of 22,043; with ADR 0102's own programs 3,715). The folder
-      compiles the same code from it. ADR 0102's record said that game's was
-      "the same files byte for byte", from a run in which nothing compiled
-      beside the game had run: corrected there.
-    - **A link of the same objects gives one of two `ps2n-host.exe` on this
-      computer,** 124,019 bytes apart (190 KB of functions that run seldom,
-      in another order). A program's SHA-256 names a link, not its code: a
-      rebuilt tree is held to a kept copy by its differing bytes (4, the
-      time stamp, where it is the same code).
-  - **Their answers** (2026-12-25): kept, committed and pushed, the record
-    of their folders' update to ADR 0102's commit as a commit of its own
-    before it; their folders given this commit's programs the same day, by
-    the usual update, the version still 0.15; a release, 0.16, with both steps
-    "Not yet"; and a step of its own for what this one left, begun the same
-    day: ADR 0104, below.
-  - **Its profile of play** is `build\measure\hot103\hot103.profdata` (the
-    step adds two tests to the interpreter's block run).
-- **Kept, at the maintainer's word** (ADR 0104, 2026-12-26), **and in no
-  release yet: what a level goes on to meet is compiled too, and the rest of
-  what ADR 0103 left.** The step for it, at their "4. Yes".
-  - **The 0.9% ADR 0103 seemed to cost once a level is compiled was the
-    build, not the step.** The build that was timed, which their folders
-    had for a day, is 0.7 to 0.9% slower in Ratchet & Clank 2 than six other
-    builds of the same or nearly the same source. Two counts of one profile,
-    the same to 99.993%, give other instructions in half a dozen stretches of
-    the hot part each time; the dispatcher's (`ps2n::ee::dispatch`: two
-    blocks of three instructions in the other order) is the one that build
-    has alone. Moving the whole hot part (the same code linked with filler
-    before it) changes nothing. So: a difference under 1% between two builds
-    is settled by one program with a switch or by several builds of each
-    side, and a build for their folders or a release is timed in turns
-    against the one it replaces and built again from another count where it
-    is slower with nothing in its source to say why (docs/development.md,
-    "The runtime itself"; `build\measure\left104\hotfn.sh`).
-  - **What a level costs once it is compiled is what it goes on to meet:** a
-    few dozen blocks at a time, 0.16 to 0.51% of the EE's cycles, under the
-    1% that was worth a compile, and 1.1 to 1.8% of the CPU thread's work
-    wherever it runs. **How:** a lesser measure for the compile that comes
-    first (0.1%; `BesidePlan::kWorthEeLater`), in force only while no compile
-    of all the code runs or is owed, nothing owed after it, and a taking
-    held to the first measure by what it holds (`LesserTaking`); what is
-    owed stays owed after a compile that fails or a compile at the menu that
-    brings nothing (`compile_beside::Stop`, `Replaced`). The second reader's
-    points A3 to A10 corrected, A1 left with its size (0.07%), A2 measured.
-    The module version stays 9.
-  - **Measured:** the rule against itself in one binary, Ratchet & Clank
-    2's first level: the CPU thread −0.54% ± 0.22, −0.70% ± 0.27 in its last
-    45 s (Jak 3 −0.05% ± 0.04). This build against the commit's: −0.75% ±
-    0.20 over a new level, −0.82% ± 0.25 compiled beforehand; on the
-    efficiency cores the level 118.3 s where 118.8; Killzone +0.22% ± 0.32.
-    That game's whole session alone: 1,196.1 s of the CPU thread where
-    1,200.6, the last five minutes as the first, 69 images in use at its
-    end; an hour of Jak 3 −0.11%. **Two builds at the same time are no
-    pair:** run so, that session's CPU thread worked 2.3% more with the build
-    started second, the two taking the compile cores from each other.
-  - **Checked,** on the last of four builds (`ps2n-host` A403F1FF3B98): as
-    ADR 0103 was, and besides the menu's compile in Jak 3 and a compile of
-    all the code that fails; every test of the four trees; read by another
-    twice. The check in a window found the lesser measure's flaw after both
-    readers and the gates: it is run on every candidate build, and its
-    report read. `build\measure\left104` (`notes104.md`, `final104.ps1`).
-  - **The link that gives one of two programs is the linker's** (its
-    call-graph sort writes each piece's place down under its symbol's name,
-    in the order of its own memory; PCSX2's two recompilers each have a
-    `static void recReserve()`): the same speed, left as it is.
-  - **Their answers** (2026-12-26): kept, committed and pushed, the record
-    of their folders' update to ADR 0103's commit as a commit of its own
-    before it; their folders given this commit's programs the same day, by
-    the usual update, the version still 0.15; a release, 0.16, with the three
-    steps "Not yet"; and what comes after, "Hold it for now": nothing is
-    begun. What the step saw and did not do is in the app log's "What is
-    left" (the vector units' run in Ratchet & Clank 2, a seventh of the CPU
-    thread's work there, first).
-  - **The profile of play:** the tree a release is made from is built with
-    this step's own (`build\measure\left104\hot111.profdata`); ADR 0103's is
+- **Kept, at the maintainer's word, and in no release yet** (0.16, with all of
+  them, is what comes next, at their word of 2026-12-27). Each has its record,
+  its section in the [app log](docs/app-log.md) and, where it changed how a
+  program runs, in docs/execution-model.md:
+  - **A game compiles what it meets for the first time while it is played**
+    (ADR 0102, 2026-12-24): the folder's own `ps2n-remake --more`, at idle
+    priority on processors the game does without, and the modules' images put
+    in use beside those there are, between two frames
+    (`host/compile_beside.cpp`, its rules in `host/beside_plan.h`). Nothing in
+    use is replaced, no compiler is in the game's process. The notice of new
+    code and the menu's "Compile new code" stay. Ratchet & Clank 2's session of
+    66 minutes: 944 late frames where 8,057. Processors with two fast cores and
+    slower ones are left without it until one is measured.
+  - **The code a game spends its time in is compiled first** (ADR 0103,
+    2026-12-25), in a second or two; all of the code met beside it.
+  - **What a level goes on to meet is compiled too** (ADR 0104, 2026-12-26), by
+    a lesser measure, while no compile of all the code runs or is owed.
+  - **What games never tried showed, corrected** (ADR 0105, 2026-12-26): 33 of
+    their library, made and run by a script and held to stock PCSX2 at every
+    sync point, the six that differ each traced to its cause. `ps2n-recomp`
+    cuts a function that is too long in code it follows too; PS2Native's eighth
+    change to PCSX2's code; and, at their answers, a new game's folder gets
+    formatted memory cards, and the notice of new code shows only where at
+    least 0.1% of a processor's work is such code. **Nobody has played them:**
+    they are not among the games tried.
+- **What those steps left for the next:**
+  - `ctest` runs no compile beside a game: those checks are scripts,
+    `build\measure\play102` (`notes102.md` there), and are run on every
+    candidate build that changes it, the check in a window among them.
+  - **Two builds of one source can differ by 0.9%.** A difference under 1%
+    between two builds is settled by one program with a switch, or by several
+    builds of each side; a build for their folders or a release is timed in
+    turns against the one it replaces (docs/development.md, "The runtime
+    itself"). A link of the same objects gives one of two programs: a SHA-256
+    names a link, not its code. Nothing of one sitting's late frames is
+    compared with another's, and two builds run at the same time are no pair.
+  - A session's record lacks the block starts of blocks that first ran from
+    code compiled beside the game; the folder compiles the same code from it.
+  - Seen and not done: the app log's "What is left" of ADR 0104 (the vector
+    units' run in Ratchet & Clank 2 first; "Hold it for now") and of ADR 0105
+    (the 15 games that stopped at a menu, a film or a question, taken into
+    play).
+- **The fifth of them, a program's waits pass at once wherever an event test
+  finds them** (ADR 0106, 2026-12-27). The step for the maintainer's "7. c",
+  the EE's FPU in its mode Full made faster for Max Payne 2, measured first:
+  the session's reason for it was a guess, and wrong. In that game's play the
+  FPU's arithmetic is 2.8% of the CPU thread and one loop that only waits 26.6%,
+  so the step went after such loops, in every game.
+  - **How:** at the end of an event test the runtime carries one time round out
+    ahead from where the program is, and keeps nothing of it; where every
+    register comes back as it was, only what memory held was stored and only
+    what an event alone changes was read, all the times round short of the next
+    event pass at once (`PassWait()` in `runtime/ee_provider.cpp`;
+    docs/execution-model.md, "Waits an event test lets pass"). The same run at
+    every event test, in code any version compiled and in code not compiled
+    yet; nothing is compiled again, the module version stays 9. A wait is
+    looked at once and then known again at its place by what it goes by
+    (`KnownWait`): a version that looked each time had passed every check when
+    the timing of twenty sessions showed nine of them slower for it, by up to
+    14%. In a program PCSX2's VU thread has lately told of its packets, waits
+    are left alone for as long as that thread has work, those compiled code
+    lets pass by itself among them, which had never asked (a wait that reads
+    the GS's status passed at once since 0.7, ADR 0075; no game tried is known
+    to have lost a picture by it). With a network adapter or a hard disk
+    switched on, all of them are. `ps2n-host -look-ahead on|off|places` for
+    checks and timings.
+  - **Measured,** one program with it on and off, twenty sessions as fast as
+    they go: ten take 12 to 55% less time (Max Payne 2's play 21%), six 2 to
+    6%, four the same; against stock PCSX2, its VU thread on, a median of 0.91
+    times its time where 0.98. The maintainer's games, which wait little that
+    way, take the time they took.
+  - **Checked:** 35 sessions of the 33 games and four of the maintainer's, on
+    copies, with it at every event test and without: the same run. The 33 again
+    with the compile beside them: the stock run. Every test of the four trees.
+    In every comparison of two runs `ctest` makes, the run that is checked
+    looks ahead at every event test, and looks at each wait known again all the
+    same (`-look-ahead places`; one that is none fails the run). **No
+    comparison shows what the VU thread tells a program in the computer's
+    time:** the step passed them all while both Tony Hawk games lost pictures
+    as they are played, and the rule for it passed them all while it missed
+    what comes as the EE's thread sleeps at the end of a frame
+    (docs/development.md says how that is looked at).
+  - **Their answers** (2026-12-27): kept, committed and pushed; their folders
+    given it with the release ("2. Yes, with the release"); what comes next is
+    0.16 ("3. a)"), before the I/O processor's code and the 15 games not taken
+    into play.
+  - **The profile of play:** the tree a release is made from is built with this
+    step's own, `build\measure\full106\play106-6.profdata`; ADR 0104's is
+    `build\measure\left104\hot111.profdata`, ADR 0103's
     `build\measure\hot103\hot103.profdata`, ADR 0102's
     `build\measure\play102\play102.profdata`.
-- **Kept, at the maintainer's word** (ADR 0105, 2026-12-26), **and in no
-  release yet: what 31 games never tried before showed.** The step for
-  their "Start on the 33 untried games": 31 games of their library made by
-  the wizard, run for their first 9,000 frames on scripted presses as a new
-  player's first session, and that session held to stock PCSX2.
-  - **All 31 were made and ran;** 26 are the stock run in everything, at
-    every sync point, and each of the other five was traced to its cause.
-    16 reached play, 8 a menu, 4 the memory card's question, 3 a film.
-    **Nobody has played them:** they are not among the games tried.
-  - **With the compile beside the game** all 31 are the stock run too. **Time
-    against stock PCSX2,** nothing held back: median 1.01, 0.70 to 1.15, as a
-    folder is before its first session of three minutes; the eight slowest
-    compiled for how they are played, 1.00 where 1.06 (Max Payne 2, in the
-    FPU's mode Full, 1.13).
-  - **Corrected:** `ps2n-recomp` cuts a function that is too long in code it
-    follows too (Pro Evolution Soccer 2014 made in 139 s where 643); and,
-    PS2Native's eighth change to PCSX2's code, its own unpack routines clear
-    the register they take a zero from, which compiled code leaves full
-    (both Tony Hawk games), with a check in the host's self-test that fails
-    without it.
-  - **Checked:** every test of the four trees; the four timed sessions the
-    same with the change to PCSX2's code and without; both Tony Hawk
-    sessions the stock run with it.
-  - **Their answers** (2026-12-26): kept, committed and pushed, the record
-    of their folders' update to ADR 0104's commit first; the change to
-    PCSX2's code carried; one sentence on the website and in the README;
-    **yes to three things, done the same day** in a commit of their own: the
-    notice of new code only where at least 0.1% of a processor's work is new
-    code, formatted memory cards for games made from now on, and the two
-    zipped games of their library unpacked, made and run as the others were
-    (33 now) and the copies deleted. **What comes next, "c":** the EE's FPU in
-    the mode Full made faster, measured first.
-  - Their folders were not given this commit's programs: nothing in it
-    changes a game they have. `build\measure\sweep105` (`notes105.md`
-    there).
+    `build\pgo\runtime-windows.profdata` is still 0.15's. The programs timed
+    and checked are kept in `build\measure\full106\programs\P6`.
 - **Released:** 0.15, a pre-release, on 2026-12-24: the tag `v0.15` on
   `ed65680` (ADR 0101), with PCSX2 v2.9.198 and PS2Native's seven changes to
   its code, as 0.13 and 0.14. Published from its draft at the maintainer's
@@ -457,10 +354,12 @@ As of 2026-12-26. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,883 in the development trees on both systems; 1,965 (Windows)
-  and 1,964 (Linux) in the trees a release is made from; none skipped, none
-  disabled (2026-12-24, with ADR 0102's 81 `images-added`; without them
-  1,802, 1,884 and 1,883, as 0.15 was made and as many
+- **Tests:** 1,975 in the development trees on both systems; 2,059 (Windows)
+  and 2,058 (Linux) in the trees a release is made from; none skipped, none
+  disabled (2026-12-27, with ADR 0106's programs `lookahead` and
+  `vufinish`, 92 and 94 tests;
+  1,883, 1,965 and 1,964 since ADR 0102's 81 `images-added`, 2026-12-24;
+  1,802, 1,884 and 1,883 before them, as 0.15 was made and as many
   since ADR 0097's `vu0clamp`, 2026-12-22; 1,741, 1,822 and 1,821 in those of
   0.13; 1,569, 1,646 and 1,645 in those of 0.12). `unit/wizard` holds ADR
   0100's rules. Since ADR 0082 the trees a release is made from have the
@@ -646,7 +545,7 @@ They hold whatever the task. The decision each comes from is in
 
 | Before | Read |
 |---|---|
-| Touching `runtime/` or `recompiler/` | `docs/execution-model.md`; ADR 0005, ADR 0011 |
+| Touching `runtime/` or `recompiler/` | `docs/execution-model.md`; ADR 0005, ADR 0011; for when a program's time passes, ADR 0106 and what no comparison of two runs shows (`docs/development.md`, "What the host reports after a run") |
 | Building, or changing a build tree's settings | `docs/development.md`: "Build", "The runtime itself" |
 | Running the tests, or saying what they showed | `docs/development.md`: "Test", "The tests", "When a test fails", "Known differences"; `docs/execution-model.md`, "Comparing two runs" |
 | Timing a run, or making a speed claim | `docs/development.md`: "Timing and profiling a run", "Compiled games timed against stock PCSX2", "The runtime itself" (two builds of one source); ADR 0047, ADR 0051, ADR 0075, ADR 0104 |

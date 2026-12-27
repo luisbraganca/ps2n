@@ -18166,3 +18166,449 @@ read.
 - **The measurement folder** `build\measure\sweep105`: three folders to most
   games, their captures and logs; to delete at the maintainer's word, the
   scripts, notes and logs kept.
+
+
+## A program's waits pass at once wherever an event test finds them (ADR 0106)
+
+To what comes after ADR 0105 the maintainer answered "7. c" on 2026-12-26: the
+EE's FPU in its mode Full made faster, which the session had offered as the one
+thing that keeps a game slower than stock PCSX2 once it is compiled for play.
+Measured first, that was not so, and the step went after what it is
+([ADR 0106](adr/0106-a-programs-waits-pass-at-once-wherever-an-event-test-finds-them.md)).
+
+### What was measured first (2026-12-26)
+
+- **The reason given for the step was a guess, and wrong.** Max Payne 2 took
+  1.13 times stock PCSX2's time compiled for play, and is one of the 158 of
+  12,911 releases PCSX2's database puts in the mode Full: the session had put
+  the two together and profiled nothing. Two profiles with the lines of the
+  compiled code, each from where a session played by a script comes to its play
+  (`build\measure\full106`, `notes106.md` there): in Max Payne 2 the FPU's
+  arithmetic is 2.8% of the CPU thread, and one loop that only waits,
+  `0014BECC` to `0014BF10`, 26.6%; in Need for Speed – Carbon's race, in the
+  same mode, 4.8% of what the thread works, and no such loop. The session ADR
+  0105 had timed never leaves Max Payne 2's menu, where the loop is 55.5%.
+- **Why no rule took that loop.** Each time round it compares two words of its
+  own, looks at a flag, and calls a function through a pointer, which is null.
+  PCSX2 lets time pass in loops of one block of a certain form (rule 5 of
+  docs/execution-model.md); ADR 0075's rules take straight loops the generator
+  can read off the executable.
+- **How much of a game is such waiting,** of the EE's cycles over 9,000 frames
+  of a first session (Max Payne 2: of its play):
+
+  In 18 of the 33 games at least 1% of the EE's cycles go by so that nothing
+  had let pass before, and in 12 of them more than half: from 82% in Pro
+  Evolution Soccer 2014 to 52% in Pro Skater 4 (51% in Max Payne 2's play). In
+  the other 15 it is less than 1% (the table is in the record). Compiled code
+  let pass 69% of Manhunt and 49% of Forbidden Siren by ADR 0075's rule
+  already. The maintainer's games wait little that way, as they are played: SSX
+  Tricky 7.7% of its EE cycles, Agent Under Fire 2.7%, Jak II 1.2%, Jak and
+  Daxter 0.6%, Jak 3 0.4%, Primal 0.2%, the other four next to nothing.
+
+### What was built (2026-12-26)
+
+- **The look ahead** (`PassWait()`, `LookFrom()`, `LookAhead()` in
+  `runtime/ee_provider.cpp`; docs/execution-model.md, "Waits an event test lets
+  pass"): at the end of an event test one time round is carried out from where
+  the program is, by the interpreter's own functions, its stores compared with
+  memory and not made; where every register comes back as it was, all the times
+  round that end short of the next event pass at once.
+- **A wait known again** (`KnownWait`, `Remember()`, `KnownAgain()`): what a
+  look found is kept with its place, and where the registers, the memory and
+  the registers of the machine it goes by are as they were, and the blocks the
+  same, the next visit needs no look. Below, "Looked at once, then known
+  again".
+- **What a wait may read,** wider, for ADR 0075's loops too: the DMA
+  controller's, the GIF's and the VIFs' registers and the SIF's words, beside
+  the GS's (`readChangesNothing()`).
+- **When it looks:** each wait let pass pays for the places of the 32 event
+  tests after it to be looked up; with nothing left that rests 1,024 event
+  tests, and twice as long after each window of 64 without a wait, up to
+  65,536. A look is made where the program comes back to a place with the
+  registers it had there the time before, and with more than 256 cycles to the
+  next event; up to 1,023 of a place's visits pass without one where it found
+  nothing.
+- **Waits for PCSX2's VU thread are left alone** (`NoteTold()` in
+  `runtime/vu_interp.cpp`; `NoteVu1Thread()`, `HeldBack()`): in a program that
+  thread has told anything in the last five seconds of the console's time, for
+  as long as it has work, those compiled code lets pass by itself among them
+  (`skipFixedLoop()`, `waitLoopRounds()`). Below, "A fault no comparison of two
+  runs shows". And all of them where a network adapter or a hard disk is
+  switched on.
+- **Switches and reports:** `ps2n-host -look-ahead on|off|places`,
+  `game.ps1 -LookAhead`, up to five lines of a run's report.
+- **Tests:** a program of thirty-four waits and fifteen loops that are none
+  (`tests/programs/lookahead.s`), held to the places it is to let time pass at,
+  compiled and interpreted (`programs/look-ahead`), and run by every
+  configuration there is; twenty-one of the waits are for one known again: a
+  count, a wait and a count again by one thing it goes by, begun again with
+  another register, changed under the program by an interrupt's handler, or
+  going by more than is kept; it and `gswait` with a hard disk switched on,
+  held to have none let pass (`hard-disk`); and one that waits for a packet's
+  FINISH in three kinds of loop (`tests/programs/vufinish.s`), as fast as it
+  goes and held to the console's pace (`vu-thread`, `vu-thread-paced`). In
+  every comparison of two runs the one that is checked looks ahead without a
+  rest (`-look-ahead places`), so each of the test programs holds it to stock
+  PCSX2 and to the interpreter at every event test, and looks at every wait
+  known again all the same: one that is none ends the run as failed; the first
+  runs of `lockstep` and `interpreters` carry out every time round.
+
+Nothing a game is compiled from changed: no folder has anything to compile for
+it, and the module version stays 9.
+
+### What was tried on the way (2026-12-26)
+
+- **In the generator first:** more forms of loop recognised at compile time. A
+  prototype took Max Payne 2's loop. Set aside before it was timed: each form
+  is another rule, a callback through a register cannot be followed at all, and
+  every game would have to be compiled again.
+- **Looking at every event test** cost Finding Nemo, which makes 9,600 a frame
+  and waits for nothing, 3.75% ± 0.39 of its time: 12.6 ns each. A first way to
+  rest lost 18 points of Black's 74%; a second kept them and cost Finding Nemo
+  0.96% ± 0.45; the third is the one above.
+- **Read by another** before the long runs: one defect, that PCSX2's function
+  for 16 bytes at 1000F200 to 1000F23F returns what its stack held, which the
+  look ahead had taken for a read that changes nothing. No load of 16 bytes of
+  the machine's registers is let by any more.
+- **The mode Full itself,** since the step was named for it: the flags only
+  that mode has (FCR31's overflow and underflow, the accumulator's) kept in
+  local variables by compiled code and put into the core once, where a block
+  ends or something outside looks at them (`build\measure\full106\f1`). The
+  same folder's code compiled both ways, four rounds in turns with the final
+  program: Max Payne 2's play 22.74 s where 22.95 (0.88% ± 0.93 less), Carbon's
+  race 40.48 s where 40.71 (0.56% ± 0.62 less). That cannot be told from
+  nothing and is less than the 2% asked of it beforehand: not kept.
+
+### A fault no comparison of two runs shows (2026-12-26)
+
+Every test, 35 sessions at every event test and the gate against stock PCSX2
+had passed when the sessions were run once more as games are played, with VU1
+on PCSX2's VU thread, and both Tony Hawk games started fewer of VU1's programs:
+
+| VU1's programs in 9,000 frames, millions | Look ahead off | The version that had passed | With the rule |
+|---|---:|---:|---:|
+| Pro Skater 4, six games at a time | 6.24 (4.91 to 7.76) | 4.16 (3.06 to 5.87) | 6.06 (5.34 to 6.69) |
+| Underground 2, six games at a time | 3.22 (2.26 to 4.91) | 2.19 (0.97 to 4.48) | 3.16 (2.24 to 4.82) |
+| Pro Skater 4, one at a time | 9.46 (8.68 to 9.88) | 9.77 (9.58 to 10.12) | 9.24 (8.67 to 9.56) |
+| Underground 2, one at a time | 6.09 (5.87 to 6.28) | 5.88 (5.75 to 6.00) | 6.12 (5.89 to 6.24) |
+| Pro Skater 4, at the console's pace | 8.68 (8.68 to 8.68) | 9.83 (9.40 to 10.25) | 8.68 (8.68 to 8.68) |
+| Underground 2, at the console's pace | 6.02 (5.98 to 6.07) | 5.21 (4.43 to 6.00) | 6.21 (5.89 to 6.54) |
+
+- **Why:** that thread's news, the SIGNAL, FINISH or LABEL of a packet or a T
+  bit, reaches the program at the first event test after the thread has got
+  there, in the computer's time (`Get_MTVUChanges()` in PCSX2's `MTVU.cpp`).
+  The two games wait for a SIGNAL about twelve times a frame. A wait let pass
+  at once took the console to the next frame before the thread had begun.
+- **Why nothing had shown it:** every comparison of two runs has VU1 on the
+  EE's thread, where a run repeats.
+- **The rule taken was the second.** The first, every wait left alone while the
+  thread has work, was right for these two and cost others what the step is
+  for. Of the EE's cycles, let pass by the first and by the second: Most Wanted
+  6% and 54%, Underground 2 11% and 48%, Carbon 3% and 24%, FIFA Street 2 40%
+  and 77%, Extermination 42% and 70%. Of 45 sessions, the 35 and ten of the
+  maintainer's games, the thread tells the program anything in three: the two
+  and Agent Under Fire's.
+- **"Lately"** was a million event tests at first, taken for five seconds of
+  play: it is 0.3 in Dog's Life and 6 in SoulCalibur II. It is five seconds of
+  the console's time now.
+- **The rule had a gap, which a second reader found** after it had passed every
+  test of the four trees and the 35 sessions. It looked at PCSX2's own mark of
+  such news just before each event test. PCSX2 holds a game to the console's
+  pace by sleeping inside one, at the end of a frame, and takes the mark away
+  later in the same event test: what the VU thread tells meanwhile was never
+  seen, and with waits let pass that is when it comes. Shown with a program
+  that waits forty times for a FINISH after a micro program of some length,
+  held to the console's pace: 52 frames where 17 with the look ahead off, not
+  one wait left alone. Nothing had been run so but the Tony Hawk games, whose
+  twelve SIGNALs a frame are always seen in part. PS2Native's VU1 notes what it
+  tells after each packet now, and the EE's thread takes the note after the
+  event test: 31 or 32 frames where 31 (the micro program made longer for the
+  test).
+- **And the loops compiled code lets pass by itself had always had the fault,**
+  as the same reader saw when it read that correction. Neither of the two rules
+  for them asked what the VU thread was at, and the plainest wait for a FINISH
+  (the GS's status loaded, masked, a branch back) is one of theirs since ADR
+  0075, in every release from 0.7 to 0.15. (A loop of one block that waits for
+  a word in memory, which an interrupt's handler writes, has been let pass as
+  long as there are releases, and VU1 has a thread of its own since 0.3: read
+  in the code, not run.) In the test program, sixteen waits each, at the
+  console's pace:
+
+  | | as 0.7 to 0.15 have it | now |
+  |---|---:|---:|
+  | the loop asks a function | 8 or 9 frames | 8 |
+  | a loop of one block | 15 or 16 | 5 |
+  | a loop with a count | 14 to 16 | 5 or 6 |
+
+  They ask now, in the runtime, so that no game's code is compiled again for
+  it. **What it did to games:** none tried is known to have lost a picture. Of
+  the 45 sessions Agent Under Fire's alone has such loops and packets that tell
+  it something, ten million waits so let pass in 9,000 frames; it starts as
+  many of VU1's programs with them held back (10.46 million, three runs of
+  each) as 0.6's programs did, which had no such rule, and 0.7's (10.46 to
+  10.47).
+- **The same reader's other points.** What it notes after a packet can be
+  missed where the packet goes on for long after its SIGNAL: with a thousand
+  register writes behind the FINISH, 33 to 39 of 48 were noted; with PCSX2's
+  own mark looked at before each event test as well, 44 to 48. A network
+  adapter and a hard disk have threads of their own too: off as a folder is
+  made, but the settings have a page for them, so no wait is let pass where one
+  is on. Where "Instant VU1" is off, or the EE's cycle skipping on, how long
+  VU1 counts as busy is a mean of what the VU thread has finished, in stock
+  PCSX2 as here: said in docs/execution-model.md, not changed. And a compiled
+  loop held back asked the VU thread at every time round, over a line of memory
+  both write or read: once between two event tests now.
+- **At the console's pace** the fault would have been hard to see: the table's
+  last two rows are of runs held to it, two of each, four at a time. Pro Skater
+  4 starts the same number of programs with the look ahead as without, to the
+  last one, and another with the version that had the fault; Underground 2
+  varies from run to run by as much as the ways of running it differ.
+
+### Looked at once, then known again (2026-12-27)
+
+The version with the VU thread's rule had passed every test of the four trees,
+the comparison of 39 sessions with the runtime as committed and the gate over
+33 games when twenty sessions were timed with it, in turns, each with the look
+ahead and without. Eleven took 1 to 53% less time. **Nine took more:** FIFA
+Street 2 14%, FIFA 14 6%, the two Need for Speed – Underground games 4% and 5%,
+Forbidden Siren 2%, Most Wanted, both of Carbon's sessions and Silent Hill –
+Origins 1%. No comparison of two runs can show that: each of those runs was the
+same run.
+
+- **Why.** The clock around each look said it: to carry a time round out by the
+  interpreter's functions took 1,200 to 8,600 ticks of the processor's clock
+  (0.34 to 2.5 µs), the more the longer the way round; to run the wait up to
+  the next event, some 2,500 of the EE's cycles away on average, 75 to 4,900.
+  FIFA Street 2 looked 14 million times at waits that take 620 to run.
+- **What was done.** The same wait is met hundreds of times a frame, frame
+  after frame. So a look keeps what the time round went by, and the next visit
+  compares that alone: 65 to 170 ticks. Beside the registers and memory that is
+  what the registers of the machine it read held, the coprocessors' conditions,
+  where in the computer's memory each word lies (the program can map an address
+  elsewhere), and whether any block has been formed or thrown away.
+- **And looks in vain, made rarer.** Some of the same games work at the places
+  they wait at: 1 to 4.5 million looks a session found nothing, and cost as
+  much as the known waits saved. A program at work comes by with other
+  registers each time; so a number made of them is compared with the one of the
+  time before, and only the same is looked at. Vain looks fell to 147,000 a
+  session at the most.
+- **One trial lost what it was to save:** a place in its pause after a vain
+  look was not asked whether its wait was known either, and Pro Skater 4 let
+  154,000 waits pass where 4.8 million. A known wait is asked about at each
+  visit.
+- **Black came by 70 million times for nothing,** with the next event too near
+  for a wait to be worth anything: that is asked first now.
+- **Read by another** before the final program was built. It found no wait let
+  pass wrongly, and one that could be lost for good: a loop left by a likely
+  branch goes round without that branch's delay slot, and a look that took the
+  way out marked the loop's own block for what it met there, so that no later
+  look went through it. It found too that a look cut short by an event forgot
+  the wait it was to settle, and that the two tests of waits for the VU thread
+  passed as long as each kind of loop had been left alone once: a wait let pass
+  while that thread is at work now ends a checked run as failed.
+- **What it comes to,** by those clocks, in the 35 sessions: 0.3 to 17 seconds
+  saved in the games that wait, up to 0.3 spent, and nothing that shows in
+  those that do not.
+
+### What was measured (2026-12-27)
+
+The table of the 20 sessions is in the record: one program with the look ahead
+on and off (`-look-ahead`), and stock PCSX2 with its VU thread on, two rounds
+in turns, alone on the computer (`last106.ps1`).
+
+Ten of the twenty take 12 to 55% less time with the look ahead than without,
+and six 2 to 6% less. In the other four (Forbidden Siren, Need for Speed –
+Underground and both sessions of Carbon) the difference, 1% at the most either
+way, is within what two runs of one program differ by. The CPU thread works
+less in every one but Silent Hill – Origins, where it works as much. Against
+stock PCSX2 the median of the twenty is 0.91 times its time, where it was 0.98,
+and one takes longer than stock PCSX2, where eight did: Silent Hill – Origins,
+1.28 times its time (1.31 without), as a folder is before its first session of
+three minutes. Compiled for how it is played, as after one, it takes 1.12 times
+stock PCSX2's time (1.13 without; two rounds in turns).
+
+- **The maintainer's games are as they were.** Six of them, on copies of their
+  folders, three programs in turns over three rounds: this one, the same with
+  the look ahead off, and the one their folders have (ADR 0104's). Without the
+  look ahead they take from 0.28% ± 0.21 less time (the whole session of
+  Ratchet & Clank 2, 26 minutes a run) to 3.7% ± 2.9 more (Agent Under Fire),
+  each within two standard errors of nothing; with the program their folders
+  have from 0.17% ± 0.57 less (Agent Under Fire) to 1.9% ± 1.9 more (Jak and
+  Daxter), and 0.34% ± 0.15 more in Ratchet & Clank 2.
+- **Where there is nothing to find it costs nothing that shows.** Dog's Life,
+  79,000 event tests a frame and next to no waits, takes 0.4% ± 0.5 more time
+  without the look ahead; Hitman – Contracts, 50,000 a frame, 4.0% ± 1.5 more,
+  which is its GS thread's (its CPU thread works 47.7 s with it and 47.9
+  without); Finding Nemo, 9,600 a frame, 0.3% ± 0.4 less, over five rounds.
+
+### Checked (2026-12-26 and 27)
+
+- **Every test of the four trees,** none failed, none skipped: 1,975 in the
+  development trees on both systems, 2,059 on Windows and 2,058 inside WSL in
+  the trees a release is made from.
+- **Do the tests catch a wrong look ahead?** The rule was made wrong in
+  forty-nine places, one at a time (`mutants106.ps1`), and twelve tests run
+  with each, the six of the program of waits and the six of
+  `programs/look-ahead`:
+
+| What was made wrong | Tests that fail, of 12 |
+|---|---|
+| the general registers are not compared | 6 |
+| HI and LO are not compared | 5 |
+| a store of something else than memory held is let by | 5 |
+| any register of the machine may be read | 5 |
+| sixteen bytes of a register of the machine are let by | 2 |
+| one time round too many | 4 |
+| the event due where a time round ends is passed | 4 |
+| a time round counted one cycle short | 4 |
+| blocks compared with memory, or counted, are gone through | 5 |
+| the delay slot of a likely branch not taken is carried out | 2 |
+| PCSX2's own idle loops are let pass by this rule | 6 |
+| a wait is let pass while the VU thread, which has told the program of its packets, works | 2 |
+| what the VU thread has to tell is not noticed | 2 |
+| what it tells while the EE's thread sleeps at the end of a frame is not noticed | 2 |
+| compiled code lets a loop of one block pass while the VU thread works | 4 |
+| compiled code lets a loop with a count pass while the VU thread works | 4 |
+| waits are let pass with a hard disk switched on | 2 |
+| the registers of a wait known again are not compared | 6 |
+| only the lower 64 bits of them are | 6 |
+| the first register an instruction names is not noted | 6 |
+| the second is not | 6 |
+| the one it writes is not | 6 |
+| the first of an instruction with a constant is not | 6 |
+| its second is not | 6 |
+| the one a branch compares with zero is not | 6 |
+| the return address a branch leaves is not | 6 |
+| the return address a call leaves is not | 6 |
+| HI and LO of a wait known again are not compared | 6 |
+| that it goes by HI or LO is not noted | 6 |
+| the memory it goes by is not compared | 6 |
+| what it loads is not noted | 7 |
+| what it stores is not noted | 6 |
+| the wrong bytes of eight are compared | 6 |
+| an address mapped to other memory is taken for the same | 6 |
+| the registers of the machine it reads are not compared | 6 |
+| the conditions of the coprocessors' branches are not | 6 |
+| nor whether the blocks are the same | 6 |
+| a wait is kept without the memory there is no room for | 6 |
+| without the loads and stores there is none for | 6 |
+| without the registers of the machine there is none for | 6 |
+| the wait of another place with the same number in the table is taken for this one | 6 |
+| the time of a wait known again one cycle short | 8 |
+| only the upper 64 bits of its registers are compared | 6 |
+| that it branches on the FPU's condition is not noted | 6 |
+| that it branches on COP0's is not | 6 |
+| a block of the loop is marked as none of a wait for what only the way out carries out | 2 |
+| the VU thread is taken for idle between two times it is asked | 2 |
+| a store to a page protected for its code is let by | 0 |
+| a load whose block is about to be formed again is let by | 0 |
+
+  The first try showed HI and LO and "any register" going by, the one behind a
+  test that had come to its time limit: loops were added that tell them. Of the
+  mistakes in how a wait is known again eight went by at first. The loops they
+  were to be seen in are a wait one time and a count the next, and a block
+  formed for the count had the wait looked at again, by the rule that a wait's
+  blocks be the same; now each comes to its count when all its blocks are
+  there. (Two of the eight were taken for caught for a while, by two tests that
+  failed for another reason.) Tried once more with the final program, four that
+  had been caught went by. One is noticed or not by how much else the computer
+  has to do: with what the VU thread tells left out while the EE's thread
+  sleeps, a packet is seen now and then all the same, one is enough for five
+  seconds of the console's time, and the test had asked only that each kind of
+  loop be left alone once. It asks that 40 of the 48 packets be noted now: the
+  program notes 47 to 49, up to thirty runs at a time, and the one made wrong
+  25 and 33. The other three are registers a wait goes by. Where the counts had
+  shown it nothing, the look ahead came back so late that the wait was over,
+  and what was never known for a wait cannot be taken for one wrongly. The wait
+  goes on for four frames there now, and three loops have the number of
+  transfers left in memory, not in a register, where it told each visit from
+  the one before. The last two in the table cannot be told by any run: what
+  they let by changes only the record of blocks, a time round later. The rules
+  against them stay.
+- **A wait known again is one:** the 35 sessions, with PCSX2's VU thread on,
+  with a look at each wait known again: 176,549,660 of them, and each was the
+  wait it was taken for, in the same time.
+- **The games:** every first session of the 33 games and two sessions made of
+  play, 9,000 frames each, with the look ahead at every event test, against the
+  runtime as committed before it: the registers folded at every event test, the
+  last picture, the sound and the EE's cycles are the same in all 35.
+- **Four of the maintainer's games no timing uses,** on copies of their
+  folders: a session each of Silent Hill 2, SSX Tricky, Jak II and Primal, or
+  its first 20,000 frames, with the look ahead and without: the same run.
+- **The compile beside the game.** Every one of the 33 games again, on a copy
+  of a folder made without the opening, so that all the game loads is new to
+  it, held to the console's pace: 142 modules put in use while they ran, and in
+  all 33 the pictures at 15 frames, the sound's state at 15, the EE's cycles
+  and what the session's 180 fingerprints of the registers say are the stock
+  run's. (The first try had one picture of one game otherwise, The Matrix –
+  Path of Neo's at frame 7,800. Stock PCSX2 does not give that game's pictures
+  the same twice there itself: three runs of it differ from each other in 64
+  and 66 of 839 pictures, by its software renderer's several threads, as
+  Shattered Memories' do. With one thread for the renderer two runs of stock
+  PCSX2, two with the look ahead and two without give the same 839, and the
+  game was compared so.) Five of them part from the session itself where the
+  stock run of it does (it was played with PCSX2's VU thread on, and need not
+  repeat).
+- **With PCSX2's VU thread on,** as games are played: how many of VU1's
+  programs a session starts, with the look ahead and without (`vu106.ps1`).
+  Every session of the 33 games, the two made of play and one each of ten of
+  the maintainer's was run so both ways, up to 9,000 frames of it: in 41 of the
+  45 the same EE cycles, event tests, runs of VU0 and VU1, IOP blocks, system
+  calls, last picture and sound, and the same of the session's own
+  fingerprints. The other four repeat under no program with that thread on:
+  Hitman – Contracts, both Tony Hawk games and Agent Under Fire. The thread
+  told the program something in three, those but Hitman: a run's report says so
+  now.
+- **Read by another,** once before the long runs, three times more for the VU
+  thread's rule and once for the wait known again (above).
+- **The commit before it alone** (the notice's least share and the memory
+  cards, without the look ahead) builds and passes the four unit suites.
+
+### The maintainer's answers (2026-12-27)
+
+"1. Yes" to keeping it; "2. Yes, with the release" to whether their game
+folders get it now or with the next release; "3. a)" to what comes next:
+release 0.16, with the five steps made since 0.15; "5. Yes" to committing it to
+`main` in two commits, what they had answered to ADR 0105's questions first,
+and pushing them. ADR 0106 has the questions as they were put and how the
+answers are read.
+
+### What is left (2026-12-27)
+
+- **Waits that ask the kernel each time round:** Dog's Life switches an
+  interrupt on and off through it (its loops go through `00340FA8` and
+  `00340FB8`), and a system call ends the look. To follow one, the kernel's own
+  code would have to be carried out ahead too, COP0 with it.
+- **Waits on the interrupt controller's status** (Destruction Derby Arenas'
+  `00269220`, DOA 2's `003ABEE0`, The Matrix's `00446C60`): PCSX2's speed hack
+  for them moves the time on at each read, by a rule of its own, and PS2Native
+  does the same.
+- **PCSX2's own idle loops** (rule 5) let time pass whatever the VU thread is
+  at, as they do in PCSX2 itself.
+- **Two comments of `ps2n/recomp.h` say less than holds now:** what a wait may
+  read (`readChangesNothing()`), and that `skipFixedLoop()` may let nothing
+  pass. A change of that header, be it of a comment, has the compiler go over
+  all of a folder's EE code again, if only by its front half: left for the next
+  change that needs the header.
+- **Silent Hill – Origins, the one of the twenty sessions timed that still
+  takes longer than stock PCSX2, compiled for how it is played too.** Its I/O
+  processor is next to never idle: 5.5 billion instructions in 9,000 frames,
+  where most sessions have 0.5 to 1.4 billion. The I/O processor's code is 18
+  to 21% of the CPU thread's work there, 23 to 26% in The Matrix – Path of Neo
+  and 11 to 13% in Manhunt 2, the next two (`kindsof106.ps1`, two runs of
+  each), and 6% in Max Payne 2's play; in five of the maintainer's games it was
+  3 to 11% (ADR 0097's profiles). **How much of that is waiting is not known.**
+  The three again, compiled with line tables (`iopwaits106.ps1`): in Origins it
+  is spread over a long way round in which semaphores are taken and given back
+  and nothing sleeps; in Manhunt 2 it is work, 64-bit divisions and sound; in
+  Path of Neo mostly calls through pointers, of which nothing can be said yet.
+  That processor's waits pass at once only where they are one block of nops, as
+  in PCSX2. The look ahead as the EE has it would not take Origins' way round:
+  a semaphore's count is changed and changed back on it, so not all it stores
+  is what memory held. What would have to be measured first is how often all of
+  that processor's memory and registers come back as they were.
+- **Not timed:** Linux, where the same source was built and tested and no
+  game's time taken; a slower computer than the development computer.
+- **The measurement folder** `build\measure\full106` (`notes106.md` there): the
+  program P6 (timed and checked) and those before it, the copies of folders,
+  the logs. ADR 0105's `build\measure\sweep105` with its 33 games' folders.

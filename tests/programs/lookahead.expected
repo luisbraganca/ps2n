@@ -1,0 +1,52 @@
+-- TEST BEGIN
+a function that returns the word: 0
+a callback with a frame: 0
+the word carried over, and a count in memory: 0
+the word carried over the branch back: 0
+the word carried over, and a count in memory: 0
+a loop inside the loop: 0
+arithmetic: 0
+loads and stores of every width: 0
+past the cache, and the scratchpad: 0
+the GS's status: 0
+one thing and the other in turn: 0
+the registers of a transfer: 0
+a transfer on its way: 0
+the condition of COP0's branches: 0
+a word VU0 writes: 0
+by the first register: 0
+by the second register: 0
+by a register and a constant: 0
+by the second register a branch compares: 0
+by a register's sign: 0
+by LO: 0
+by HI: 0
+by LO1: 0
+by HI1: 0
+by a halfword of memory: 0
+by a register of the machine: 0
+by the FPU's condition: 0
+by where an address is mapped: 0
+begun with another register that it writes: 0
+begun with another return address, a call: 0
+begun with another return address, a branch: 0
+by fifty times eight bytes: 0
+by seven registers of the machine: 0
+by a hundred and thirty loads: 0
+what it stores changed: 0
+its code changed: 0
+a count in memory: 0
+a count in LO: 0
+a count in HI1: 0
+the clock: 0
+a timer: 0
+a timer asked whether it is time: 0
+sixteen bytes of a register: 0
+a long way round: 0
+a system call: 0
+the interrupts off and on: 0
+a transfer and a count: 0
+a store beside the code: 0
+the code changed: 0
+a count in memory of a hundred thousand took as long as it does: 1
+-- TEST END

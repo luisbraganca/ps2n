@@ -43,6 +43,7 @@
 #include "runtime/vu_interp.h"
 
 #include "ps2n/iop_recomp.h"
+#include "ps2n/r5900.h"
 #include "ps2n/vu_recomp.h"
 #include "runtime/rec_blocks.h"
 
@@ -686,6 +687,12 @@ namespace
 			"                     interpreted (ps2n-recomp vu).\n"
 			"  -vu-step-counts <file>  With -vu-ps2n: write how often the VU interpreter\n"
 			"                     carried out each kind of step, for measuring it.\n"
+			"  -look-ahead <how>  Whether an event test looks ahead for a loop the program\n"
+			"                     only waits in, whose times round up to the next event then\n"
+			"                     pass at once: on (default; seldom, while there are none),\n"
+			"                     off (the run is the same), or places: always, for checks;\n"
+			"                     the report says where, and each wait known again is looked\n"
+			"                     at all the same: one that is none ends the run as failed.\n"
 			"  -interpreters <ways>  PS2Native's interpreters carry code out as they did\n"
 			"                     before they had ways of their own to go faster, the\n"
 			"                     reference those ways are held to: reference (all of\n"
@@ -1398,6 +1405,16 @@ namespace
 				o.vu_capture_path = argv[++i];
 			else if (is("-vu-step-counts") && has_value)
 				o.vu_step_counts_path = argv[++i];
+			else if (is("-look-ahead") && has_value)
+			{
+				const std::string_view value(argv[++i]);
+				if (value != "on" && value != "off" && value != "places")
+				{
+					std::fprintf(stderr, "ps2n-host: -look-ahead takes on, off or places, not '%s'\n", argv[i]);
+					return false;
+				}
+				ps2n::ee::SetLookAhead(value != "off", value == "places");
+			}
 			else if (is("-interpreters") && has_value)
 			{
 				const std::string ways = argv[++i];
@@ -3246,6 +3263,86 @@ namespace
 	}
 #endif
 
+	// What event tests found looking ahead for a loop the program only waits in
+	// (docs/adr/0106): the time that passed at once, what the looks that found
+	// none ended by, and with -look-ahead places where all that was.
+	void ReportLookAhead(const ps2n::ee::Stats& stats)
+	{
+		using namespace ps2n::ee;
+		using ull = unsigned long long;
+		static constexpr const char* kEnds[] = {"a wait", "other registers", "a store", "memory that is not plain", "an instruction",
+			"a block", "an idle loop", "a long way round", "an event due"};
+		static_assert(std::size(kEnds) == kAheadEnds);
+
+		if (stats.ahead_rounds)
+		{
+			std::fprintf(stderr,
+				"ps2n-host: loops the program only waited in, found by looking ahead at an event test: %llu times round not run, %llu EE"
+				" cycles, let pass %llu times, %llu of them known again without a look\n",
+				static_cast<ull>(stats.ahead_rounds), static_cast<ull>(stats.ahead_cycles), static_cast<ull>(stats.ahead_ends[kAheadWait]),
+				static_cast<ull>(stats.ahead_known));
+		}
+		std::string line;
+		uint64_t vain = 0;
+		for (size_t k = kAheadChanged; k < kAheadEnds; k++)
+		{
+			if (stats.ahead_ends[k])
+				line += fmt::format("{}{} {}", line.empty() ? "" : ", ", kEnds[k], stats.ahead_ends[k]);
+			vain += stats.ahead_ends[k];
+		}
+		if (vain)
+		{
+			std::fprintf(stderr, "ps2n-host: looked ahead for such a loop in vain %llu times, ended by %s; %llu instructions looked at in all\n",
+				static_cast<ull>(vain), line.c_str(), static_cast<ull>(stats.ahead_steps));
+		}
+
+		if (stats.vu1_told)
+		{
+			std::fprintf(stderr,
+				"ps2n-host: PCSX2's VU thread told the program something (a SIGNAL, FINISH or LABEL in a packet, a T bit) before %llu event"
+				" tests\n",
+				static_cast<ull>(stats.vu1_told));
+		}
+		const auto left_alone = [](const char* why, const uint64_t (&times)[kWaitKinds]) {
+			if (times[kWaitAhead] + times[kWaitFixed] + times[kWaitCounted] == 0)
+				return;
+			std::fprintf(stderr,
+				"ps2n-host: a loop left alone %s: %llu times looking ahead, %llu at the end of a compiled loop of one block, %llu of"
+				" another compiled loop\n",
+				why, static_cast<ull>(times[kWaitAhead]), static_cast<ull>(times[kWaitFixed]), static_cast<ull>(times[kWaitCounted]));
+		};
+		left_alone("while PCSX2's VU thread, which had told the program of its packets, was at work", stats.waits_left_vu1);
+		left_alone("because a network adapter or a hard disk is switched on", stats.waits_left_devices);
+
+		std::vector<AheadPlaceReport> places = AheadPlaces();
+		if (places.empty())
+			return;
+		line.clear();
+		for (const AheadPlaceReport& r : places)
+		{
+			if (r.cycles)
+				line += fmt::format("{}{:08X}", line.empty() ? "" : ", ", r.pc);
+		}
+		std::fprintf(stderr, "ps2n-host: waits let pass at: %s.\n", line.c_str());
+		std::stable_sort(places.begin(), places.end(), [](const AheadPlaceReport& a, const AheadPlaceReport& b) {
+			return a.cycles != b.cycles ? a.cycles > b.cycles : a.looks > b.looks;
+		});
+		size_t waits = 0, others = 0;
+		for (const AheadPlaceReport& r : places)
+		{
+			if (r.cycles ? waits++ >= 40 : others++ >= 40)
+				continue;
+			std::fprintf(stderr, "ps2n-host:   ahead %08X: %llu cycles, %llu looks, %llu of them waits", r.pc, static_cast<ull>(r.cycles),
+				static_cast<ull>(r.looks), static_cast<ull>(r.waits));
+			if (r.ended)
+			{
+				const std::string what = r.end == kAheadOther ? ps2n::r5900::disassemble(r.what, 0) : fmt::format("{:08X}", r.what);
+				std::fprintf(stderr, "; %llu ended by %s (%s)", static_cast<ull>(r.ended), kEnds[r.end], what.c_str());
+			}
+			std::fputs("\n", stderr);
+		}
+	}
+
 	// What PS2Native's EE provider did, so that nothing is interpreted or
 	// delegated without it showing.
 	void ReportProvider()
@@ -3420,6 +3517,7 @@ namespace
 				static_cast<ull>(stats.wait_loop_rounds), static_cast<ull>(stats.wait_loop_cycles),
 				static_cast<ull>(stats.wait_loop_skips));
 		}
+		ReportLookAhead(stats);
 		{
 			// What compiled code still hands to the runtime of COP2: PS2N_COP2,
 			// PS2N_VCALLMS, and PS2N_VU0 and PS2N_COP2_MOVE where the runtime has

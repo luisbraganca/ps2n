@@ -757,6 +757,62 @@ foreach(source IN LISTS program_sources)
 	endif()
 endforeach()
 
+# tests/programs/lookahead.s: the waits an event test finds by looking ahead
+# (docs/adr/0106). Time passes at once in each of them, compiled and interpreted,
+# in most of the times because the wait is known again, and in none of the loops
+# beside them, which only look like one. The report has every place in the order of
+# the addresses: the waits are from 00101000 on, each in 256 bytes of its own but for
+# nine that share two loops, and the others from 00104000 on.
+set(look_ahead_all "let pass [1-9][0-9]* times, [1-9][0-9]* of them known again.*waits let pass at: ")
+foreach(wait IN ITEMS 010 011 012 013 014 015 016 017 018 019 01A 01B 01C 01D 01E 01F 020 021 022 023 024 025 026 027 028 02B 030)
+	string(APPEND look_ahead_all "[0-9A-F, ]*001${wait}")
+endforeach()
+set(look_ahead_only "waits let pass at: (000[0-9A-F]+, )*0010[123][0-9A-F]+(, 0010[123][0-9A-F]+)*(, [1-9A-F][0-9A-F]+)*\\.")
+foreach(how IN ITEMS "compiled|on" "interpreted|off")
+	string(REPLACE "|" ";" how "${how}")
+	list(GET how 0 name)
+	list(GET how 1 static)
+	ps2n_add_guest_test("programs/look-ahead/${name}" 120 "programs;look-ahead"
+		"-DELF=${PS2N_PROGRAMS_BUILT}/lookahead.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/lookahead.expected"
+		-DEE=ps2n -DIOP=jit -DVU=jit -DSTATIC=${static} -DIMAGE=lookahead -DLOOK_AHEAD=places
+		"-DREQUIRE_REPORT=${look_ahead_all}" "-DREQUIRE_REPORT_2=${look_ahead_only}")
+endforeach()
+# In none where a hard disk is switched on, which is at work in the computer's
+# time and not in the EE's: not in those, nor in the loops compiled code lets
+# pass itself (tests/programs/gswait.s has one of each form).
+set(none_passed "loops that had reached a fixed point|loops the program only waited in")
+foreach(name IN ITEMS lookahead gswait)
+	set(left "[1-9][0-9]* times looking ahead")
+	if(name STREQUAL "gswait")
+		set(left "[0-9]+ times looking ahead, [1-9][0-9]* at the end of a compiled loop of one block, [1-9]")
+	endif()
+	ps2n_add_guest_test("programs/look-ahead/hard-disk/${name}" 120 "programs;look-ahead"
+		"-DELF=${PS2N_PROGRAMS_BUILT}/${name}.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/${name}.expected"
+		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=${name} -DLOOK_AHEAD=places -DHARD_DISK=1
+		"-DREQUIRE_REPORT=a network adapter or a hard disk is switched on: ${left}" "-DREFUSE_REPORT=${none_passed}")
+endforeach()
+
+# tests/programs/vufinish.s: waits for what VU1 tells the GS, with VU1 on
+# PCSX2's VU thread, which gets there in the computer's time. Each is left alone
+# for as long as that thread has work, whether an event test finds it by looking
+# ahead or compiled code knows its loop. Held to the console's pace too: the
+# EE's thread then sleeps at the end of a frame, within an event test, and what
+# the VU thread tells it meanwhile counts as well: next to all of the 48 packets
+# are to be noted. (One is enough for the loops to be left alone for five seconds of
+# the console's time, and one or two are seen with that thread's sleep left out too
+# where the computer has much else to do.)
+foreach(pace IN ITEMS "vu-thread|" "vu-thread-paced|1")
+	string(REPLACE "|" ";" pace "${pace}")
+	list(GET pace 0 name)
+	list(GET pace 1 from)
+	ps2n_add_guest_test("programs/look-ahead/${name}" 120 "programs;look-ahead"
+		"-DELF=${PS2N_PROGRAMS_BUILT}/vufinish.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/vufinish.expected"
+		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=vufinish -DPCSX2_VU_THREAD=1 -DLOOK_AHEAD=places
+		"-DCONSOLE_PACE_FROM=${from}"
+		"-DREQUIRE_REPORT=VU thread, which had told the program of its packets, was at work: [1-9][0-9]* times looking ahead, [1-9][0-9]* at the end of a compiled loop of one block, [1-9]"
+		"-DREQUIRE_REPORT_2=a T bit\\) before (4[0-9]|[5-9][0-9]) event tests")
+endforeach()
+
 # tests/programs/fpufull.s in the EE FPU's clamping mode Full (docs/adr/0069),
 # where it prints something else than in the others: what stock PCSX2 prints
 # there is recorded (fpufull.full.expected), and PS2Native prints the same

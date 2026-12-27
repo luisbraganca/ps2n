@@ -47,15 +47,51 @@ void _vuXGKICKTransfermVU(bool flush);
 
 namespace ps2n::vu {
 
+namespace {
+
+// Set by PCSX2's VU thread, where VU1 has told the CPU thread something a
+// program can wait for, and taken back by the CPU thread (TakeTold). It has a
+// cache line of its own: the CPU thread reads it at every event test, and would
+// wait for the line each time the other thread had written to a neighbour.
+struct alignas(64)
+{
+	std::atomic<bool> it{false};
+} s_told;
+
+// After a packet of VU1's: whether it held a SIGNAL, FINISH or LABEL. On the VU
+// thread PCSX2 leaves the CPU thread a mark of one (Gif_HandlerAD_MTVU). The
+// CPU thread takes the mark away in its next event test and can be deep in one
+// just then, asleep at the end of a frame: so it is noted here, by the thread
+// that left it. (Where the CPU thread is awake, and has taken the mark before a
+// long packet ends, it may have seen it itself: Vu1Marked() in ee_provider.cpp.)
+void NoteTold()
+{
+	if (THREAD_VU1 && (vu1Thread.mtvuInterrupts.load(std::memory_order_relaxed) & ~static_cast<u32>(VU_Thread::InterruptFlagVUEBit)) &&
+		!s_told.it.load(std::memory_order_relaxed)) [[unlikely]]
+		s_told.it.store(true, std::memory_order_relaxed);
+}
+
+} // namespace
+
+bool TakeTold()
+{
+	if (!s_told.it.load(std::memory_order_relaxed)) [[likely]]
+		return false;
+	s_told.it.store(false, std::memory_order_relaxed);
+	return true;
+}
+
 void Xgkick(uint32_t address)
 {
 	mVU_XGKICK_(address);
+	NoteTold();
 }
 
 // With the XGKICK game fix: the transfer on its way (step::XgkickSync).
 void XgkickTransfer(uint32_t flush)
 {
 	_vuXGKICKTransfermVU(flush != 0);
+	NoteTold();
 }
 
 // mVUwaitMTVU, which microVU's code calls where THREAD_VU1.
@@ -4146,7 +4182,10 @@ void Runner::Run(uint32_t startPC, uint32_t cycles)
 	if (threaded)
 	{
 		if (c.stop >= kStopTBit)
+		{
 			vu1Thread.mtvuInterrupts.fetch_or(VU_Thread::InterruptFlagVUTBit, std::memory_order_release);
+			s_told.it.store(true, std::memory_order_relaxed);
+		}
 		else if (c.stop == kStopCycles || c.stop == kStopEnd)
 			vu1Thread.mtvuInterrupts.fetch_or(VU_Thread::InterruptFlagVUEBit, std::memory_order_release);
 	}

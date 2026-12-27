@@ -10,7 +10,11 @@
 # With -DLOCKSTEP=1 it runs the program twice on PS2Native's EE provider:
 # interpreted, recording every event test, and then with the code compiled
 # ahead of time, compared event test by event test with that record. The test
-# passes if the two runs never differ.
+# passes if the two runs never differ. The first run carries out every time
+# round a loop the program only waits in; the second lets pass at once those
+# that an event test finds by looking ahead (docs/adr/0106). It looks at every
+# chance there is, where a game's run does so seldom while it finds nothing;
+# so does the run that is checked in each of the comparisons below.
 #
 # With -DSAME_AS_STOCK=1 it runs the program twice as well: on stock PCSX2
 # with its recompilers, recording every sync point (the moments the core lets
@@ -79,6 +83,7 @@
 #              goes to bios-capture.toml there whatever this says.)
 #   REQUIRE_REPORT, REQUIRE_REPORT_2  regular expressions that what the host
 #              prints about the run must match
+#   REFUSE_REPORT  one that it must not match
 #   SECONDS    wall-clock limit (default 60)
 #   FRAMES     frame limit (default 3600)
 #   UNTIL      the text of the last line the program prints, where the run
@@ -112,6 +117,8 @@
 #              played from a game's folder the wizard made (its "packaged"
 #              line) is run with the game's settings file and patch file
 #              found beside it, in the run's data folder
+#   HARD_DISK  a hard disk switched on for every run (PCSX2's DEV9/Hdd): an
+#              image of 1 MB with nothing on it
 #   MEMCARDS_FROM  a folder whose Mcd001.ps2 and Mcd002.ps2 every run gets a
 #              copy of, in the slots (ps2n-host -memcards); a slot the folder
 #              has no card for gets a new one, as in a window
@@ -152,6 +159,8 @@
 #              (ps2n-host -mark, once each), a list: to time parts of a run
 #   FAST_CORES keep the run on the processor's fastest cores, so that its time
 #              repeats (ps2n-host -fast-cores): for runs that are timed
+#   LOOK_AHEAD on, off or places: whether an event test looks ahead for a loop the
+#              program only waits in (ps2n-host -look-ahead)
 #   INTERPRETERS_REFERENCE  reference, reference-ee, reference-vu, generic-vu or unpaired-vu: PS2Native's
 #              interpreters (or the EE's, or the VUs') carry code out as they did
 #              before they had ways of their own to go faster (ps2n-host
@@ -379,12 +388,21 @@ function(ps2n_run tag)
 			file(COPY ${patch_files} DESTINATION "${pcsx2_data}/patches")
 		endif()
 	endif()
+	# (PCSX2 finds the image by the system's own form of its path alone.)
+	set(hard_disk "")
+	if(DEFINED HARD_DISK AND HARD_DISK)
+		string(REPEAT " " 1048576 nothing)
+		file(WRITE "${WORK_DIR}/disk${tag}.raw" "${nothing}")
+		file(TO_NATIVE_PATH "${WORK_DIR}/disk${tag}.raw" disk_native)
+		set(hard_disk -pcsx2-setting DEV9/Hdd/HddEnable=true -pcsx2-setting "DEV9/Hdd/HddFile=${disk_native}")
+	endif()
 	execute_process(
 		COMMAND "${HOST}"
 			-bios "${bios_for_run}"
 			-data "${WORK_DIR}/data${tag}"
 			-log "${WORK_DIR}/core${tag}.log"
 			${memcards}
+			${hard_disk}
 			${ARGN}
 		RESULT_VARIABLE result
 		OUTPUT_VARIABLE host_stdout
@@ -559,6 +577,9 @@ endif()
 if(DEFINED INTERPRETERS_REFERENCE AND NOT "${INTERPRETERS_REFERENCE}" STREQUAL "")
 	list(APPEND limits -interpreters "${INTERPRETERS_REFERENCE}")
 endif()
+if(DEFINED LOOK_AHEAD AND NOT "${LOOK_AHEAD}" STREQUAL "")
+	list(APPEND limits -look-ahead "${LOOK_AHEAD}")
+endif()
 # The modules of compiled code from another folder than the host's own (a
 # game's folder, with another runtime than its own: game.ps1 -Modules).
 if(DEFINED MODULES AND NOT "${MODULES}" STREQUAL "")
@@ -636,6 +657,10 @@ if(DEFINED SYNC_DETAIL AND NOT "${SYNC_DETAIL}" STREQUAL "")
 	list(APPEND limits -sync-detail ${SYNC_DETAIL})
 endif()
 
+# How the run that is checked looks ahead for waits, in the comparisons of two
+# runs (LOOK_AHEAD, among the limits, comes after it and has the last word).
+set(look_ahead -look-ahead places)
+
 if(SWAP)
 	# The program run compiled, then again with the modules of compiled code
 	# loaded once more from another folder at its event test halfway and put in
@@ -689,7 +714,7 @@ if(SWAP)
 	ps2n_run(""
 		-out "${WORK_DIR}/guest.txt"
 		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
-		-swap-modules-event ${halfway} "${swap_dir}"
+		-swap-modules-event ${halfway} "${swap_dir}" ${look_ahead}
 		-trace "${WORK_DIR}/swapped.trace"
 		-trace-against "${WORK_DIR}/reference.trace"
 		${limits} "${ELF}")
@@ -761,7 +786,7 @@ if(ADDED)
 	ps2n_run(""
 		-out "${WORK_DIR}/guest.txt"
 		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
-		-add-images-event ${halfway}
+		-add-images-event ${halfway} ${look_ahead}
 		-trace "${WORK_DIR}/added.trace"
 		-trace-against "${WORK_DIR}/reference.trace"
 		${limits} "${ELF}")
@@ -828,12 +853,12 @@ endif()
 if(INTERPRETERS)
 	# Every processor's code interpreted, first by the interpreters' loops, then
 	# by their own forms of it; the second run is held to the first at every
-	# event test.
+	# event test. (The first does not look ahead for waits either: docs/adr/0106.)
 	message("--- the interpreters' loops ---")
 	ps2n_run("-reference"
 		-out "${WORK_DIR}/guest-reference.txt"
 		-ee ps2n -iop ${IOP} -vu ${VU} -static off ${image} ${vu_ps2n} ${vu_interpreted} ${iop_ps2n} ${iop_interpreted}
-		-interpreters reference
+		-interpreters reference -look-ahead off
 		-trace "${WORK_DIR}/reference.trace"
 		${limits} "${ELF}")
 	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
@@ -844,6 +869,7 @@ if(INTERPRETERS)
 	ps2n_run(""
 		-out "${WORK_DIR}/guest.txt"
 		-ee ps2n -iop ${IOP} -vu ${VU} -static off ${image} ${vu_ps2n} ${vu_interpreted} ${iop_ps2n} ${iop_interpreted}
+		${look_ahead}
 		-trace "${WORK_DIR}/forms.trace"
 		-trace-against "${WORK_DIR}/reference.trace"
 		${limits} "${ELF}")
@@ -869,6 +895,7 @@ if(LOCKSTEP)
 	ps2n_run("-interpreted"
 		-out "${WORK_DIR}/guest-interpreted.txt"
 		-ee ps2n -iop ${IOP} -vu ${VU} -static off ${image} ${vu_ps2n} ${vu_interpreted} ${iop_ps2n} ${iop_interpreted}
+		-look-ahead off
 		-trace "${WORK_DIR}/interpreted.trace"
 		${limits} "${ELF}")
 	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
@@ -883,7 +910,7 @@ if(LOCKSTEP)
 	message("--- compiled ---")
 	ps2n_run(""
 		-out "${WORK_DIR}/guest.txt"
-		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${stack} ${vu_ps2n} ${iop_ps2n}
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${stack} ${vu_ps2n} ${iop_ps2n} ${look_ahead}
 		-trace "${WORK_DIR}/compiled.trace"
 		-trace-against "${WORK_DIR}/interpreted.trace"
 		-capture "${WORK_DIR}/capture.toml"
@@ -922,6 +949,7 @@ if(SAME_AS_STOCK)
 	ps2n_run(""
 		-out "${WORK_DIR}/guest.txt"
 		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		${look_ahead}
 		-sync-against "${WORK_DIR}/stock.sync"
 		${limits} "${ELF}")
 	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
@@ -1012,6 +1040,9 @@ if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
 	message(FATAL_ERROR "ps2n-host ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). Log: ${WORK_DIR}/core.log")
 endif()
 
+if(DEFINED REFUSE_REPORT AND "${host_report}" MATCHES "${REFUSE_REPORT}")
+	message(FATAL_ERROR "The host's report has what it is not to have: ${REFUSE_REPORT}")
+endif()
 foreach(requirement IN ITEMS REQUIRE_REPORT REQUIRE_REPORT_2)
 	if(DEFINED ${requirement} AND NOT host_report MATCHES "${${requirement}}")
 		message(FATAL_ERROR "What the host reported about the run does not match: ${${requirement}}")

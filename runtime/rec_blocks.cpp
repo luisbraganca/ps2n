@@ -622,6 +622,7 @@ void ps2n::ee::blocks::ResetManualPage(Block& block)
 	ClearBlocks(inpage_ptr & ~0xfffu, 0x400);
 	s_manual_counter[inpage_ptr >> 12]++;
 	mmap_MarkCountedRamPage(inpage_ptr);
+	epoch++; // (whatever was thrown away: a store to that page is another thing now)
 }
 
 bool ps2n::ee::blocks::EnterManual(Block& block)

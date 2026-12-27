@@ -94,6 +94,9 @@ param(
     # by PS2Native's VU provider. Without it VU1 is on the CPU thread, so that runs repeat: not with the
     # configurations that compare two runs.
     [switch]$Pcsx2VuThread,
+    # Whether an event test looks ahead for a loop the program only waits in (ps2n-host -look-ahead; docs\adr\0106): off to
+    # hold a run to the one without, or to time the two in one build; places to have the report say where.
+    [ValidateSet('', 'on', 'off', 'places')][string]$LookAhead = '',
     # PS2Native's interpreters, or one processor's, as they were before they had ways of their own to go faster
     # (ps2n-host -interpreters; docs\adr\0080): reference, reference-ee, reference-vu, or generic-vu, the VUs' steps
     # each by its own function, none made for its modes. To time those ways against the reference in one build.
@@ -454,6 +457,7 @@ if ($Pcsx2VuThread) {
     $arguments += '-DPCSX2_VU_THREAD=1'
 }
 if ($Interpreters) { $arguments += "-DINTERPRETERS_REFERENCE=$Interpreters" }
+if ($LookAhead) { $arguments += "-DLOOK_AHEAD=$LookAhead" }
 if ($VuStepCounts) { $arguments += "-DVU_STEP_COUNTS=$(ForCMake ([IO.Path]::GetFullPath($VuStepCounts)))" }
 if ($Trace) { $arguments += "-DTRACE_FILE=$(if ($Trace -eq 'NUL') { 'NUL' } else { ForCMake ([IO.Path]::GetFullPath($Trace)) })" }
 if ($Config -eq 'lockstep') { $arguments += '-DLOCKSTEP=1' }

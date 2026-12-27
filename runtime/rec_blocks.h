@@ -146,6 +146,10 @@ namespace ps2n::ee::blocks
 		uint64_t missing_noted = 0;
 		uint8_t where = 0;
 		uint8_t bios_place = 0;
+		// For the provider, which looks ahead for loops the program only waits in
+		// (ee_provider.cpp, docs/adr/0106): the block holds an instruction no such
+		// loop does.
+		bool no_wait = false;
 		// For the provider, which gives the blocks its interpreter spends its
 		// time in to be compiled first while a game is played (ee_provider.cpp,
 		// CountRecSteps, TakeHot): the instructions of it the interpreter has

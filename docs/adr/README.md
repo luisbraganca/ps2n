@@ -29,7 +29,7 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game), 0105 (and only where at least 0.1% of a processor's work is new code) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it), 0100 (compiled there and then where the wizard brings it up to date), 0102 (what a game meets for the first time compiled while it is played, into modules put in use beside those in use), 0103 (the blocks its interpreter spends its time in compiled first, all of the code beside them), 0104 (and what a level goes on to meet, by a lesser measure; what is owed stays owed), 0105 (a new game's folder gets formatted memory cards; functions that are too long cut in code that is followed) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it), 0102 (new code no longer interpreted until the session ends or its player stops to compile it), 0103 (and compiled in a second or two where it took half a minute, or minutes on a slow computer), 0104 (what a level goes on to meet compiled too; two builds of one source are not one program: the 0.9% was the dispatcher as one build had it) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it), 0102 (new code no longer interpreted until the session ends or its player stops to compile it), 0103 (and compiled in a second or two where it took half a minute, or minutes on a slow computer), 0104 (what a level goes on to meet compiled too; two builds of one source are not one program: the 0.9% was the dispatcher as one build had it), 0106 (loops of any form a program only waits in let pass at an event test, found there by carrying one time round out ahead; the FPU's mode Full, measured first, was not what was slow) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096, 0099, 0100 (PS2Native finds a newer release and installs it at its user's word; what a release keeps for the earlier ones), 0101 |
 | The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation), 0105 (33 games of the library never tried: made, run and held to stock PCSX2) |
@@ -2159,3 +2159,64 @@ The numbers are the records' own; each is in the list below.
     Underground and Silent Hill – Origins, made and run as the 31 were.
     Silent Hill – Origins is the stock run in everything, the other but for
     HI at 6 sync points, its cause known.
+- [ADR 0106](0106-a-programs-waits-pass-at-once-wherever-an-event-test-finds-them.md):
+  the maintainer's "7. c" (2026-12-26) to what comes after ADR 0105, the FPU's
+  mode Full made faster for Max Payne 2. Measured first, the session's reason
+  for it was wrong, and the step went after what is slow there.
+  - **The FPU's arithmetic is 2.8% of that game's play; one loop that only
+    waits is 26.6%.** Each time round it calls a function through a pointer, so
+    that neither PCSX2's rule for such loops nor ADR 0075's takes it.
+  - **At the end of an event test the runtime carries one time round out
+    ahead** and keeps nothing of it. Where every register comes back as it was,
+    only what memory held was stored, and only what an event alone changes was
+    read, all the times round that end short of the next event pass at once:
+    the same run, at every event test. In compiled code of any version, in code
+    not compiled yet, in the BIOS's; nothing is compiled again, and the module
+    version stays 9.
+  - **A wait is looked at once, and then known again** at its place by what it
+    goes by: registers, memory, registers of the machine, the blocks. The
+    version that looked each time had passed every check when the timing of
+    twenty sessions showed nine of them slower, by up to 14%: a look can take
+    longer than the wait.
+  - **In 18 of the 33 games of ADR 0105 at least 1% of the EE's cycles go by in
+    such loops, and in 12 more than half,** up to 82% (Pro Evolution Soccer
+    2014). In the maintainer's own games, as they are played, it is 8% in SSX
+    Tricky, 3% in Agent Under Fire and about 1% or less in the others.
+  - **Measured,** one program with the look ahead on and off, twenty sessions
+    as fast as they go: ten take 12 to 55% less time (Max Payne 2's menu 55%,
+    its play 21%, Pro Evolution Soccer 2014 43%, Black 37%), six 2 to 6%, four
+    the same; against stock PCSX2 a median of 0.91 times its time where 0.98,
+    one of the twenty slower than it where eight were. The maintainer's games
+    take the time they took.
+  - **Waits for PCSX2's VU thread are left alone:** in a program that thread
+    has lately told of a packet's SIGNAL, FINISH or LABEL, for as long as it
+    has work. Found with games run as they are played: every comparison has VU1
+    on the EE's thread, and passed while both Tony Hawk games lost pictures. A
+    second reader then found that the rule missed what comes while the EE's
+    thread sleeps at the end of a frame, and that the loops compiled code lets
+    pass by itself had never asked, in any release (a loop that reads the GS's
+    status since 0.7, ADR 0075); both corrected, the second with nothing
+    compiled again. No game tried is known to have lost a picture by it. With a
+    network adapter or a hard disk switched on no wait is let pass.
+  - **Where there is nothing to find it rests:** each wait let pass pays for
+    the places of the 32 event tests after it to be looked up, and with nothing
+    left it looks at 64 of up to 65,536. The first version cost Finding Nemo
+    3.75%.
+  - **Checked:** 35 sessions of the 33 games and four of the maintainer's, with
+    it at every event test and without, the registers folded at every event
+    test: the same run; the 33 again at the console's pace with the compile
+    beside them: the stock run; all of them as games are played; every test of
+    the four trees, with two new programs, one of thirty-four waits and fifteen
+    loops that are none; the 176 million waits known again in the 35 sessions,
+    each looked at as well; and the rule made wrong in forty-nine places,
+    forty-seven of them caught by the tests and two that no run can tell.
+  - **Not kept:** more forms of loop recognised when a game is compiled, each a
+    rule of its own, every game to be compiled again, and callbacks out of
+    reach. Nor the flags of the mode Full kept in local variables: under 1%,
+    not to be told from nothing.
+  - **The maintainer's answers** (2026-12-27): "1. Yes" to keeping it; "2. Yes,
+    with the release" to their game folders; "3. a)" to what comes next:
+    release 0.16, with the five steps made since 0.15 (ADR 0107), before the I/O
+    processor's code and the 15 games not taken into play; "5. Yes" to
+    committing it to `main` in two commits, what they had answered to ADR 0105's
+    questions first, and pushing them.

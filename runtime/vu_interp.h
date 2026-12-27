@@ -67,6 +67,13 @@ const InterpreterStats& Stats(int vu);
 /// out on PCSX2's VU thread (docs/adr/0051).
 void Work(int vu, uint64_t* blocks, uint64_t* interpreted);
 
+/// Whether VU1, carried out on PCSX2's VU thread (docs/adr/0051), has told the
+/// CPU thread something a program can wait for since this was last asked: a
+/// SIGNAL, FINISH or LABEL in a packet for the GS, or a T bit. Asked by the CPU
+/// thread. Of a packet it is known only if the CPU thread has not taken PCSX2's
+/// mark of it before the packet ended.
+bool TakeTold();
+
 /// Waits until PCSX2's VU thread has carried out what it was given, where it
 /// is running: before the host reads what the provider counted, or writes
 /// its capture, at a run's end.

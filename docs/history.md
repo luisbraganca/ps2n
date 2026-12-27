@@ -1628,3 +1628,37 @@ thousandth of a processor's work, a new game's memory cards formatted as the
 console would, and the two zipped games, unpacked, made and run as the others
 were, their copies deleted after. docs/app-log.md, "The games never tried,
 made and run, and what they showed corrected (ADR 0105)".
+
+To what comes after it the maintainer answered "c", the FPU's mode Full made
+faster: the step the session had offered for Max Payne 2, the one game of those
+eight slower than stock PCSX2 once compiled for play (ADR 0106). The offer
+rested on a guess, and the first profile undid it. The FPU's arithmetic is 3%
+of that game's play; a quarter of it is one loop that waits for the next
+picture and calls a function through a pointer each time round, so that neither
+PCSX2's rule for such loops nor PS2Native's own takes it. The step went after
+that instead, and after the same in every other game. A generator that knew
+more forms of loop would have had every game compiled again, and could not
+follow a callback at all. So the runtime finds them itself: at an event test it
+carries one time round out ahead and keeps nothing of it, and where every
+register and all of memory would be as they were, all those short of the next
+event pass at once, as exactly as if they had been run. It needs nothing of a
+game's folder. Looking cost a game with nothing to find 4% of its time at
+first; now each wait let pass pays for the next looks, and with nothing left to
+pay with the look ahead goes to sleep, longer each time it wakes in vain. Twice
+a version that had passed every comparison was not the last. The games run as
+they are played, with VU1 on a thread of its own, showed that both Tony Hawk
+games waited for that thread in such loops, and lost pictures. A wait for its
+news is run as it always was; and one who read that rule found what it still
+missed, the news that comes while the game's own thread sleeps at the end of a
+picture, and that the loops compiled code lets pass by itself had had the same
+fault for as long as VU1 has had its thread. Then twenty sessions were timed,
+and nine took longer with the look ahead than without: to look at a wait can
+take longer than to run it. So a wait is looked at once, and known again after
+that by the few things it goes by. In twelve of the 33 games more than half of
+the time of the PS2's main processor had gone by in such loops. Of twenty
+sessions that wait so, ten take 12 to 55% less time and six 2 to 6%, and the
+median takes 0.91 times stock PCSX2's time where it took 0.98. The maintainer's
+games, which wait little that way, take the time they took. They kept it, for
+their games with the next release, and had that release, 0.16, come next.
+docs/app-log.md, "A program's waits pass at once wherever an event test finds
+them (ADR 0106)".

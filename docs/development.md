@@ -1044,6 +1044,14 @@ pictures a run saved on contact sheets, sixty to an image: the way to look
 a whole run over, and to find out what a controller script has to press
 when (look at a sheet with the Read tool).
 
+A picture says something of a run only where it repeats. PCSX2's software
+renderer, on the threads it has by default, does not give every game's picture
+the same twice, with stock PCSX2's processors either: so far Silent Hill –
+Shattered Memories (ADR 0105) and The Matrix – Path of Neo (ADR 0106). Where a
+picture differs and all else is the same, run both sides with
+`-Pcsx2Setting EmuCore/GS/extrathreads=0`, one thread for it, before looking
+further.
+
 ## The BIOS's EE code
 
 The BIOS's EE code (step G8): `scripts\windows\build.ps1 -Bios <BIOS
@@ -1224,7 +1232,11 @@ every event test, the IOP's state in the fingerprint), `interpreters` (ADR
 0080: every processor's code interpreted, first by the interpreters as they
 were, `ps2n-host -interpreters reference`, then by the ways of their own they
 have since to go faster, the second run compared with the first at every
-event test), in the trees that make modules `modules-swapped` (ADR 0082: the
+event test; the first run of this and of `lockstep` carries out every time
+round a loop the program only waits in, `-look-ahead off`, ADR 0106; the run
+that is checked, in every comparison of two runs, looks ahead for such loops at
+every event test, `-look-ahead places`), in the trees that make modules
+`modules-swapped` (ADR 0082: the
 program run compiled, then again with the tree's modules, copied once into
 `ps2n\bin\swap-modules`, put in the place of those in use at the event test
 halfway, `ps2n-host -swap-modules-event`; the second run compared with the
@@ -1384,7 +1396,50 @@ nothing), and what the provider stopped at, if anything. Where compiled
 code let times round of a loop pass, a line says so for each kind: loops of
 one block that had reached a fixed point, and loops the program only waited
 in, of several blocks or with a count (ADR 0075), each with the times round
-not run and their EE cycles (`docs/execution-model.md`).
+not run and their EE cycles (`docs/execution-model.md`). "Loops the program
+only waited in, found by looking ahead at an event test" (ADR 0106) are those
+the runtime finds itself, in compiled code and interpreted: the times round not
+run, their EE cycles, how often some were let pass, and how many of those times
+the wait was known again; the line after it says how often it looked in vain, and
+what ended those looks. In a game that PCSX2's
+VU thread tells of its packets two more say before how many event tests it had,
+and how often a loop was left alone because that thread was at work, by the look
+ahead and by compiled code's two rules; and one, how often because a network
+adapter or a hard disk is switched on
+(`docs/execution-model.md`, "Waits an event test lets pass").
+`-look-ahead places` (`game.ps1 -LookAhead places`) adds the places, each with
+what ended most of its looks (an instruction shown as `nop` stands for a block
+an earlier look found one in), and looks at every event test, where a game's run
+rests while it finds nothing, at a wait it knows again too: one that is none ends
+the run as failed, and so does one let pass while the VU thread was at work in a game
+it tells of its packets. It is for checks, not for timings. With
+`-look-ahead off` no event test looks, which is the same run and takes longer: so
+one program is timed with it and without (`time-turns.ps1` side option
+`+arg:LookAhead:off`), and held to itself. With VU1 on PCSX2's VU thread it is as
+it was before ADR 0106 in one thing more: compiled code's own rules do not ask
+what that thread is at. `programs/look-ahead/*` hold the test program `lookahead`
+to the places it is to let time pass at, and to none beside them, and `vufinish`
+to its waits for the VU thread being left alone, and to next to all of its packets
+being noted, as fast as it goes and at the console's pace. A loop of `lookahead`
+for a wait known again shows a mistake only where the wait is known at that place by
+then, and to a place where it found nothing the look ahead comes back later and
+later: where a change moves when it looks, or one of those loops, the mistakes they
+are there for are made again, each on purpose
+(`build\measure\full106\mutants106.ps1`).
+
+**A change to when a program's time passes is looked at with VU1 on PCSX2's VU
+thread too** (`game.ps1 -Pcsx2VuThread`), as games are played. Every comparison
+of two runs has VU1 on the EE's thread, where a run repeats, and shows nothing of
+what that thread tells the program in the computer's time: ADR 0106's step was
+the stock run in 35 sessions of 35 while two of those games lost pictures as
+they are played. What shows it is how many micro programs a session starts
+("PS2Native's VU1 provider: ... runs"), against the same program with the change
+switched off. Such runs do not repeat, so it takes several of each, and no more
+at once than the computer has cores for: with six at a time every way of running
+Agent Under Fire's session starts 6% fewer. And it is looked at held to the
+console's pace as well as without (`-ConsolePaceFrom 1`): only there does the
+EE's thread sleep at the end of a frame, within an event test, and the rule that
+had passed every other run missed what the VU thread told it meanwhile.
 
 With `-mark` (`game.ps1 -Marks`), two lines give the same frames, the first
 and the last among them: the wall-clock time at each, and the processor time

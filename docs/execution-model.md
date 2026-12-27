@@ -368,7 +368,9 @@ What the generated code does with them:
   program stores to a register, and when an event is handled (the blanks, a
   path's FINISH or SIGNAL, what the VU thread reported, taken at an event
   test). A loop that waits for the vertical blank by reading the GS's CSR is
-  such a loop (ADR 0075).
+  such a loop (ADR 0075). ADR 0106 added the registers of the DMA controller,
+  the GIF and the VIFs and the SIF's words, of which the same is true; which
+  of them, and which not, is under "Waits an event test lets pass", below.
 - **At the branches of a loop the program only waits in**
   (`PS2N_BLOCK_END_WAIT`, `PS2N_BLOCK_END_WAIT_BACK`; ADR 0075) the same is
   done for loops the rule above leaves out: of several blocks, and with a
@@ -400,7 +402,10 @@ What the generated code does with them:
   block end and the cycle count at which PCSX2's recompiler makes it, with
   the count it has there. Out of the loop, by any of its branches,
   `ps2n_same` is false again, so that no block of it entered some other way
-  takes a time round for one that was looked at whole.
+  takes a time round for one that was looked at whole. Neither rule lets time
+  pass where the program may be waiting for PCSX2's VU thread, nor where a
+  network adapter or a hard disk is switched on: "Waits an event test lets
+  pass", below, says when and why.
 - **Before an instruction of rule 4** that is in COP0, `PS2N_FLUSH` adds the
   cycles so far.
 - **What depends on the block** is asked of the runtime, which looks up the
@@ -445,6 +450,138 @@ What the generated code does with them:
   before an instruction at which a block can begin. The host reports where
   it happened and how often ("compiled code handed over to the
   interpreter").
+
+### Waits an event test lets pass
+
+A program with nothing to do until the next interrupt goes round in a loop,
+looking at a word the interrupt's handler writes. The two rules for such loops
+in compiled code, above, hold for the straight ones, which the generator can
+read off the executable. Many are not straight: they call a function that
+returns the word, or a callback through its pointer, hold a loop of their own,
+or carry a register over the branch back. PCSX2's recompiler runs every time
+round, and so did PS2Native until ADR 0106: in the first two and a half minutes
+of Pro Evolution Soccer 2014 that was 82% of the EE's cycles, of Black 73%.
+
+The runtime finds them itself, at the end of an event test, before the program
+goes on, whatever carries the code out (`PassWait()` in
+`runtime/ee_provider.cpp`). It carries one time round out ahead, from the PC
+the program is at, through the blocks of the record, with the interpreter's own
+functions for the instructions, and keeps nothing of it: what would be stored
+is compared with memory, and the general registers, HI and LO are put back. If
+the program comes back to that PC with
+
+- every general register, HI and LO as they were,
+- nothing stored but what memory held, and not in a page protected for the code
+  in it (that store would change the record of the blocks),
+- nothing read but plain memory, and registers of the machine whose reading
+  changes nothing and which only events and the program's own stores write
+  (`readChangesNothing()`: the GS's, the DMA controller's, the GIF's and the
+  VIFs' but for the VIFs' rows and columns, the SIF's words; not the GIF's
+  status under the game fix that has its reads change it, and none of them by a
+  load of 16 bytes),
+
+then the next time round depends on nothing that is not as it was: it does the
+same in the same time, and so does every one after it, since nothing else runs
+on the machine before the next event test (nothing but VU1, where it has a
+thread of its own: below). All those that end short of the next event pass at
+once: the cycle count goes on by as many times the cycles of one
+(each of its blocks counted as a block is), and nothing else changes. The time
+round in which the event comes due is run as any other, so every event test is
+made at the block end, at the cycle count and on the registers and memory it
+would have been. The place may come by with other registers first, in a loop
+inside the loop: what counts is when all is as it was, and two times round that
+undo each other are one.
+
+Anything else ends the look and the program goes on as before: another
+instruction than general arithmetic, loads, stores and branches (a system call,
+COP0, the FPU, VU0, `DI`), other memory, a block not in the record yet or one
+with something to do at every execution (its page checked against memory, rule
+12), one of PCSX2's idle loops (rule 5 has them), 512 instructions gone by, an
+event due before the program is back.
+
+**Where VU1 is on PCSX2's VU thread** (ADR 0051), as games are played, that
+thread runs meanwhile, in the computer's time and not in the EE's. What it has
+to tell the program, a SIGNAL, FINISH or LABEL in a packet for the GS or the T
+bit of a micro program, reaches it at the first event test after the thread has
+got there, or as VIF1 starts the next micro program. A program that waits for
+one gives the thread that time by going round its loop. Let pass at once, the
+wait would take the console to the next frame, or some frames on where nothing
+holds the game to a pace, and the computer next to nothing: the thread would be
+late by as much, and the game would draw fewer pictures. Two of the games ADR
+0105 tried did.
+
+So where that thread has told the program anything in the last five seconds of
+the console's time, waits are left alone for as long as the thread has work
+(`HeldBack()`), these and those of the two rules for loops in compiled code,
+above, which did not ask until ADR 0106 either. With no work left it has
+nothing more to tell. PS2Native's VU1 notes what it tells after each of its
+packets (`ps2n::vu::TakeTold()`), and the EE's thread looks for the core's own
+mark of it before each event test. The mark alone would miss what comes while
+that thread sleeps at the end of a frame, within an event test, by the end of
+which the core has taken it; the note alone, a SIGNAL in a packet that goes on
+for long after it. The first wait after a longer silence is let pass like any
+other, which can cost one picture. Most games' packets hold none of these: there
+the rule changes nothing. PCSX2's own idle loops (rule 5) let time pass whatever
+the VU thread does, as they do in PCSX2.
+
+Little else in the core reaches a program so. A read from the disc is waited for
+where it is needed. A network adapter and a hard disk have threads of their own,
+and where a player has switched one on no wait is let pass by any of these rules
+but PCSX2's. And where a game has PCSX2's "Instant VU1" off, or its EE cycle
+skipping on, how long VU1 counts as busy, or how many cycles the EE is made to
+skip, follows the mean of the last four programs that thread has finished
+(`Get_vuCycles()`): with waits let pass they can be slightly older ones, in a run
+that did not repeat before either.
+
+**A wait is looked at once, and then known again.** To carry a time round out so
+takes several times what compiled code takes for it, and the next event is seldom
+more than 3,000 cycles away: a wait of a hundred instructions a time round would be
+looked at for longer than it takes to run. So what the time round goes by is kept
+with the PC it was found at (`KnownWait`):
+
+- the general registers its instructions name, and HI and LO where one works on
+  them, as they were;
+- each eight bytes of plain memory it loads from or stores to: what they held,
+  which of them count, and where they are in the computer's memory, since the
+  program can map its address to others;
+- what each register of the machine it reads held, and which way the conditions of
+  COP0's and the FPU's branches in it went;
+- the number of the record of the blocks, which is another one whenever a block has
+  been formed or thrown away. (What page is protected for the code in it, which a
+  store in the time round has to do with, changes with it.)
+
+Where an event test leaves the program at that PC with all of it as it was, a time
+round from there does at every step what the one looked at did, and those short of
+the next event pass without another look. Where only the number is another, one look
+settles it, unless an event is due before the time round ends. A wait that goes by
+more than is kept (48 times eight bytes, 6 registers of the machine, 128 loads and
+stores) is let pass where a look finds it, and looked at less and less often, as if it
+were none.
+
+All of this costs time where there is nothing to find, which is most games most of
+the time. So a look is made only from a PC event tests keep leaving the program at
+(within 64 of them), and with the registers it had there the time before: a program
+at work comes by with others. It is made less and less often from one where it found
+nothing (1,023 of 1,024 pass it by in the end; 31 of 32 where the registers were
+others), and after each look as many pass it by as it took sixteens of instructions.
+Nothing is done where the next event is no more than 256 cycles away or where compiled
+code has just let time pass by one of the two rules above, and a block once found to
+hold an instruction that ends a look ends it before any of it is carried out (but for
+the delay slot of a likely branch: a loop left by one goes round without it). And each
+wait let pass pays for the PCs of the 32 event tests after it to be looked up, up to
+65,536 beforehand; where nothing is left that rests for 1,024 event tests, goes on for
+64, and rests twice as long each time nothing was found, up to 65,536. None of this
+changes what a run does, only how long it takes.
+
+The host reports the times round not run, the EE cycles that passed, how many of the
+waits let pass were known again, what ended the looks that found nothing, and how
+often a wait was left alone for the VU thread's work. `-look-ahead places`
+(`game.ps1 -LookAhead`) never rests, says where, and looks at each wait it knows
+again all the same: one that is none ends the run as failed. With `-look-ahead off`
+no event test looks, and none of the waits compiled code lets pass is held back, as
+before ADR 0106: with VU1 on the EE's thread that is the same run. The tests that
+compare two runs have the one that is checked look ahead with `places`: at every
+event test there is, in every test program.
 
 ### Registers in local variables
 

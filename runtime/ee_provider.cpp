@@ -26,6 +26,7 @@
 #include "ee_provider.h"
 #include "overlays.h"
 #include "rec_blocks.h"
+#include "vu_interp.h"
 
 #include "ps2n/hot_blocks.h"
 
@@ -42,6 +43,7 @@
 
 #include "pcsx2/Common.h"
 #include "pcsx2/Dmac.h"
+#include "pcsx2/MTVU.h"
 #include "pcsx2/R3000A.h"
 #include "pcsx2/R5900OpcodeTables.h"
 #include "pcsx2/VMManager.h"
@@ -1171,6 +1173,10 @@ namespace
 	void (*s_event_hook)() = nullptr;
 	u64 s_event_hook_at = 0;
 
+	bool Vu1Marked();
+	void NoteVu1Thread(bool marked);
+	void PassWait();
+
 	// Runs the core's event test. cpuRegs.pc is the next instruction.
 	void RunEventTest()
 	{
@@ -1186,6 +1192,7 @@ namespace
 			s_event_hook = nullptr;
 			hook();
 		}
+		const bool marked = Vu1Marked();
 		_cpuEventTest_Shared();
 
 		if (s_exit_requested)
@@ -1193,6 +1200,8 @@ namespace
 			s_exit_requested = false;
 			fastjmp_jmp(&s_jmp, 1);
 		}
+		NoteVu1Thread(marked);
+		PassWait();
 	}
 
 	// After an event test reached from compiled code: whether its frames have
@@ -1703,16 +1712,11 @@ namespace
 			RunEventTest();
 	}
 
-	// Carries out the branch or jump that ends a block, with its delay slot
-	// (`delay`, or null when the recompiler dropped it), and ends the block.
-	__fi void RunRecBranch(const Block& block, Step& step, Step* delay, u32 eighths)
+	// Whether the branch or jump `in` is taken, and where to: `fixed` when that is
+	// in the instruction. Writes its link.
+	__fi bool TakesBranch(const Insn& in, u32& target, bool& fixed)
 	{
-		const Insn& in = step.insn;
 		const u32 next = in.addr + 8;
-		eighths += step.eighths;
-		s_interpreted_eighths += step.eighths;
-		if (s_interpreting_image)
-			s_interpreted_eighths_in_image += step.eighths;
 
 		// The link is written first, and for the conditional ones before the
 		// register is compared.
@@ -1729,9 +1733,9 @@ namespace
 		const s64 s = cpuRegs.GPR.r[in.rs()].SD[0];
 		const s64 t = cpuRegs.GPR.r[in.rt()].SD[0];
 
-		u32 target = in.is(ps2n::r5900::F_BRANCH) ? in.branchTarget() : 0;
+		target = in.is(ps2n::r5900::F_BRANCH) ? in.branchTarget() : 0;
 		bool taken = false;
-		bool fixed = true; // the target is in the instruction
+		fixed = true;
 
 		switch (in.op)
 		{
@@ -1768,9 +1772,26 @@ namespace
 			case Op::BC2T: case Op::BC2TL: taken = ps2n::ee::cop2Condition(); break;
 
 			default:
-				pxFailRel("ps2n: RunRecBranch() was given an instruction that is not a branch");
-				return;
+				pxFailRel("ps2n: TakesBranch() was given an instruction that is not a branch");
+				return false;
 		}
+		return taken;
+	}
+
+	// Carries out the branch or jump that ends a block, with its delay slot
+	// (`delay`, or null when the recompiler dropped it), and ends the block.
+	__fi void RunRecBranch(const Block& block, Step& step, Step* delay, u32 eighths)
+	{
+		const Insn& in = step.insn;
+		const u32 next = in.addr + 8;
+		eighths += step.eighths;
+		s_interpreted_eighths += step.eighths;
+		if (s_interpreting_image)
+			s_interpreted_eighths_in_image += step.eighths;
+
+		u32 target;
+		bool fixed; // the target is in the instruction
+		const bool taken = TakesBranch(in, target, fixed);
 
 		// A likely branch that is not taken has no delay slot.
 		if (delay && (taken || !in.isLikely()))
@@ -1792,6 +1813,838 @@ namespace
 		{
 			EndRecBlock(eighths, true);
 		}
+	}
+
+	// ---- a wait looked ahead over (docs/adr/0106) -----------------------------------
+
+	// A program with nothing to do until the next interrupt goes round and round,
+	// looking at a word the interrupt's handler writes: itself or in a function it
+	// calls, with whatever else it does on the way. Between two event tests nothing
+	// runs but the EE. So where one time round, from an event test on, comes back
+	// to where it began with every register as it was, has stored only what memory
+	// held, and has read only memory, the next finds all it depends on as this one
+	// did: it goes the same way, in the same time, and leaves the same behind. So
+	// does each one after it, until an event is due where one of its blocks ends.
+	//
+	// That is looked for at the event test itself, before the program goes on: one
+	// time round is carried out ahead, through the blocks PCSX2's recompiler would
+	// have formed, by the interpreter's own functions for its instructions, and
+	// nothing of it is kept. Its stores are compared with memory in the place of
+	// being made, and the registers are put back. Where it is such a time round, all
+	// those that end short of the next event pass at once: only the cycle count
+	// moves, by as many times what the blocks of one count. What runs then, compiled
+	// code or the interpreter, is the time round in which the event comes due. It is
+	// tested for at the block and the cycle it would have been, on the same registers
+	// and memory.
+	//
+	// A time round that does anything else than compute in general registers, load,
+	// store and branch ends the look, and so does what would change the record of the
+	// blocks: one not formed yet, one whose words are compared with memory at each
+	// execution, a store to a page protected for the code in it.
+	//
+	// To carry a time round out so takes several times what compiled code takes for
+	// it, and the next event is seldom more than 3,000 cycles away: a wait of a
+	// hundred instructions a time round would be looked at for longer than it takes
+	// to run. So a wait is looked at once, and then known again (KnownWait).
+
+	// The most instructions a time round is followed for.
+	constexpr u32 kMostAhead = 512;
+	// The least time to the next event that is worth the asking, in EE cycles.
+	constexpr u64 kLeastAhead = 256;
+	constexpr u32 kNotAheadBlock = blocks::kTimeoutLoop | blocks::kManual | blocks::kCounted | blocks::kHookMain | blocks::kHookExec |
+								   blocks::kMpegSkip;
+	constexpr u16 kNotAheadStep = blocks::kDisableInterrupts | blocks::kFlush | blocks::kSkippedSyscall | blocks::kForcesEventTest |
+								  blocks::kCop2Sync | blocks::kCop2Finish | blocks::kCop2Interlocked | blocks::kCop2Status |
+								  blocks::kCop2Mac;
+
+	// What a time round may hold beside branches: instructions that work on
+	// general registers, HI and LO alone, and loads and stores of them, by how
+	// many bytes they access.
+	enum class AheadKind : u8
+	{
+		kNot,
+		kNothing,
+		kRegisters,
+		kHiLo, // and of HI or LO
+		kLoad,
+		kStore,
+	};
+	struct AheadOp
+	{
+		AheadKind kind;
+		u8 bytes;
+	};
+	AheadOp AheadOpOf(Op op)
+	{
+		switch (op)
+		{
+			case Op::LB: case Op::LBU: return {AheadKind::kLoad, 1};
+			case Op::LH: case Op::LHU: return {AheadKind::kLoad, 2};
+			case Op::LW: case Op::LWU: return {AheadKind::kLoad, 4};
+			case Op::LD: return {AheadKind::kLoad, 8};
+			case Op::LQ: return {AheadKind::kLoad, 16};
+			case Op::SB: return {AheadKind::kStore, 1};
+			case Op::SH: return {AheadKind::kStore, 2};
+			case Op::SW: return {AheadKind::kStore, 4};
+			case Op::SD: return {AheadKind::kStore, 8};
+			case Op::SQ: return {AheadKind::kStore, 16};
+			case Op::SYNC: return {AheadKind::kNothing, 0};
+			case Op::ADD: case Op::ADDU: case Op::SUB: case Op::SUBU:
+			case Op::DADD: case Op::DADDU: case Op::DSUB: case Op::DSUBU:
+			case Op::ADDI: case Op::ADDIU: case Op::DADDI: case Op::DADDIU:
+			case Op::SLTI: case Op::SLTIU: case Op::ANDI: case Op::ORI: case Op::XORI: case Op::LUI:
+			case Op::AND: case Op::OR: case Op::XOR: case Op::NOR: case Op::SLT: case Op::SLTU:
+			case Op::MOVZ: case Op::MOVN:
+			case Op::SLL: case Op::SRL: case Op::SRA: case Op::SLLV: case Op::SRLV: case Op::SRAV:
+			case Op::DSLL: case Op::DSRL: case Op::DSRA: case Op::DSLL32: case Op::DSRL32: case Op::DSRA32:
+			case Op::DSLLV: case Op::DSRLV: case Op::DSRAV:
+				return {AheadKind::kRegisters, 0};
+			case Op::MULT: case Op::MULTU: case Op::DIV: case Op::DIVU:
+			case Op::MULT1: case Op::MULTU1: case Op::DIV1: case Op::DIVU1:
+			case Op::MFHI: case Op::MFLO: case Op::MTHI: case Op::MTLO:
+			case Op::MFHI1: case Op::MFLO1: case Op::MTHI1: case Op::MTLO1:
+				return {AheadKind::kHiLo, 0};
+			default: return {AheadKind::kNot, 0};
+		}
+	}
+
+	// What the time round looked at goes by, beside its blocks: the general registers
+	// its instructions name, a bit for each, and in $zero's place HI and LO; which of
+	// the coprocessors' conditions it branches on; where it loads from and stores to.
+	struct RoundNotes
+	{
+		static constexpr u32 kMost = 128;
+		static constexpr u8 kCop0Condition = 1;
+		static constexpr u8 kFpuCondition = 2;
+
+		u32 registers;
+		u32 accesses; // where there are more than kMost, not all of them are here
+		u8 conditions;
+		struct Access
+		{
+			u32 address;
+			u32 bytes;
+		};
+		std::array<Access, kMost> access;
+
+		void Clear()
+		{
+			registers = accesses = conditions = 0;
+		}
+		void Went(u32 address, u32 bytes)
+		{
+			if (accesses < kMost)
+				access[accesses] = {address, bytes};
+			accesses++;
+		}
+		// The registers and conditions an instruction reads or writes.
+		void Named(const Insn& in)
+		{
+			const u32 s = 1u << in.rs(), t = 1u << in.rt(), d = 1u << in.rd();
+			u32 names = 0;
+			switch (in.raw >> 26)
+			{
+				case 0x00: case 0x1C: names = s | t | d; break; // SPECIAL, MMI
+				case 0x01: names = s | (in.raw >> 20 & 1) << 31; break; // REGIMM: BLTZ and its like, some with a link
+				case 0x02: break; // J
+				case 0x03: names = 1u << 31; break; // JAL
+				case 0x10: conditions |= kCop0Condition; break;
+				case 0x11: conditions |= kFpuCondition; break;
+				default: names = s | t; break;
+			}
+			registers |= names & ~1u;
+		}
+	};
+	RoundNotes s_round;
+
+	// What ended a look, for the report where: the address of the load or store, or
+	// the instruction; and how many instructions it took.
+	struct AheadStop
+	{
+		ps2n::ee::AheadEnd end = ps2n::ee::kAheadLong;
+		u32 what = 0;
+		u32 steps = 0;
+	};
+
+	// One instruction of a time round looked at, no branch. False, and `stop` says
+	// why, where it is none a wait may hold.
+	bool StepAhead(const Step& step, AheadStop& stop)
+	{
+		const Insn& in = step.insn;
+		const auto stopped = [&stop](ps2n::ee::AheadEnd end, u32 what) {
+			stop = {end, what};
+			return false;
+		};
+		if (step.info & kNotAheadStep)
+			return stopped(ps2n::ee::kAheadOther, in.raw);
+		if ((step.info & blocks::kCostOnly) || in.isNop())
+			return true;
+		const AheadOp what = AheadOpOf(in.op);
+		if (what.kind == AheadKind::kNothing)
+			return true;
+		if (what.kind == AheadKind::kNot || (step.info & blocks::kEndsBlock))
+			return stopped(ps2n::ee::kAheadOther, in.raw);
+		s_round.Named(in);
+		if (what.kind == AheadKind::kRegisters || what.kind == AheadKind::kHiLo)
+		{
+			s_round.registers |= what.kind == AheadKind::kHiLo;
+			return ExecuteOwn(in) || stopped(ps2n::ee::kAheadOther, in.raw);
+		}
+
+		u32 address = cpuRegs.GPR.r[in.rs()].UL[0] + static_cast<u32>(in.simm());
+		if (what.bytes == 16)
+			address &= ~15u;
+		if (address & (what.bytes - 1))
+			return stopped(ps2n::ee::kAheadMemory, address);
+		const auto entry = vtlb_private::vtlbdata.vmap[address >> vtlb_private::VTLB_PAGE_BITS];
+		if (what.kind == AheadKind::kLoad)
+		{
+			// (Where the recompiler's code had yet to find that this is no plain
+			// memory, its block would go: a change. And of 16 bytes PCSX2's
+			// function for some registers returns what its stack held.)
+			if (entry.isHandler(address) &&
+				((step.info & blocks::kFastmem) || what.bytes == 16 || !ps2n::ee::readChangesNothing(address)))
+				return stopped(ps2n::ee::kAheadMemory, address);
+			s_round.Went(address, what.bytes);
+			return ExecuteOwn(in) || stopped(ps2n::ee::kAheadOther, in.raw);
+		}
+		if (entry.isHandler(address))
+			return stopped(ps2n::ee::kAheadMemory, address);
+		const u8* const host = reinterpret_cast<const u8*>(entry.assumePtr(address));
+		if (std::memcmp(host, &cpuRegs.GPR.r[in.rt()], what.bytes) != 0)
+			return stopped(ps2n::ee::kAheadStore, address);
+		const uptr ram = reinterpret_cast<uptr>(host) - reinterpret_cast<uptr>(eeMem->Main);
+		if (ram < Ps2MemSize::ExposedRam && mmap_GetRamPageInfo(static_cast<u32>(ram)) == ProtMode_Write)
+			return stopped(ps2n::ee::kAheadStore, address);
+		s_round.Went(address, what.bytes);
+		return true;
+	}
+
+	// The block that begins at `pc`, or null and `stop` says why, where the record
+	// has none there that a time round looked at may go through.
+	Block* BlockAhead(u32 pc, AheadStop& stop)
+	{
+		Block* const block = blocks::Find(pc);
+		if (!block || block->start != pc || (block->flags & kNotAheadBlock))
+			stop = {ps2n::ee::kAheadBlock, pc};
+		else if (block->no_wait)
+			stop = {ps2n::ee::kAheadOther, 0};
+		else
+			return block;
+		return nullptr;
+	}
+
+	// Carries out one time round from cpuRegs.pc, `left` cycles before the next
+	// event, and keeps nothing of it. `stop` is kAheadWait where it is one that
+	// changes nothing, and `round` is then its time.
+	//
+	// The place it began at may come by with other registers first, in a loop
+	// inside the loop: what counts is when all is as it was.
+	void LookAhead(u64 left, u64& round, AheadStop& stop)
+	{
+		const u32 start = cpuRegs.pc;
+		Block* block = BlockAhead(start, stop);
+		if (!block)
+			return;
+		const auto gpr = cpuRegs.GPR;
+		const auto hi = cpuRegs.HI;
+		const auto lo = cpuRegs.LO;
+
+		u64 time = 0;
+		u32 pc = start;
+		u32 steps = 0;
+		bool goes_on = true;
+		s_round.Clear();
+		while (true)
+		{
+			bool always = true; // the instruction it is at is carried out at each time through the block
+			u32 eighths = 0;
+			pc = block->start + block->size * 4;
+			const size_t count = block->steps.size();
+			for (size_t i = 0; goes_on && i < count; i++)
+			{
+				const Step& step = block->steps[i];
+				const Insn& in = step.insn;
+				steps++;
+				eighths += step.eighths;
+				if (!(step.info & blocks::kBranch))
+				{
+					goes_on = StepAhead(step, stop);
+					continue;
+				}
+
+				u32 target;
+				bool fixed;
+				if (in.op == Op::BC2F || in.op == Op::BC2FL || in.op == Op::BC2T || in.op == Op::BC2TL)
+				{
+					stop = {ps2n::ee::kAheadOther, in.raw};
+					goes_on = false;
+					break;
+				}
+				s_round.Named(in);
+				const bool taken = TakesBranch(in, target, fixed);
+				if (i + 1 < count && (block->steps[i + 1].info & blocks::kDelaySlot) && (taken || !in.isLikely()))
+				{
+					steps++;
+					eighths += block->steps[i + 1].eighths;
+					goes_on = StepAhead(block->steps[i + 1], stop);
+					always = !in.isLikely();
+				}
+				pc = taken ? target : in.addr + 8;
+				// (One of PCSX2's idle loops: its time passes by PCSX2's rule.)
+				if (goes_on && taken && fixed && (block->flags & blocks::kIdleLoop) && target == block->start)
+				{
+					stop = {ps2n::ee::kAheadIdle, pc};
+					goes_on = false;
+				}
+				break;
+			}
+			if (!goes_on)
+			{
+				// (A loop left by a likely branch goes round without its delay slot.)
+				if (stop.end == ps2n::ee::kAheadOther && always)
+					block->no_wait = true;
+				break;
+			}
+
+			time += ps2n::ee::blockCycles(eighths);
+			if (time >= left)
+			{
+				stop = {ps2n::ee::kAheadEvent, pc};
+				break;
+			}
+			if (pc == start)
+			{
+				if (std::memcmp(&gpr, &cpuRegs.GPR, sizeof(gpr)) == 0 && std::memcmp(&hi, &cpuRegs.HI, sizeof(hi)) == 0 &&
+					std::memcmp(&lo, &cpuRegs.LO, sizeof(lo)) == 0)
+				{
+					stop = {ps2n::ee::kAheadWait, pc};
+					break;
+				}
+				stop = {ps2n::ee::kAheadChanged, pc};
+			}
+			if (steps >= kMostAhead || !(block = BlockAhead(pc, stop)))
+				break;
+		}
+		if (stop.end != ps2n::ee::kAheadWait)
+		{
+			cpuRegs.GPR = gpr;
+			cpuRegs.HI = hi;
+			cpuRegs.LO = lo;
+		}
+		round = time;
+		stop.steps = steps;
+		s_stats.ahead_steps += steps;
+	}
+
+	// A wait a look found, kept with the place it was found at and known there again
+	// without another. A time round that begins with the registers it names as they
+	// were, goes through the same blocks, and finds what was there where it loads from
+	// and stores to, does at every step what it did: it is that wait, and takes as
+	// long. To compare those few takes a fraction of carrying the time round out, and
+	// the same wait is met hundreds of times a frame, frame after frame.
+	//
+	// The blocks are the same ones for as long as none has been formed or thrown away
+	// (blocks::epoch): PCSX2 write-protects the page of each, or it is one that ends a
+	// look. And a page a store goes to comes to be protected for the code in it only
+	// where a block is formed there, or the blocks there are thrown away for it.
+	struct KnownWait
+	{
+		static constexpr u32 kMostWords = 48;
+		static constexpr u32 kMostDevices = 6;
+
+		// Eight bytes of plain memory, where they were in the computer's (the console
+		// can map others there), and which of them the time round goes by.
+		struct Word
+		{
+			u64 value;
+			u64 bytes;
+			const u8* host;
+			u32 address;
+		};
+		// A register of the machine, as wide as the time round reads it.
+		struct Device
+		{
+			u64 value;
+			u32 address;
+			u32 bytes;
+		};
+
+		u64 epoch;
+		u64 round; // its time
+		u32 registers; // RoundNotes::registers
+		u32 words;
+		u32 devices;
+		u8 conditions; // RoundNotes::conditions,
+		u8 conditions_were; // and which of them held
+		GPR_reg hi, lo;
+		std::array<GPR_reg, 31> gpr; // as many as `registers` names, in their order
+		std::array<Word, kMostWords> word;
+		std::array<Device, kMostDevices> device;
+	};
+
+	__fi bool SameReg(const GPR_reg& a, const GPR_reg& b)
+	{
+		return ((a.UD[0] ^ b.UD[0]) | (a.UD[1] ^ b.UD[1])) == 0;
+	}
+
+	u8 ConditionsNow()
+	{
+		return static_cast<u8>((ps2n::ee::cop0Condition() ? RoundNotes::kCop0Condition : 0) |
+							   (ps2n::ee::fpuCondition() ? RoundNotes::kFpuCondition : 0));
+	}
+
+	u64 ReadDevice(u32 address, u32 bytes)
+	{
+		switch (bytes)
+		{
+			case 1: return memRead8(address);
+			case 2: return memRead16(address);
+			case 4: return memRead32(address);
+			default: return memRead64(address);
+		}
+	}
+
+	// Keeps the wait just looked at, `round` its time: the registers are as it began
+	// and ended, and memory as it was all the while. False where it goes by more than
+	// is kept.
+	bool Remember(KnownWait& wait, u64 round)
+	{
+		if (s_round.accesses > RoundNotes::kMost)
+			return false;
+		wait.words = wait.devices = 0;
+		const auto word = [&wait](u32 address, u64 bytes) {
+			const u8* const host = reinterpret_cast<const u8*>(
+				vtlb_private::vtlbdata.vmap[address >> vtlb_private::VTLB_PAGE_BITS].assumePtr(address));
+			u64 value;
+			std::memcpy(&value, host, sizeof(value));
+			u32 i = 0;
+			while (i < wait.words && wait.word[i].address != address)
+				i++;
+			if (i == KnownWait::kMostWords)
+				return false;
+			if (i == wait.words)
+				wait.word[wait.words++] = {0, 0, host, address};
+			KnownWait::Word& w = wait.word[i];
+			w.bytes |= bytes;
+			w.value = value & w.bytes;
+			return true;
+		};
+		for (u32 i = 0; i < s_round.accesses; i++)
+		{
+			const auto [address, bytes] = s_round.access[i];
+			if (vtlb_private::vtlbdata.vmap[address >> vtlb_private::VTLB_PAGE_BITS].isHandler(address))
+			{
+				if (wait.devices == KnownWait::kMostDevices)
+					return false;
+				wait.device[wait.devices++] = {ReadDevice(address, bytes), address, bytes};
+			}
+			else if (bytes == 16)
+			{
+				if (!word(address, ~u64{0}) || !word(address + 8, ~u64{0}))
+					return false;
+			}
+			else
+			{
+				const u64 of_them = bytes == 8 ? ~u64{0} : ((u64{1} << bytes * 8) - 1) << (address & 7) * 8;
+				if (!word(address & ~7u, of_them))
+					return false;
+			}
+		}
+		wait.registers = s_round.registers;
+		wait.hi = cpuRegs.HI;
+		wait.lo = cpuRegs.LO;
+		GPR_reg* to = wait.gpr.data();
+		for (u32 left = wait.registers & ~1u; left; left &= left - 1)
+			*to++ = cpuRegs.GPR.r[std::countr_zero(left)];
+		wait.conditions = s_round.conditions;
+		wait.conditions_were = ConditionsNow() & wait.conditions;
+		wait.epoch = blocks::epoch;
+		wait.round = round;
+		return true;
+	}
+
+	enum class Known : u8
+	{
+		kNot,
+		kButForBlocks, // all is as it was, but some block was formed or thrown away
+		kAgain,
+	};
+
+	// Whether the program is at that wait again, with cpuRegs.pc where it begins.
+	Known KnownAgain(const KnownWait& wait)
+	{
+		const GPR_reg* was = wait.gpr.data();
+		for (u32 left = wait.registers & ~1u; left; left &= left - 1)
+		{
+			if (!SameReg(cpuRegs.GPR.r[std::countr_zero(left)], *was++))
+				return Known::kNot;
+		}
+		if ((wait.registers & 1) && !(SameReg(cpuRegs.HI, wait.hi) && SameReg(cpuRegs.LO, wait.lo)))
+			return Known::kNot;
+		for (u32 i = 0; i < wait.words; i++)
+		{
+			const KnownWait::Word& w = wait.word[i];
+			const auto entry = vtlb_private::vtlbdata.vmap[w.address >> vtlb_private::VTLB_PAGE_BITS];
+			if (entry.isHandler(w.address) || reinterpret_cast<const u8*>(entry.assumePtr(w.address)) != w.host)
+				return Known::kNot;
+			u64 value;
+			std::memcpy(&value, w.host, sizeof(value));
+			if ((value & w.bytes) != w.value)
+				return Known::kNot;
+		}
+		for (u32 i = 0; i < wait.devices; i++)
+		{
+			const KnownWait::Device& d = wait.device[i];
+			if (!vtlb_private::vtlbdata.vmap[d.address >> vtlb_private::VTLB_PAGE_BITS].isHandler(d.address) ||
+				!ps2n::ee::readChangesNothing(d.address) || ReadDevice(d.address, d.bytes) != d.value)
+				return Known::kNot;
+		}
+		if (wait.conditions && (ConditionsNow() & wait.conditions) != wait.conditions_were)
+			return Known::kNot;
+		return wait.epoch == blocks::epoch ? Known::kAgain : Known::kButForBlocks;
+	}
+
+	// Where event tests left the program: at which event test last; whether a wait
+	// is known there; how many of the next times there is no look for another; and how
+	// often in a row it was none. What is looked at is a place the program keeps
+	// coming back to, and with the registers it had the time before: a program that
+	// waits does, one at work seldom, and to see that takes a hundredth of a look.
+	// Work is looked at less and less, and a look is paid for by as many times
+	// without one as it took kLookPays instructions.
+	struct AheadPlace
+	{
+		u32 pc = 1;
+		u32 last = 0;
+		u32 print = 0; // RegistersPrint() the time before, where `printed`
+		u16 skip = 0;
+		u8 in_vain = 0;
+		bool printed : 1 = false;
+		bool known : 1 = false;
+	};
+	static_assert(sizeof(AheadPlace) == 16);
+	std::array<AheadPlace, 1024> s_ahead_places;
+	std::array<KnownWait, s_ahead_places.size()> s_known_waits; // of the place with the same number
+	constexpr u32 kWaitReach = 64;
+	constexpr u8 kMostUnlike = 5; // 2^5 - 1 times without: it came with other registers
+	constexpr u8 kMostInVain = 10; // 2^10 - 1: a look found no wait
+	constexpr u32 kLookPays = 16;
+	constexpr u16 kMostPaid = kMostAhead / kLookPays;
+
+	// A number that tells the general registers of one time from those of another, but
+	// for the two that the kernel's handlers leave as they like.
+	u32 RegistersPrint()
+	{
+		u64 sum = 0;
+		for (u32 i = 1; i < 32; i++)
+		{
+			if (i != 26 && i != 27)
+				sum += cpuRegs.GPR.r[i].UD[0] * (0x9E3779B97F4A7C15ull * (2 * i + 1));
+		}
+		return static_cast<u32>(sum >> 32);
+	}
+
+	// Counts one more time in a row at `place` that was no wait, at most `most`.
+	void NoWaitAt(AheadPlace& place, u8 most)
+	{
+		place.in_vain = std::max<u8>(place.in_vain, std::min<u8>(place.in_vain + 1, most));
+		place.skip = static_cast<u16>((1u << place.in_vain) - 1);
+	}
+
+	// Most games do no such waiting, and have thousands of event tests a frame. To
+	// look one's place up costs a few nanoseconds, and a wait let pass saves half a
+	// microsecond: so each pays for the places of the next kAheadPays to be looked
+	// up, and the look ahead costs less than it saves in any game. A program that
+	// waits in every frame has them looked up all the time (up to kAheadMost are
+	// paid for beforehand, some frames' worth). When nothing is left, no place is
+	// looked up for a while, and then for a window of kAheadWindow event tests
+	// they are, in which a program that has begun to wait is found. That while is
+	// kAheadRest event tests after a wait let pass, and twice as long after each
+	// window without one, up to kAheadRestMost, some frames' worth. (For a check
+	// it never rests: SetLookAhead.)
+	constexpr u64 kAheadPays = 32;
+	constexpr u64 kAheadMost = 65536;
+	constexpr u64 kAheadRest = 1024;
+	constexpr u64 kAheadRestMost = 65536;
+	constexpr u64 kAheadWindow = 64;
+	u64 s_ahead_from = 0; // the event test from which places are looked up; the last there can be, for never (SetLookAhead)
+	u64 s_ahead_until = kAheadWindow; // and the one up to which, if nothing passes
+	u64 s_ahead_rest = kAheadRest; // how long the next rest is
+	u64 s_ahead_rest_first = kAheadRest; // and the first one after a wait let pass
+	// VU1 on PCSX2's own thread (docs/adr/0051) tells the program things in the
+	// computer's time, not in the EE's: a SIGNAL, FINISH or LABEL in a packet for
+	// the GS, and the T bit of a micro program, reach it at the first event test
+	// after that thread has got there, or as VIF1 starts the next micro program
+	// (Get_MTVUChanges() in pcsx2/MTVU.cpp). A program waits for one in a loop like
+	// any other. Let pass at once, that wait would take the console to the next
+	// frame, or some frames on where nothing holds the game to a pace, and the
+	// computer next to nothing: the game would draw fewer pictures. So in a program
+	// that thread has lately told anything, waits are left alone for as long as it
+	// has work, and what it tells comes when it would have. With no work left it
+	// has nothing more to tell. Other programs, most of them, it tells nothing.
+	//
+	// That it did is noted by PS2Native's VU1 after each of its packets
+	// (ps2n::vu::TakeTold): the core's own mark of it may come while the event test
+	// is asleep at the end of a frame, and is taken by the time that ends. And the
+	// mark is looked for before each event test: a packet that goes on for long
+	// after its SIGNAL has it taken before it ends. Lately is in the last five
+	// seconds of the console's time.
+	constexpr u64 kToldLately = 5ull * PS2CLK;
+	// Where it had work it is not asked again for so many event tests: that costs it
+	// and this thread a cache line they share.
+	constexpr u64 kLeftAlone = 4;
+	u64 s_vu1_told = 0; // the EE cycle at which it last had; 0 for none
+	u64 s_vu1_asked_from = 0; // the event test from which it is asked again
+
+	bool Vu1Marked()
+	{
+		// (The end of every micro program has a mark of its own there.)
+		return (vu1Thread.mtvuInterrupts.load(std::memory_order_relaxed) & ~static_cast<u32>(VU_Thread::InterruptFlagVUEBit)) != 0;
+	}
+
+	void NoteVu1Thread(bool marked)
+	{
+		if (ps2n::vu::TakeTold() | marked) [[unlikely]]
+		{
+			s_vu1_told = cpuRegs.cycle;
+			s_stats.vu1_told++;
+		}
+	}
+
+	// Why a wait is run as it is, and none of it let pass at once.
+	enum class Held : u8
+	{
+		kNot,
+		kForVu1, // PCSX2's VU thread, above
+		// A network adapter or a hard disk, for a player who has switched one on:
+		// at work in the computer's time too, and telling nobody here when.
+		kForDevices,
+	};
+
+	Held HeldBack(ps2n::ee::WaitKind kind, u64 cycle)
+	{
+		if (s_vu1_told && cycle - s_vu1_told < kToldLately && THREAD_VU1) [[unlikely]]
+		{
+			const bool ask = s_stats.event_tests >= s_vu1_asked_from;
+			if (!ask || !vu1Thread.IsDone())
+			{
+				if (ask)
+					s_vu1_asked_from = s_stats.event_tests + kLeftAlone;
+				s_stats.waits_left_vu1[kind]++;
+				return Held::kForVu1;
+			}
+		}
+		if (EmuConfig.DEV9.EthEnable || EmuConfig.DEV9.HddEnable) [[unlikely]]
+		{
+			s_stats.waits_left_devices[kind]++;
+			return Held::kForDevices;
+		}
+		return Held::kNot;
+	}
+
+	// Compiled code's own loops ask it as well (skipFixedLoop, waitLoopRounds). One
+	// held back asks every time round: the answer is good until the next event test,
+	// before which nothing reaches the program. (Where the program itself gives the
+	// thread work after it was asked, a wait may pass up to that event test, and is
+	// held back from there. With the look ahead switched off none is, as it was
+	// before docs/adr/0106: SetLookAhead.)
+	bool s_hold_compiled = true;
+	bool s_compiled_held = false;
+	u64 s_compiled_asked = 0; // at which event test
+	// Compiled code asks for an event test after skipFixedLoop() whatever that let
+	// pass: true from there to there where it was nothing, and none is due.
+	bool s_none_due = false;
+
+	bool CompiledHeldBack(ps2n::ee::WaitKind kind, u64 cycle)
+	{
+		if (s_compiled_asked != s_stats.event_tests)
+		{
+			s_compiled_asked = s_stats.event_tests;
+			s_compiled_held = s_hold_compiled && HeldBack(kind, cycle) != Held::kNot;
+		}
+		return s_compiled_held;
+	}
+
+	// How often compiled code had let time pass in a loop it knows itself, at the
+	// last event test at which a place was looked up.
+	u64 s_ahead_own = 0;
+
+	// For the report (-look-ahead places): what was found at each place.
+	bool s_note_ahead = false;
+	struct AheadNote
+	{
+		u64 cycles = 0, looks = 0;
+		u64 ends[ps2n::ee::kAheadEnds] = {};
+		u32 what[ps2n::ee::kAheadEnds] = {};
+	};
+	std::unordered_map<u32, AheadNote> s_ahead_notes;
+
+	// For a check (-look-ahead places): a wait known again has to be what a look
+	// finds, or the run is one that failed.
+	void CheckKnown(u64 left, u64 round, ps2n::ee::AheadEnd end)
+	{
+		u64 looked_at = 0;
+		AheadStop stop;
+		LookAhead(left, looked_at, stop);
+		if (stop.end == end && (end != ps2n::ee::kAheadWait || looked_at == round))
+			return;
+		if (s_trace_mismatch.empty())
+		{
+			s_trace_mismatch = fmt::format("at event test {}: a wait known again at {:08X}, {} cycles a time round, is none: a look ended by {} after {} cycles",
+				s_stats.event_tests, cpuRegs.pc, round, static_cast<u32>(stop.end), looked_at);
+		}
+	}
+
+	// And none may pass while PCSX2's VU thread has work the program may be waiting
+	// for. (It had none when HeldBack() was asked, and nobody but this thread gives
+	// it any.)
+	void CheckVu1Idle(u64 cycle, u32 pc)
+	{
+		if (s_vu1_told && cycle - s_vu1_told < kToldLately && THREAD_VU1 && !vu1Thread.IsDone() && s_trace_mismatch.empty())
+		{
+			s_trace_mismatch = fmt::format("at event test {}: a wait at {:08X} was let pass while PCSX2's VU thread, which had told the program of its packets, was at work",
+				s_stats.event_tests, pc);
+		}
+	}
+
+	// Lets the program's wait pass, where it is at one: known at `place`, or, where
+	// one is due, found by a look.
+	[[gnu::noinline]] void LookFrom(AheadPlace& place, bool due)
+	{
+		const u64 cycle = cpuRegs.cycle;
+		const u64 next = cpuRegs.nextEventCycle;
+		KnownWait& known = s_known_waits[static_cast<size_t>(&place - s_ahead_places.data())];
+		const Known is = place.known ? KnownAgain(known) : Known::kNot;
+		if (is != Known::kAgain && !due)
+			return;
+		if (const Held held = HeldBack(ps2n::ee::kWaitAhead, cycle); held != Held::kNot) [[unlikely]]
+		{
+			// (The places go on being looked up while a wait goes on.)
+			if (is != Known::kNot)
+				s_ahead_until = std::max(s_ahead_until, s_stats.event_tests + kAheadWindow);
+			if (held == Held::kForDevices)
+				place.skip = UINT16_MAX;
+			return;
+		}
+
+		u64 round = 0;
+		AheadStop stop;
+		if (is == Known::kAgain)
+		{
+			round = known.round;
+			stop.end = round < next - cycle ? ps2n::ee::kAheadWait : ps2n::ee::kAheadEvent;
+			place.in_vain = 0;
+			place.skip = std::min(place.skip, kMostPaid);
+			if (s_note_ahead) [[unlikely]]
+				CheckKnown(next - cycle, round, stop.end);
+			if (stop.end != ps2n::ee::kAheadWait)
+				return;
+			s_stats.ahead_known++;
+		}
+		else
+		{
+			if (is == Known::kNot)
+			{
+				const u32 print = RegistersPrint();
+				place.printed = !place.printed;
+				if (place.printed)
+				{
+					place.print = print;
+					return;
+				}
+				if (print != place.print)
+				{
+					NoWaitAt(place, kMostUnlike);
+					return;
+				}
+			}
+			LookAhead(next - cycle, round, stop);
+			const u16 paid = static_cast<u16>(stop.steps / kLookPays);
+			if (is == Known::kButForBlocks && stop.end == ps2n::ee::kAheadEvent)
+			{
+				// (It ended before the time round did, and settled nothing.)
+				place.skip = paid;
+			}
+			else if (stop.end == ps2n::ee::kAheadWait && Remember(known, round))
+			{
+				place.known = true;
+				place.in_vain = 0;
+				place.skip = paid;
+			}
+			else
+			{
+				// (Or one that goes by more than is kept: a look at it can take longer
+				// than to run it, so it is looked at no more often than what is none.)
+				place.known = false;
+				NoWaitAt(place, kMostInVain);
+				place.skip = std::max(place.skip, paid);
+			}
+		}
+		s_stats.ahead_ends[stop.end]++;
+		// The last block of the nth time round from here ends at cycle + n * round,
+		// every other one before that: none of those short of the next event has a
+		// block end at which one is due (as waitLoopRounds() has it).
+		const u64 rounds = stop.end == ps2n::ee::kAheadWait ? (next - cycle - 1) / round : 0;
+		if (rounds)
+		{
+			cpuRegs.cycle = cycle + rounds * round;
+			s_stats.ahead_rounds += rounds;
+			s_stats.ahead_cycles += rounds * round;
+			s_ahead_until = std::min(s_ahead_until + kAheadPays, s_stats.event_tests + kAheadMost);
+			s_ahead_rest = s_ahead_rest_first;
+		}
+		if (s_note_ahead) [[unlikely]]
+		{
+			if (rounds)
+				CheckVu1Idle(cycle, place.pc);
+			AheadNote& note = s_ahead_notes[place.pc];
+			note.cycles += rounds * round;
+			note.looks++;
+			note.ends[stop.end]++;
+			note.what[stop.end] = stop.what;
+		}
+	}
+
+	// At the end of an event test, with the program about to go on at cpuRegs.pc
+	// and its registers in the core.
+	void PassWait()
+	{
+		if (s_stats.event_tests < s_ahead_from)
+			return;
+		if (s_stats.event_tests > s_ahead_until) [[unlikely]]
+		{
+			s_ahead_from = s_stats.event_tests + s_ahead_rest;
+			s_ahead_until = s_ahead_from + kAheadWindow;
+			s_ahead_rest = std::min(s_ahead_rest * 2, kAheadRestMost);
+			if (s_ahead_from != s_stats.event_tests)
+				return;
+		}
+		// (In some games most events are nearer than any wait is worth.)
+		if (cpuRegs.nextEventCycle <= cpuRegs.cycle + kLeastAhead)
+			return;
+		// Where compiled code has just let time pass itself (PS2N_BLOCK_END_FIXED,
+		// _WAIT, _WAIT_BACK) it will again, for less than asking costs.
+		const u64 own = s_stats.fixed_loop_skips + s_stats.wait_loop_skips;
+		const bool passed = own != s_ahead_own;
+		s_ahead_own = own;
+		// (With one branch, which nearly always goes the same way. In a program at
+		// work each of these conditions holds one time and not the next, and a
+		// wrong guess of the processor's costs more than all of them together.)
+		const u32 pc = cpuRegs.pc;
+		const u32 now = static_cast<u32>(s_stats.event_tests);
+		AheadPlace& place = s_ahead_places[(pc >> 2) % s_ahead_places.size()];
+		const bool same = place.pc == pc;
+		const bool again = same & (now - place.last <= kWaitReach);
+		const bool due = again & (place.skip == 0);
+		const bool ask = (due | (same & place.known)) & !passed;
+		place.skip = same ? static_cast<u16>(place.skip - (again & (place.skip != 0))) : 0;
+		place.in_vain = same ? place.in_vain : u8{0};
+		place.printed &= same;
+		place.known &= same;
+		place.pc = pc;
+		place.last = now;
+		if (ask) [[unlikely]]
+			LookFrom(place, due);
 	}
 
 	// Where a block lies, for the report (Block::where).
@@ -3278,6 +4131,31 @@ void ps2n::ee::SetInterpreterReference(bool reference)
 	s_reference = reference;
 }
 
+void ps2n::ee::SetLookAhead(bool on, bool places)
+{
+	s_note_ahead = places;
+	s_ahead_from = on ? 0 : UINT64_MAX;
+	s_ahead_rest = s_ahead_rest_first = places ? 0 : kAheadRest;
+	s_hold_compiled = on;
+}
+
+std::vector<ps2n::ee::AheadPlaceReport> ps2n::ee::AheadPlaces()
+{
+	std::vector<AheadPlaceReport> all;
+	for (const auto& [pc, note] : s_ahead_notes)
+	{
+		u8 most = kAheadChanged; // of what ended the looks that found no wait
+		for (u8 k = kAheadChanged; k < kAheadEnds; k++)
+		{
+			if (note.ends[k] > note.ends[most])
+				most = k;
+		}
+		all.push_back({pc, note.cycles, note.looks, note.ends[kAheadWait], note.ends[most], note.what[most], most});
+	}
+	std::sort(all.begin(), all.end(), [](const AheadPlaceReport& a, const AheadPlaceReport& b) { return a.pc < b.pc; });
+	return all;
+}
+
 void ps2n::ee::SetCallSitesEnabled(bool enabled)
 {
 	s_call_sites_enabled = enabled;
@@ -4078,6 +4956,11 @@ u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out)
 
 uint32_t ps2n::ee::eventTest(uint32_t next)
 {
+	if (s_none_due) [[unlikely]]
+	{
+		s_none_due = false;
+		return next;
+	}
 	cpuRegs.pc = next;
 	RunEventTest();
 	return MustUnwind() ? kUnwind : cpuRegs.pc;
@@ -4348,6 +5231,11 @@ uint64_t ps2n::ee::skipFixedLoop(uint64_t cycle, uint32_t cycles)
 	// No event is due at `cycle`; after n more times round the count is
 	// cycle + n * cycles, and the first n at which one is due is the time
 	// round whose end tests for it.
+	if (CompiledHeldBack(kWaitFixed, cycle)) [[unlikely]]
+	{
+		s_none_due = true;
+		return cycle;
+	}
 	const uint64_t left = cpuRegs.nextEventCycle - cycle;
 	const uint64_t rounds = (left + cycles - 1) / cycles;
 	cycle += rounds * cycles;
@@ -4366,6 +5254,8 @@ uint64_t ps2n::ee::waitLoopRounds(uint64_t cycle, uint32_t round, uint64_t most)
 	// event, none of those times round has a block end at which one is due.
 	// The time round in which one comes due is run, and the event test made
 	// where it falls.
+	if (CompiledHeldBack(kWaitCounted, cycle)) [[unlikely]]
+		return 0;
 	const uint64_t left = cpuRegs.nextEventCycle - cycle;
 	uint64_t rounds = (left - 1) / round;
 	if (rounds > most)
@@ -4395,7 +5285,30 @@ bool ps2n::ee::readChangesNothing(uint32_t address)
 	const auto entry = vtlb_private::vtlbdata.vmap[address >> vtlb_private::VTLB_PAGE_BITS];
 	if (!entry.isHandler(address))
 		return true;
-	return (entry.assumeHandlerGetPAddr(address) & 0xFFFFE000u) == 0x12000000u;
+	const u32 paddr = entry.assumeHandlerGetPAddr(address);
+	if ((paddr & 0xFFFFE000u) == 0x12000000u)
+		return true;
+	// The same is so of these of the EE's own (_hwRead32() in HwRead.cpp, which
+	// reads of 1 to 8 bytes come to, dmacRead32(), vifRead32()): what eeHw holds,
+	// which the program's stores and the DMA's and the IOP's events write, and
+	// PCSX2's VU thread never. A program waits so for a transfer to end.
+	const u32 offset = paddr & 0xFFFu;
+	switch (paddr >> 12)
+	{
+		// The DMA controller's channels and its own registers.
+		case 0x10008: case 0x10009: case 0x1000A: case 0x1000B: case 0x1000C: case 0x1000D: case 0x1000E:
+			return true;
+		// The GIF's, but its status where a game fix has each read of that
+		// change what the next one gives; and the VIFs', but their rows and
+		// columns, for which PCSX2 waits for its VU thread.
+		case 0x10003:
+			return offset < 0x800 ? !(CHECK_OPHFLAGHACK && (offset & ~3u) == 0x020) : (offset & 0x300) != 0x100;
+		// The words the EE and the IOP leave each other.
+		case 0x1000F:
+			return offset >= 0x200 && offset < 0x240;
+		default:
+			return false;
+	}
 }
 
 namespace
