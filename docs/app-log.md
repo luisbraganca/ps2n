@@ -18612,3 +18612,31 @@ answers are read.
 - **The measurement folder** `build\measure\full106` (`notes106.md` there): the
   program P6 (timed and checked) and those before it, the copies of folders,
   the logs. ADR 0105's `build\measure\sweep105` with its 33 games' folders.
+
+## 0.16 (ADR 0107)
+
+The maintainer's answers of 2026-12-27 to the questions put with ADR 0106's
+results: "3. a)" to what comes next, a release with the five steps made since
+0.15, and "2. Yes, with the release" for their game folders. ADR 0107 has how
+they are read and the session's choices.
+
+What differs from 0.14's making, the last that was timed:
+
+- **The profile of play on Windows** is ADR 0106's own
+  (`build\measure\full106\play106-6.profdata`), counted that morning from the
+  sources released, so that the release's runtime is the program ADR 0106 timed
+  and checked. The parts `first` and `training` bring the training folders and
+  the timed copies up to date; `profile` is left out. Inside WSL all three run.
+- **The timed copies' captures and counts** are those of 0.14's release: nothing
+  their code is compiled from has changed.
+- **The part `update`** has 0.15's own PS2Native install the release, for the
+  first time an earlier version's and not the download itself said to be older.
+- **The timing has three sides on Windows,** stock PCSX2, 0.15's runtime and
+  this one, in turns (`time-turns.ps1`).
+- **The download's game in a window,** meeting code it has not compiled, which
+  no part of the scripts does.
+- **The folder's README.txt** (`scripts/windows/kit`, `scripts/linux/kit`) says
+  how it is since ADR 0102: a game compiles what it meets while it is played, and
+  where that is not possible. It says too, for the first time, that the opening is
+  played (ADR 0080), that the menu compiles new code (ADR 0082), and that a new
+  game's memory cards are formatted.

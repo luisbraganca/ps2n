@@ -27,7 +27,9 @@ Make a game: start PS2Native.exe, and follow its five steps.
      but for PS2Native's (Vulkan, three times the console's resolution, a 16:9
      picture, the widescreen and frame-rate patches). What PS2Native carries out in PCSX2's
      place, the processors and the time they count, is shown but fixed.
-  4. The recompile: a few minutes, every processor at work.
+  4. The recompile: a few minutes, every processor at work. Then the game's
+     opening plays by itself, out of sight, for up to about five minutes, and
+     what it met is compiled too (Skip ends it early).
   5. The game's folder: games\<name>, which plays it.
 
 A game's widescreen and frame-rate patches come from PCSX2's own archive of
@@ -45,21 +47,28 @@ settings.txt (what the runtime is started with: the disc image and the BIOS
 image, read where they were when the folder was made, one option to a line),
 make.txt (how its modules are made), and the game's own settings and patch file
 in data\PCSX2 (what PS2Native fixes, set there by hand, makes the game refuse to
-start and say which it is). In the folder too are its memory cards and the console's
-settings (data), every session played, written down to be run again with what
-it had to interpret (sessions), and last-run.log, what the runtime said the
-last time; when it could not play the game, <name>.exe says why. The folder can
-be moved or copied whole; work\, the generated code, can be deleted (the next
-compile then compiles everything again). It holds code translated from your
-game and your BIOS: it is yours alone, not to be given to anyone.
+start and say which it is). In the folder too are its memory cards (two, formatted
+and empty when the game is made) and the console's settings (data), every session
+played, written down to be run again with what it had to interpret (sessions), and
+last-run.log, what the runtime said the last time; when it could not play the
+game, <name>.exe says why. The folder can be moved or copied whole; work\, the
+generated code, can be deleted (the next compile then compiles everything again).
+It holds code translated from your game and your BIOS: it is yours alone, not to
+be given to anyone.
 
 A game's first session can be slower than the console wherever it meets code no
 compile has seen: the vector units' and the I/O processor's code, and the code
 a game loads from its own data rather than from an executable on the disc (Gran
-Turismo 3 does). Where the game falls behind the console's pace while it runs
-such code, a notice in the top left corner of its picture says so. The session
-writes that code down, and when you close the game's window the game compiles
-it itself, with the toolchain in its folder, in a small window that says how
+Turismo 3 does). The game compiles such code while you play it, with the
+toolchain in its folder, on processor cores it does without itself: first what
+it spends its time in, then the rest, each in use as soon as it is ready. That
+takes four fast cores, or three and four slower ones; with fewer, the code waits
+for the compiles below. Where the game falls behind the console's pace while it
+runs such code, a notice in the top left corner of its picture says so. Esc, then
+"Compile new code", compiles all of it there and then, while the game waits.
+
+The session writes that code down all the same, and when you close the game's
+window the game compiles it into its own modules, in a small window that says how
 far it has got: a few minutes, every processor at work. From its next start the
 game has it. "Later", or closing that window, stops the compile, what it
 compiled kept; the game never starts with anything left to compile, so its next

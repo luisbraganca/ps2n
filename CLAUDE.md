@@ -47,10 +47,15 @@ As of 2026-12-27. This section is replaced when it changes, never added to.
   Ratchet & Clank 2's recording took 2.86 times as long on 0.11 as on stock
   PCSX2, and 1.06 times on 0.12 (ADR 0091, ADR 0092). See the [app log](docs/app-log.md#jak-ii-and-ratchet--clank-2-adr-0090)
   for ADR 0090's profile of `blockStart` and the blocks crossing functions.
-- **Kept, at the maintainer's word, and in no release yet** (0.16, with all of
-  them, is what comes next, at their word of 2026-12-27). Each has its record,
-  its section in the [app log](docs/app-log.md) and, where it changed how a
-  program runs, in docs/execution-model.md:
+- **0.16 in the making** (ADR 0107), at the maintainer's "3. a)" of 2026-12-27:
+  the five steps below for users, as far as a draft whose notes they read
+  first, published at their word. Its runtime on Windows is built with ADR
+  0106's profile of play, so that it is the program timed and checked there.
+  Their PS2Native folders and eleven game folders are given it once it is
+  published ("2. Yes, with the release").
+- **Kept, at the maintainer's word, and in no release yet.** Each has its
+  record, its section in the [app log](docs/app-log.md) and, where it changed
+  how a program runs, in docs/execution-model.md:
   - **A game compiles what it meets for the first time while it is played**
     (ADR 0102, 2026-12-24): the folder's own `ps2n-remake --more`, at idle
     priority on processors the game does without, and the modules' images put
