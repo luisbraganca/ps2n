@@ -132,6 +132,7 @@ namespace ps2n::wizard
 		QProcess* m_remake = nullptr; // its own recompile
 		QByteArray m_output; // what that wrote and was not read yet
 		QString m_ended_with; // what that said last: "ready <folder>", "nothing", "later" or "failed <why>"
+		int m_compiled = -1; // how many files of the game's code it said it compiled ("compiled <files>"); -1: it did not say
 		QTimer* m_stop = nullptr; // asks it to stop, until it has
 		int m_brought = 0, m_failed = 0, m_left = 0; // m_left: of those brought up to date, not compiled yet
 

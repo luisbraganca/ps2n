@@ -315,7 +315,7 @@ if has update; then
 		echo "  compiled in the window: ${rounds:-nothing}"
 		mark=$(wc -l < "$game/work/remake.log")
 		remake "$game" --before-play || { whole=""; bad+=("its game did not say that nothing is left to compile"); }
-		! tail -n +$((mark + 1)) "$game/work/remake.log" | grep -q 'new code met' || { whole=""; bad+=("its game had something left to compile"); }
+		! tail -n +$((mark + 1)) "$game/work/remake.log" | grep -q 'making the modules again' || { whole=""; bad+=("its game had something left to compile"); }
 		grep -qx "version=$its" "$game/programs.txt" || { whole=""; bad+=("its game was not brought up to date"); }
 		[ "$(cards "$game"; sha256sum "$game/settings.txt")" = "$game_kept" ] || { whole=""; bad+=("its game's memory cards or settings.txt are not as they were"); }
 		if [ -n "$session" ]; then

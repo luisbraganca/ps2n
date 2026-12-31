@@ -210,12 +210,24 @@ foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
     Copy-Item -LiteralPath (Join-Path $crt.FullName $dll) -Destination (Join-Path $toolchain 'bin')
 }
 Copy-Item -LiteralPath $implib -Destination (Join-Path $toolchain 'lib')
-Copy-Item -Path (Join-Path $root 'runtime\include\ps2n\*.h') -Destination (Join-Path $toolchain 'include\ps2n')
-foreach ($header in 'r3000a.h', 'vu_step.h', 'vu_steps.inc') {
-    Copy-Item -LiteralPath (Join-Path $root "core\include\ps2n\$header") -Destination (Join-Path $toolchain 'include\ps2n')
+# PS2Native's own sources in the toolchain go in with Unix line ends, whatever the working tree has. The wizard knows a
+# file of a game's code by the bytes of what it is compiled with too, and git writes a file it changes with Windows' line
+# ends: the same text was other bytes from one release to the next, and every game on Windows looked at each of its files
+# again at the update, to compile none of them (docs\adr\0107, "Found while it was made"; docs\adr\0108).
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+function Copy-Source([string]$From, [string]$Into) {
+    $to = Join-Path $Into (Split-Path $From -Leaf)
+    # (Bytes to characters one to one and back, with no look for a byte order mark: whatever a file's encoding is, it
+    # comes through as it is.)
+    [IO.File]::WriteAllBytes($to, $latin1.GetBytes($latin1.GetString([IO.File]::ReadAllBytes($From)).Replace("`r`n", "`n")))
+    (Get-Item -LiteralPath $to).LastWriteTimeUtc = (Get-Item -LiteralPath $From).LastWriteTimeUtc
 }
-Copy-Item -LiteralPath (Join-Path $root 'runtime\game_module.h') -Destination (Join-Path $toolchain 'include\runtime')
-Copy-Item -LiteralPath (Join-Path $root 'runtime\module_entry.cpp'), (Join-Path $root 'runtime\module_counts.cpp') -Destination (Join-Path $toolchain 'src')
+foreach ($header in (Get-ChildItem -Path (Join-Path $root 'runtime\include\ps2n\*.h'))) { Copy-Source $header.FullName (Join-Path $toolchain 'include\ps2n') }
+foreach ($header in 'r3000a.h', 'vu_step.h', 'vu_steps.inc') {
+    Copy-Source (Join-Path $root "core\include\ps2n\$header") (Join-Path $toolchain 'include\ps2n')
+}
+Copy-Source (Join-Path $root 'runtime\game_module.h') (Join-Path $toolchain 'include\runtime')
+foreach ($source in 'module_entry.cpp', 'module_counts.cpp') { Copy-Source (Join-Path $root "runtime\$source") (Join-Path $toolchain 'src') }
 
 # ---- the licences (step P4.8, docs\adr\0033) --------------------------------------------------------
 # Of everything the folder carries: PS2Native's and PCSX2's (GPL-3.0); the libraries of PCSX2's dependency

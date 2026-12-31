@@ -62,10 +62,12 @@ a game loads from its own data rather than from an executable on the disc (Gran
 Turismo 3 does). The game compiles such code while you play it, with the
 toolchain in its folder, on processor cores it does without itself: first what
 it spends its time in, then the rest, each in use as soon as it is ready. That
-takes four fast cores, or three and four slower ones; with fewer, the code waits
-for the compiles below. Where the game falls behind the console's pace while it
-runs such code, a notice in the top left corner of its picture says so. Esc, then
-"Compile new code", compiles all of it there and then, while the game waits.
+takes four fast cores, or three and four slower ones. Many laptops have two fast
+cores beside their slower ones, which is too few: there, as with any fewer, the
+code waits for the compiles below. Where the game falls behind the console's
+pace while it runs such code, a notice in the top left corner of its picture
+says so. Esc, then "Compile new code", compiles all of it there and then, while
+the game waits.
 
 The session writes that code down all the same, and when you close the game's
 window the game compiles it into its own modules, in a small window that says how

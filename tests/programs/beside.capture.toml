@@ -1,0 +1,30 @@
+# What PS2Native had to interpret of beside.elf (CRC CB8D9828).
+# Give this file to the recompiler (ps2n-recomp compile --capture) to have it compiled.
+
+# Addresses at which a block was interpreted.
+entries = [
+]
+
+# Code the program loaded, what was in memory together, followed from where it ran: 2 runs of words.
+[[overlay]]
+entries = [
+  0x00180000,
+  0x00180018,
+  0x00180024,
+  0x00180030,
+  0x00180038,
+  0x00180048,
+  0x00180058,
+  0x00180100,
+]
+start = 0x00180000
+words = [
+  0x27bdffe0, 0xffbf0000, 0xffb00008, 0xffb10010, 0x00a48821, 0x24101f40, 0x32080001, 0x11000004,
+  0x00000000, 0x001148c0, 0x10000003, 0x02298826, 0x00114942, 0x02298821, 0x3c190018, 0x37390100,
+  0x0320f809, 0x0220202d, 0x0040882d, 0x2610ffff, 0x1600fff1, 0x00000000, 0x0220102d, 0xdfb10010,
+  0xdfb00008, 0xdfbf0000, 0x03e00008, 0x27bd0020,
+]
+start = 0x00180100
+words = [
+  0x00044340, 0x00881026, 0x00024442, 0x00481026, 0x00024140, 0x00481026, 0x03e00008, 0x24420001,
+]

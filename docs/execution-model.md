@@ -719,8 +719,21 @@ record keeps such a block usable until the next event test
   next inside a block. It can leave an operand clamped in a host register
   that the next instruction reads, in the Extra clamp modes; and what a
   `VOPMULA` with a single component computes depends on what it holds
-  ([ops_vu0.h](../runtime/include/ps2n/ops_vu0.h)). PS2Native's VU0
-  instructions are the recompiler's for a block of that instruction alone.
+  ([ops_vu0.h](../runtime/include/ps2n/ops_vu0.h)). In the Normal mode a
+  `VMADDw` clamps the accumulator in the host register that holds it
+  (`mVU_FMACc` with `cACC`, which only COP2's `VMADDw` is given,
+  `x86/microVU_Upper.inl`): where an instruction
+  before it in the block has written the accumulator, that write is still
+  pending in the register, and the accumulator is left clamped, which no
+  `MADD` writes on the console. PS2Native's VU0 instructions are the
+  recompiler's for a block of that instruction alone, and leave it as it
+  was written. Seen in SmackDown vs. Raw 2007's session (ADR 0108): after
+  `VMADDAz` and `VMADDw` in one block, of a vector whose words are no
+  numbers on a PC, the accumulator is 7F7FFFFF under stock PCSX2 and
+  FFFFFFFF here. VU0's registers differ at 604 of its 163,703,336 sync
+  points, each of them an event test in that block's wake, in its function
+  or in the one it calls next (which register it is was looked at at the
+  first two), place and time the same at all.
 - The same of the recompiler's FPU instructions in PCSX2's other clamp
   modes for the FPU (`x86/iFPU.cpp`). With None, which of two NaNs an
   addition or multiplication gives depends on whether the host register it

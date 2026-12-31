@@ -1683,3 +1683,51 @@ in it, and 0.15's own PS2Native then found it on GitHub, fetched it and put it
 in place, on both systems. Their folders took it, nothing to compile in any of
 the eleven games', and 0.15's release files were deleted, their logs kept.
 docs/app-log.md, "0.16 (ADR 0107)".
+
+**2026-12-30 and 31 (ADR 0108).** Three days after 0.16 nobody had played a
+game by hand with it, and asked what to do next the maintainer took three of
+four things put to them, and five small faults noted at the release. The 31
+games of ADR 0105 whose discs are not zipped were made anew by 0.16's own
+download and taken into play, each by a list of presses: the way through its
+menus found from pictures, then five or six minutes of play written by a fixed
+sequence, the stick one way after another. That is a game's engine at work in
+its first level, not a game played. Each session was played in a window as a
+player has it, compiling what it met beside itself, and none fell under the
+console's pace in play. Each was then run again with and without that compile
+and was the same run, and held to stock PCSX2 at every sync point: place, time,
+pictures and sound the same in all of them, the registers too in 25, and in six
+by causes traced to their instructions. Five were of kinds already listed. The
+sixth was new: where one instruction of a block has written VU0's accumulator
+and a `VMADDw` after it reads it, PCSX2's recompiler leaves the accumulator
+clamped, which no instruction on the console does; it is listed, and nothing
+was changed for it. The runs that had found the faults of ADR 0104 and ADR
+0106, scripts of one computer until then, became a script of the repository
+with verdicts, which a release now runs on its download, and the tests compile
+beside a running program. The I/O processor was measured before anything was
+proposed for it: what it only waits in is 1.6% of the main thread's work at the
+most, and nothing was proposed; its compiled code costs two to four hundredths
+of a session over PCSX2's own recompiler in the four games looked at. Timed
+against stock PCSX2, the median of the 31 sessions takes 0.97 times its time in
+play, twelve take less than 0.95 of it and eleven more than 1.02. More went
+wrong on the way than in any step before. The computer's disk ran full for a
+minute or two, twice: a session held to stock PCSX2 writes every sync point
+down, four such records were being written at once, and nobody had looked at
+the room. Copies of game folders had come to hold the BIOS images as files of
+their own, where a folder has links. The check made for ADR 0106's fault, tried
+against the program that had the fault, let it pass in three of four sessions,
+because it was run beside five other things; with the computer nearly to itself
+it fails as it should, and the check now refuses a busy computer and takes
+twice the runs of a game whose runs differ. A game listed as differing in one
+register passed while another differed too. And four times a reader who came
+after found what was wrong: gaps in the scripts when they had already run,
+and in these records statements that the numbers beside them did not bear
+out. Every test of the four trees passed, none skipped (1,980; 2,065 and
+2,064). The maintainer's answers on 2026-12-31: kept, committed and pushed,
+with no release for it; VU0's accumulator left as it is ("Leave it"); the
+two zipped games unpacked into the build tree again, to be taken into play
+as the 31 were; the BIOS images links again, and ADR 0105's folders deleted
+for the disk's room; and next, what the eleven games that take longer than
+stock PCSX2 in play spend the difference in, the I/O processor's compiled
+code first (ADR 0109). docs/app-log.md, "After 0.16: the games in play, the
+checks made permanent, the I/O processor measured, five small faults (ADR
+0108)".

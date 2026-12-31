@@ -51,6 +51,13 @@ namespace ps2n::wizard
 	// False, with *error saying why, when the folder could not be made whole.
 	bool Package(const PackageInput& input, QString* error);
 
+	// The memory cards a game begins with (memory_card.h): one in each slot of
+	// the game's folder, formatted and empty, where it has none; one that is
+	// there stays as it is. Package() writes them; the wizard does as soon as
+	// the game's data folder is there, so that the settings' page of memory
+	// cards shows the two cards the game will have and not two missing ones.
+	bool WriteMemoryCards(const QString& folder, QString* error);
+
 	// ---- A game's folder brought up to date (docs/adr/0048) ---------------------
 
 	// What a game's folder says of itself, and how its programs stand to this

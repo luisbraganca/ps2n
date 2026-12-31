@@ -494,6 +494,9 @@ namespace
 	// it writes on its output, a line at a time:
 	//   stage <what>             what it does now
 	//   progress <done> <total>  the files compiled so far
+	//   compiled <files>         --now only, before "ready": how many files of the
+	//                            game's own code were compiled; 0, its modules
+	//                            were only linked again
 	//   ready <folder>           the modules linked there, "ready" written: the
 	//                            runtime loads them, and the launcher puts them in
 	//                            place at the next start, as after a session
@@ -504,6 +507,22 @@ namespace
 	// No window, and never the compile for how the game is played (ADR 0045),
 	// which comes after a session. It ends with 0 (ready, or nothing), 3 (later)
 	// or 1 (failed).
+	// What the log says when a compile goes ahead: what it is for. (The scripts of
+	// a release look for "making the modules again".)
+	QString GoesAhead(const ps2n::wizard::Pipeline& pipeline, const QString& modules)
+	{
+		const int records = pipeline.recordsTakenIn();
+		const QString into = QDir::toNativeSeparators(modules);
+		if (records > 0)
+		{
+			return QStringLiteral("new code met, or run in another order (%1 taken in): making the modules again in %2")
+				.arg(records == 1 ? QStringLiteral("1 record of play") : QStringLiteral("%1 records of play").arg(records), into);
+		}
+		return QStringLiteral("no record of play to take in, but the modules are not made from what the folder holds with these "
+							  "programs (newer programs, or a compile that did not end): making the modules again in %1")
+			.arg(into);
+	}
+
 	int RunWithoutWindow(int argc, char* argv[], bool paused)
 	{
 		QCoreApplication app(argc, argv);
@@ -567,7 +586,7 @@ namespace
 		ps2n::wizard::Pipeline pipeline;
 		bool stopped = false;
 		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::newCode, &app,
-			[&]() { say(QStringLiteral("new code met: compiling it into %1").arg(QDir::toNativeSeparators(modules))); });
+			[&]() { say(GoesAhead(pipeline, modules)); });
 		if (!paused)
 			QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&]() { CountOnceMore(folder, work); });
 		QObject::connect(&pipeline, &ps2n::wizard::Pipeline::stage, &app, [&](const QString& what) {
@@ -609,7 +628,10 @@ namespace
 			say(paused ? QStringLiteral("ready: the game loads them at the menu, and its next start puts them in place") :
 						 QStringLiteral("ready for the game's next start"));
 			if (!paused)
+			{
 				QFile::remove(BroughtUpToDate(work));
+				tell(QStringLiteral("compiled %1").arg(pipeline.compiledFiles()));
+			}
 			tell(QStringLiteral("ready ") + QDir::toNativeSeparators(modules));
 			app.exit(0);
 		});
@@ -898,7 +920,7 @@ int main(int argc, char* argv[])
 	};
 
 	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::newCode, &app, [&]() {
-		say(QStringLiteral("new code met: compiling it into %1").arg(QDir::toNativeSeparators(modules)));
+		say(GoesAhead(pipeline, modules));
 		window.Bring();
 	});
 	QObject::connect(&pipeline, &ps2n::wizard::Pipeline::compiling, &app, [&]() { CountOnceMore(folder, work); });

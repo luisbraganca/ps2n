@@ -32,6 +32,15 @@ has gone wrong before.
             date, and a session of that game (-Session) is run again whole
             from the folder made: a first session, what the opening did not
             meet interpreted, and a check, not a timing
+  played    the download unpacked once more (<release>\played), and the games
+            of a list (-Played: "<key> | <disc image>" a line) made by its
+            wizard and played as a player has them: in a window, at the
+            console's pace, VU1 on PCSX2's VU thread, compiling beside
+            themselves what they meet, with the presses of
+            tests\games\<key>\play.pad; each session then held to stock PCSX2
+            (play-games.ps1; docs\development.md, "Games as they are
+            played"). What no comparison of two runs shows (docs\adr\0108).
+            Without the list it is said, and not tried
   update    a PS2Native folder bringing itself up to date with this download
             (docs\adr\0100), as its user has it do: the release before's own,
             where -Earlier is a game in the folder of one that can, and
@@ -79,7 +88,7 @@ param(
     [string]$Bios = $env:PS2N_BIOS,
     # The version released: what version.txt says, where not given.
     [string]$Version = '',
-    [string]$Parts = 'first,training,profile,build,test,kit,unpacked,update,earlier',
+    [string]$Parts = 'first,training,profile,build,test,kit,unpacked,played,update,earlier',
     # The runs the runtime's profile is trained on (runtime-profile.ps1 has the format).
     [string]$Training = 'build\pgo\training.txt',
     # The disc image the unpacked download's wizard makes a game from.
@@ -88,6 +97,9 @@ param(
     [string]$Session = '',
     # A disc in another format, which the unpacked runtime reads. Optional.
     [string]$Disc = '',
+    # The games the unpacked download plays as a player has them (play-games.ps1 has the format): few, since each
+    # takes the better part of an hour.
+    [string]$Played = 'build\measure\play-games.txt',
     # That game's folder as the release before's download made it, best where it made it: in that release's
     # own PS2Native folder, whose games folder it is in. Optional.
     [string]$Earlier = '',
@@ -123,7 +135,7 @@ $profileData = 'build\pgo\runtime-windows.profdata'
 $logs = Join-Path $rel 'logs'
 New-Item -ItemType Directory -Force $logs | Out-Null
 
-$needsBios = @($part | Where-Object { $_ -in 'profile', 'test', 'unpacked', 'update', 'earlier' })
+$needsBios = @($part | Where-Object { $_ -in 'profile', 'test', 'unpacked', 'played', 'update', 'earlier' })
 if ($needsBios) {
     if (-not $Bios) { throw "A BIOS image is needed: -Bios <file>, or set PS2N_BIOS." }
     $Bios = (Resolve-Path -LiteralPath $Bios).Path
@@ -332,6 +344,28 @@ if ($part -contains 'unpacked') {
     if (-not (Again $game $Image $end "release-$label-check")) { $bad += 'the session run again from the unpacked download was not the session' }
 }
 
+if ($part -contains 'played') {
+    $playedList = InRoot $Played
+    if (-not (Test-Path -LiteralPath $playedList)) { Stamp "no list of games to play ($Played): the download is not tried as a game is played" }
+    else {
+        Wait-NoGame
+        if (-not (Test-Path -LiteralPath $zip)) { Stop-Here "no download at $zip (the 'kit' part makes it)" }
+        # A folder of its own: the game `unpacked` made is the next release's -Earlier, and is played by nothing.
+        $playedDir = Join-Path $rel 'played'
+        if (Test-Path -LiteralPath $playedDir) { Remove-Item -LiteralPath $playedDir -Recurse -Force }
+        New-Item -ItemType Directory -Force $playedDir | Out-Null
+        & $tar -x -f $zip -C $playedDir
+        $started = Get-Date
+        $code = Invoke-Script -Script 'play-games.ps1' -Arguments @('-Bios', $Bios, '-Kit', (Join-Path $playedDir 'PS2Native'), '-List', $playedList, '-Out', $playedDir) -Log (Join-Path $logs 'played.log')
+        Stamp ("games as they are played, from the download unpacked into {0}\played: exit {1} in {2:N0} s" -f $relPath, $code, ((Get-Date) - $started).TotalSeconds)
+        foreach ($line in @(Get-Content -LiteralPath (Join-Path $playedDir 'results.txt') -ErrorAction SilentlyContinue)) {
+            $x = $line -split "`t"
+            if ($x.Count -ge 5) { Write-Host ("  | {0} {1}: {2}: {3}" -f $x[1], $x[2], $x[3], $x[4].Substring(0, [Math]::Min(200, $x[4].Length))) }
+        }
+        if ($code -ne 0) { $bad += 'a game as it is played did not pass (played\results.txt has which, and why)' }
+    }
+}
+
 if ($part -contains 'update') {
     Wait-NoGame
     $made = Join-Path $rel 'PS2Native'
@@ -363,7 +397,7 @@ if ($part -contains 'update') {
     $game = ''
     if ($Earlier) {
         $game = Join-Path $there "games\$(Split-Path $Earlier -Leaf)"
-        robocopy (InRoot $Earlier) $game /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+        $null = Copy-GameFolder (InRoot $Earlier) $game
         $cards = @(Get-Cards $game) + (Get-FileHash -LiteralPath (Join-Path $game 'settings.txt') -Algorithm SHA256).Hash
     }
     # The release as GitHub has it: the download under the name it has there, and the list of the releases.
@@ -415,8 +449,8 @@ if ($part -contains 'earlier' -and $Earlier) {
     $copy = Join-Path $rel "from-earlier\games\$(Split-Path $Earlier -Leaf)"
     if (Test-Path -LiteralPath (Join-Path $rel 'from-earlier')) { cmd /c rmdir /s /q "$(Join-Path $rel 'from-earlier')" | Out-Null }
     New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
-    robocopy $Earlier $copy /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
-    Stamp "a copy of the folder the release before made (robocopy $LASTEXITCODE)"
+    $copied = Copy-GameFolder $Earlier $copy
+    Stamp "a copy of the folder the release before made (robocopy $copied; its BIOS images linked, not copied)"
     Modules $copy
     $code = Update-GameFolder $wizard $copy
     Stamp "  this download's ps2n-wizard --update: exit $code"

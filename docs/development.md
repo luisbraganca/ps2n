@@ -22,6 +22,7 @@ step: they describe the scripts that came into the repository then.
 | Make the PS2Native folder; make a game with it or with the wizard; a game's folder and its own compile | [The PS2Native folder, a game's folder and the wizard](#the-ps2native-folder-a-games-folder-and-the-wizard) |
 | Compile a game, the BIOS, micro code or IOP code into the host | [A game compiled into the host](#a-game-compiled-into-the-host), [The BIOS's EE code](#the-bioss-ee-code), [The vector units' micro code](#the-vector-units-micro-code), [The IOP's code](#the-iops-code) |
 | Play a game, check its window, run a session again | [Playing a game, and running a session again](#playing-a-game-and-running-a-session-again) |
+| Try games as a player has them: in a window, compiling beside themselves, VU1 on PCSX2's VU thread | [Games as they are played](#games-as-they-are-played) |
 | Work on Linux | [Linux](#linux), [Linux inside WSL, from Windows](#linux-inside-wsl-from-windows) |
 | Change the website or the README | [The website](#the-website) |
 | Run anything long on a computer someone may be playing on | [Batches on a computer someone is playing on](#batches-on-a-computer-someone-is-playing-on) |
@@ -1216,6 +1217,185 @@ it (look at the pictures with the Read tool). A `pointer hidden` or
 the picture (ADR 0068), and fails the check where it is not: the hidden
 desktop has no pointer to photograph (`build\measure\pointer-68.ps1`).
 
+## Games as they are played
+
+A comparison of two runs has VU1 on the CPU thread, no window, no pace and
+nothing compiled meanwhile, so that a run repeats. A game is not played so.
+Twice a fault got past every test and every comparison and showed only in a
+run as a player has it: a taking of blocks that left a level's code
+uncompiled (ADR 0104), and waits let pass while PCSX2's VU thread was at work
+(ADR 0106). Three things hold runs of that kind since ADR 0108.
+
+**In the tests,** a compile beside a running program:
+`programs/beside/compiled-while-it-runs` ("The tests", below).
+
+**With games,** `scripts\windows\play-games.ps1`: each game of a list made by
+a PS2Native folder's own wizard, played in a window on the hidden desktop
+with a list of presses, and its session looked at again in four ways.
+
+    & scripts\windows\hidden.ps1 -Script play-games.ps1 -Output build\measure\play-games\play-games.log -Arguments '-Bios <BIOS image> -Kit <a PS2Native folder made for it>'
+
+- **The list** is in the build tree (`build\measure\play-games.txt`: `<key> |
+  <disc image>` a line), as the discs are the maintainer's. **The presses**
+  are in the repository, `tests/games/<key>/play.pad`: they hold nothing of a
+  game. A line of the file says how long the session is and where its play
+  begins (`# session: <frames> frames, in play from frame <frame>`); `# held
+  to stock: registers (fpu, general): ...` names the kinds of a game's
+  registers that are known to differ from stock PCSX2's, with the cause.
+- **`-Kit`** is the folder whose programs are tried, and the games are made
+  in it: a release's download unpacked, or one `kit.ps1 -Out` made, never
+  `build\kit`, which the script refuses. `-Out` takes the copies played
+  from, the logs and the results: a line for each part of each game in
+  `results.txt` (PASSED or FAILED, and what was found), and `table.md`. It
+  ends with 1 where a part of a game failed, one that left no line among
+  them.
+- **Its parts,** and what passes:
+  - `make`: the folder's wizard makes the game, every default accepted, with
+    nothing but Windows on `PATH`.
+  - `first`: a copy of the game's folder started as its launcher starts it,
+    in a window, at the console's pace, VU1 on PCSX2's VU thread, compiling
+    beside itself what it meets: a player's first session, with the presses.
+    Passed where it ran to its last frame, wrote its session down, no
+    compile beside it failed, and what it met did not stay interpreted: no
+    more than `-StaysInterpreted` stretches of 300 frames in a row, in play,
+    with more than a hundredth of the EE's cycles or a twentieth of the
+    vector units' or the IOP's blocks carried out by an interpreter. (In the
+    31 sessions of ADR 0108 that was never more than one stretch; in one
+    played while every processor was busy with other work it was 35, the
+    compile having the lowest priority there is.) Where the computer has no
+    processors to spare for it the runtime compiles nothing beside a game:
+    what stays interpreted is not judged then, and the line says "no
+    processors to spare". The pace it kept is in the line too, over the
+    session and in play, and is not part of the verdict: it is the
+    computer's as much as the game's.
+  - `gate`: the session again without a window, VU1 on the CPU thread, from
+    a folder made without the opening, held to the console's pace, with the
+    compile beside the game, against the first's folder with nothing
+    compiled meanwhile. Passed where the two are the same run, both ran to
+    the last frame, and a module compiled beside the game was put in use.
+    The same run is: the fingerprint of the registers at every event test
+    (`game.ps1 -Trace NUL`, which makes a run some five times as long), a
+    picture and the sound hardware's state at most 58 times on the way, the
+    EE's cycles at the end, and what each replay says of the session's own
+    fingerprints. (A session played with VU1 on PCSX2's VU thread need not be
+    the run with VU1 on the CPU thread: both runs then part from it at the
+    same frame, and the line says where.)
+  - `after`: the folder's own compile of what the session met (`ps2n-remake
+    --before-play`). Passed where it ends with 0 and its log says that
+    modules are ready for the next start, or that nothing is new, and of
+    nothing that it was not compiled: it ends with 0 where it cannot read how
+    the folder is made, too.
+  - `stock`: stock PCSX2's recompilers, then the compiled game, held to each
+    other at every sync point, in a picture and in the sound hardware's
+    state every 600 frames. Passed where they are the same (where only
+    registers differ, for a game whose presses name every kind that does)
+    and the compiled run interpreted next to nothing: after the part
+    `after`, no more of the whole run than a hundredth of the EE's cycles or
+    a twentieth of the IOP's or the vector units' blocks. **The stock run
+    writes every sync point down,** some 108 bytes each: 9 to 44 GB for 30
+    of ADR 0108's sessions of six minutes, by their counts of sync points,
+    and 134 GB for Dog's Life, deleted when the part is over. So these go
+    `-StockAtOnce` at a time (each a turn that the system gives back where
+    its process is stopped) whatever `-AtOnce` says (one by default), none
+    begins with less than `-StockRoom` GB free on the disk of the runs, and
+    one that leaves that disk less than `-RoomFloor` GB is stopped and
+    failed.
+  - `thread`: the session again with VU1 on PCSX2's VU thread, with the look
+    ahead (ADR 0106) and without it, `-ThreadRounds` times each way, a
+    game's runs `-ThreadAtOnce` at the same time (all six by default), each
+    from a twin of its folder, the games one after another. What that thread
+    tells a program comes in the computer's time, so no two such runs are
+    the same; what is counted is how many of VU1's programs the game starts,
+    which is the pictures it draws. Passed where the median of the runs with
+    the look ahead is at least `-ThreadLeast` percent of the median without,
+    and all of those programs were on PCSX2's VU thread in every run. A game
+    whose first runs do not all start the same count gets as many again: of ADR
+    0108's 31 games 28 start the same count in all six, and the runs of the
+    other three differ by a factor of nearly three (three runs each way of
+    0.16's own Pro Skater 4 gave 87.0% once, six gave 99.8% and 110.8%).
+    **How busy the computer is decides what the check can see.** ADR 0106's
+    fault showed with six sessions at a time and nothing else, and was
+    within what two runs differ by with one: so a game's own six runs make
+    the load, and
+    the check is the same with one game in the list as with thirty. With
+    five other runs beside those six, the program that has the fault passed
+    in the very sessions it was found in (95.6% and 86.6% of the count
+    without, where alone 61% and 48%): the thread is late both ways then,
+    both start fewer programs, and the difference goes. With two other runs
+    beside, a fifth of the processors' time, it failed as it should (68.8%
+    and 71.7%), and with one (74.7% and 29.1%). So each lot of a game's runs
+    begins only where other work has at most `-ThreadBusy` percent of the
+    processors' time (a quarter), which is waited for, `-ThreadWait` minutes
+    at the longest; else the part fails and says that it was not run, as it
+    does where that cannot be read (`-ThreadBusy 100` runs it without
+    looking). The script's own parts go one after another: it is a session
+    that puts something else beside it, and a control with a known fault
+    belongs under the same load as the run it
+    vouches for. **How far the part tells the fault from none depends on
+    the game:** in Underground 2 the program with the fault has 29 to 72%
+    and 0.16's own 90 to 113%; in Pro Skater 4 69 to 81% and 87 to 111%. A
+    verdict near `-ThreadLeast` wants more runs (`-ThreadRounds 9`). The
+    control is a program kept on the development computer
+    (`build\measure\full106\programs\P`, with
+    `build\measure\play108\neg108.ps1`): a change to the part is tried
+    against it.
+- **The programs tried are `-Kit`'s.** A game's folder has its own copy of
+  them: one made already by other programs, or a copy played from one,
+  fails its part and says so, and the folder the games are made in without
+  the opening is made again where its programs, the recompiler or the
+  toolchain's sources differ from `-Kit`'s.
+- **A copy of a game's folder has its BIOS images as links,** as the folder
+  has them (`Copy-GameFolder`, `scripts\windows\common.ps1`): `robocopy`
+  alone makes files of the copy's own of them, the maintainer's dumps a
+  second time. `release.ps1` and `try-pcsx2.ps1` copied so until ADR 0108,
+  whose own step had made 292 such files before a second reader saw it. A
+  folder's twin (`New-FolderTwin`) is links throughout and never did.
+- **The gate and the stock part run PCSX2's software renderer on one
+  thread** (`-Pcsx2Setting EmuCore/GS/extrathreads=0`): on the threads it has
+  by default a picture need not repeat ("A game compiled into the host",
+  above), and the gate's first trial had three pictures of 34 differ in a run
+  whose registers were the same at every one of 187 million event tests.
+- **`game.ps1` leaves the lines of the pictures along the way out of what it
+  says where there are more than 60:** a script that compares them from its
+  output asks for no more than that, and counts the lines it got. The gate
+  compared none of a long session's until a second reader saw it.
+- **First sessions run one at a time** by default (`-FirstAtOnce`): the pace
+  they keep is looked at. The runs again are checks, and several go at a
+  time (`-AtOnce`).
+- **A list of presses is worked out on stock PCSX2's recompilers,** without
+  a window, where a run repeats and goes as fast as the computer does (the
+  folder's runtime with `-ee jit`, `-pad`, `-frame-every`, the pictures put
+  together on sheets): by PS2Native's contract the compiled game makes the
+  same run of the same presses, and a game that does not is a finding. The
+  session in the window has the same clock (`-Clock`) and the cards the
+  wizard made. The 31 of ADR 0108 have their way into play found by a helper
+  from the pictures, and then 18,000 frames of play written by a fixed
+  sequence (the stick one way after another, a button every half second;
+  `build\measure\play108\drive108.ps1`, `playgen108.ps1`): the game's engine
+  at work in its first level, not progress through the game.
+- **A game whose registers differ from stock PCSX2's** fails its `stock`
+  part until its presses say so, and they say so only once the cause has
+  been seen: the registers at the sync point the report names, written by
+  both sides (`-DSYNC=1 -DSYNC_DETAIL=<sync point>`, "When a test fails",
+  below; `build\measure\play108\regs108.ps1`, and `trace108.ps1` for a sync
+  point late in a session), and the instruction they lead back to
+  (`ps2n-recomp disasm <executable> --at <address>`). A sync point is an
+  event test: some hundreds of cycles of blocks lie between two, and the
+  place the report names is where the test was, not the instruction. The
+  line names the kinds that differ (of `general`, `fpu`, `cop0`, `vu0`,
+  `vu1`, `iop`): a kind it does not name fails the part, and the result's
+  line has at how many sync points each kind differed, to be read against
+  the cause named. (As first written a line passed whatever registers
+  differed, and a game listed for its HI had the FPU's differ at 12,312
+  sync points besides.)
+- **Every register written down is 5 KB a sync point, from the one asked
+  for to the end of the run.** Ask for the frame the sync point is in and
+  two more (the EE cycle of the report by the cycles a frame has: 4,920,115
+  at 59.94 frames a second, 5,898,240 at 50). Sixty-five frames too many
+  were 19 GB a side.
+
+**At a release,** the part `played` of `release.ps1` ("A release", below).
+
 ## The tests: suites and configurations
 
 Tests are named `<suite>/<configuration>/<program>`. Suites: `ps2autotests`
@@ -1347,6 +1527,31 @@ probe a module defines for itself (`__chkstk`, `runtime/module_entry.cpp`,
 which no test program's code calls), on functions whose locals take up to
 fifty pages, on a thread whose stack Windows commits a page at a time.
 
+One test compiles beside a running program (ADR 0108), in the trees whose
+compiled code is in modules and that build the wizard:
+`programs/beside/compiled-while-it-runs`. `tests/beside_folder.cmake` makes a
+game's folder for it in the build tree (`ps2n\beside-folder`: the host with
+PCSX2's resources, `ps2n-remake`, a `make.txt`, the test program as the
+executable its disc would boot, and a toolchain put together as the folder
+for others has it, from LLVM's release in `deps`). `tests/programs/beside.s`
+spends 3,000 frames in code it has put beside its executable, as a game is
+in a level it has just loaded: its first build interprets that code, 4% of
+the EE's cycles. The test (`tests/guest_test.cmake`, BESIDE) runs that build
+with the code interpreted to its end, then again from the folder, held to
+the console's pace, with `-compile-beside on`: the folder's own `ps2n-remake
+--more` compiles the code, the host puts the modules in use, and the second
+run is held to the first at every event test. It passes where a module was
+put in use, no compile failed, and the interpreter carried out at most nine
+tenths of what it did in the first run. It is skipped, and says so, where
+`deps` has no LLVM release (a PS2Native folder made once fetches it) or the
+computer has no processors to spare for the compile (`ProcessorsBeside`). No
+other test runs beside it (`RUN_SERIAL`); other work on the computer is not
+kept away so, and the compile has the lowest priority there is: where it has
+linked nothing by the program's end the test fails, as it should. The
+program is kept out of the configurations every other program goes through,
+for its length (`PS2N_PROGRAMS_APART`), and has `stock-jit`, `ps2n-static`,
+`same-as-stock`, `first-build` and `rebuilt` of its own in every tree.
+
 ## When a test fails
 
 A failing test's files are in `build\windows-clang\ps2n\tests\<test name>`:
@@ -1440,6 +1645,8 @@ Agent Under Fire's session starts 6% fewer. And it is looked at held to the
 console's pace as well as without (`-ConsolePaceFrom 1`): only there does the
 EE's thread sleep at the end of a frame, within an event test, and the rule that
 had passed every other run missed what the VU thread told it meanwhile.
+`play-games.ps1`'s part `thread` counts so for the games of its list, and says
+whether each passed ("Games as they are played").
 
 With `-mark` (`game.ps1 -Marks`), two lines give the same frames, the first
 and the last among them: the wall-clock time at each, and the processor time
@@ -1524,6 +1731,17 @@ runs for more than a moment keeps out of a game's way:
   stops `build.ps1`. `-BuildDir` is relative to the repository's root, which
   the script joins it onto.
 - **One batch at a time** on each system, and a timing alone on the computer.
+- **Look at the disk's room too.** A run held to another at every sync point
+  has each of them written down, some 108 bytes: 9 to 44 GB for 30 of ADR
+  0108's sessions of six minutes and 134 GB for one. Four such records at
+  once, of a batch six games wide, and a trace beside them filled the
+  system's disk on 2026-12-31, twice, for a minute or two each, and
+  whatever else on the computer was writing then could not. Reckon a
+  record by the session's event tests, all of them (`game.ps1 -Trace NUL`
+  counts them). A script that writes such records looks at the room before
+  each and stops the run that leaves less than a floor (`play-games.ps1`:
+  `-StockAtOnce`, `-StockRoom`, `-RoomFloor`); a session does the same
+  before a run of its own that writes them.
 - **A window that has to be looked at** is opened muted (`window-check.ps1`),
   or on the hidden desktop: the sound comes out of the maintainer's speakers.
 
@@ -1795,9 +2013,9 @@ through the same parts (`scripts\windows\release.ps1`,
    (`build\measure\full106\samecode.sh`, 15 s): counted again, the profile gives
    another program, which can be 0.9% slower. The timing has the last release's
    runtime as a third side in the turns (`build\measure\release-16-time.ps1`).
-   What a game compiles beside itself no part of the scripts tries: the
-   download's game is played in a window on the hidden desktop, its opening not
-   played (`build\measure\window-16.ps1`, a few minutes).
+   What a game compiles beside itself no part of the scripts tried until 0.16,
+   whose download's game was played in a window by hand
+   (`build\measure\window-16.ps1`); the part `played` does it since (below).
 6. **The notes,** `build\release\notes-<version>.md`: what it is, the two
    downloads with their SHA-256, how it works, what it needs, the games tried,
    known limits, the licences. Each speed claim says which stock PCSX2. The
@@ -1831,6 +2049,20 @@ through the same parts (`scripts\windows\release.ps1`,
 `build\release\rehearsal`: it makes no draft and leaves the maintainer's
 PS2Native folder alone.
 
+**The part `played`** (Windows; ADR 0108) unpacks the download once more, into
+`<release>\played`, and runs `play-games.ps1` on it for the games of `-Played`
+(`build\measure\play-games.txt` by default): each made by the download's own
+wizard, played in a window as a player has it, and its session looked at again
+("Games as they are played"). The game the part `unpacked` made is the next
+release's `-Earlier` and is played by nothing. A part of a game that did not
+pass fails the release's run, and `played\results.txt` has which and why.
+Without the list the part says that the download was not tried as a game is
+played, and goes on. A game takes half an hour of the computer, with nothing
+else on it (DOA 2 on 0.16's download: 1,952 s, the wizard's two minutes
+among them), and one whose session is held to stock PCSX2 in a record of
+tens of gigabytes takes longer: the list is the maintainer's to choose. On
+Linux no part does it: the hidden desktop is Windows'.
+
 **What an earlier PS2Native reads of a release stays as it is** (ADR 0100;
 "PS2Native bringing itself up to date", above): the tag, the downloads' names,
 what is at their root, `version.txt`. The scripts' `update` part has the release
@@ -1843,15 +2075,20 @@ What has gone wrong before:
   version changed, the training runs would not load them: the `training` part
   brings each folder up to date and compiles it first. On Linux each training
   folder is one made on Linux.
-- **The headers a game's code is compiled with are the last release's to the
-  byte, where their text is.** The wizard knows a compiled file by the headers'
-  bytes too, and git writes a file it changes with Windows' line ends: between
-  0.15 and 0.16 `ops_fpu_full.h` had come to have them, its text the same, and
-  every game on Windows would have looked at each file of its EE code again at
-  the update (14 s for Jak and Daxter, none of them compiled). Linux said
-  "Nothing to compile" where Windows did not, which is how it was found. Before
-  the `build` part, `runtime\include\ps2n` is held to
-  `build\release\<the last one>\PS2Native\toolchain\include\ps2n`.
+- **A header's line ends made every game look at each of its files.** The
+  wizard knows a compiled file by the bytes of the headers it is compiled with,
+  and git writes a file it changes with Windows' line ends: between 0.15 and
+  0.16 `ops_fpu_full.h` had come to have them, its text the same, and every game
+  on Windows would have looked at each file of its EE code again at the update
+  (14 s for Jak and Daxter, none of them compiled). Linux said "Nothing to
+  compile" where Windows did not, which is how it was found; for 0.16 the header
+  was given 0.15's bytes by hand. Since ADR 0108 the scripts that make a
+  PS2Native folder (`kit.ps1`, `kit.sh`) write PS2Native's own sources of the
+  toolchain with Unix line ends whatever the tree has, so that the same text is
+  the same bytes. (To see what an update does to a game, bring it up to date
+  where it is. A copy in another place compiles every file there first, LLVM's
+  code having the source's path in it, and that was once taken for the headers'
+  doing.)
 - **A profile made again under the same name** is compiled with: the build
   gives the compiler a copy named after what the profile holds. What was
   compiled with two profiles does not link.

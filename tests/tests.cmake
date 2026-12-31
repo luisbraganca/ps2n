@@ -618,6 +618,11 @@ set(PS2N_PROGRAMS_ROOT "${PS2N_ROOT}/tests/programs")
 set(PS2N_PROGRAMS_BUILT "${CMAKE_BINARY_DIR}/ps2n/programs")
 include("${PS2N_ROOT}/tests/programs-known-differences.cmake")
 
+# Programs that are not put through every configuration, each for a reason, with
+# tests of their own further down:
+#   beside   3,000 frames of the console's time (docs/adr/0108)
+set(PS2N_PROGRAMS_APART beside)
+
 file(GLOB program_sources RELATIVE "${PS2N_PROGRAMS_ROOT}" "${PS2N_PROGRAMS_ROOT}/*.s")
 list(SORT program_sources)
 file(MAKE_DIRECTORY "${PS2N_PROGRAMS_BUILT}")
@@ -692,7 +697,9 @@ foreach(source IN LISTS program_sources)
 		ps2n_add_image("${name}_fpu_full" "${elf}" FPU_FULL COMMENT "tests/programs/${name} for the clamping mode Full")
 	endif()
 
-	ps2n_add_program_tests(programs "${name}" "${elf}" "${PS2N_PROGRAMS_ROOT}/${name}.expected" "${name}")
+	if(NOT name IN_LIST PS2N_PROGRAMS_APART)
+		ps2n_add_program_tests(programs "${name}" "${elf}" "${PS2N_PROGRAMS_ROOT}/${name}.expected" "${name}")
+	endif()
 
 	if(EXISTS "${capture}")
 		# The first build: correct output, with the changed code interpreted and
@@ -812,6 +819,41 @@ foreach(pace IN ITEMS "vu-thread|" "vu-thread-paced|1")
 		"-DREQUIRE_REPORT=VU thread, which had told the program of its packets, was at work: [1-9][0-9]* times looking ahead, [1-9][0-9]* at the end of a compiled loop of one block, [1-9]"
 		"-DREQUIRE_REPORT_2=a T bit\\) before (4[0-9]|[5-9][0-9]) event tests")
 endforeach()
+
+# tests/programs/beside.s: 3,000 frames spent in code the program has put beside
+# its executable, as a game is in a level it has just loaded (docs/adr/0108).
+# For its length it is not put through every configuration: what it prints
+# under stock PCSX2's recompilers, and compiled with its capture; compiled, held
+# to the stock run; and, having a capture file beside it, its first build's
+# report and the build with that, above, as any such program's.
+foreach(config_entry IN ITEMS "stock-jit|jit|jit|jit" "ps2n-static|ps2n|ps2n|ps2n")
+	string(REPLACE "|" ";" config_fields "${config_entry}")
+	list(GET config_fields 0 config)
+	list(GET config_fields 1 config_ee)
+	list(GET config_fields 2 config_iop)
+	list(GET config_fields 3 config_vu)
+	ps2n_add_guest_test("programs/${config}/beside" 120 "programs;${config}"
+		"-DELF=${PS2N_PROGRAMS_BUILT}/beside.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/beside.expected"
+		"-DEE=${config_ee}" "-DIOP=${config_iop}" "-DVU=${config_vu}" -DSTATIC=on -DIMAGE=beside)
+endforeach()
+ps2n_add_guest_test("programs/same-as-stock/beside" 240 "programs;same-as-stock"
+	"-DELF=${PS2N_PROGRAMS_BUILT}/beside.elf" -DIOP=ps2n -DVU=ps2n -DIMAGE=beside -DSAME_AS_STOCK=1)
+# And what the program is for, in a tree that builds what a game's folder
+# compiles with (ps2n-remake, with the wizard): its first build, in a game's
+# folder made for the test, compiles that code beside itself while it runs, by
+# the folder's own ps2n-remake --more and a toolchain put together as the folder
+# for others has it, and runs it compiled from then on: the same run, and less
+# for the interpreter (tests/guest_test.cmake, BESIDE; tests/beside_folder.cmake).
+# No other test runs beside it: the compile is given the lowest priority there
+# is, and gets no processor while each of them has a test of its own to run.
+if(PS2N_GAME_MODULE AND PS2N_WIZARD)
+	ps2n_add_guest_test("programs/beside/compiled-while-it-runs" 600 "programs;beside"
+		"-DELF=${PS2N_PROGRAMS_BUILT}/beside.elf"
+		-DIOP=ps2n -DVU=ps2n -DIMAGE=beside_first_build -DBESIDE=1 -DSECONDS=300
+		"-DBESIDE_BIN=$<TARGET_FILE_DIR:ps2n-host>" "-DBESIDE_FOLDER=${CMAKE_BINARY_DIR}/ps2n/beside-folder"
+		"-DBESIDE_ROOT=${PS2N_ROOT}" "-DBESIDE_RECOMP=${PS2N_RECOMP}" "-DBESIDE_IMPLIB=${CMAKE_BINARY_DIR}/ps2n-host.lib")
+	set_tests_properties("programs/beside/compiled-while-it-runs" PROPERTIES RUN_SERIAL TRUE)
+endif()
 
 # tests/programs/fpufull.s in the EE FPU's clamping mode Full (docs/adr/0069),
 # where it prints something else than in the others: what stock PCSX2 prints

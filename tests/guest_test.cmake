@@ -196,6 +196,16 @@
 #              event test halfway (ADDED_AT: at that one), the others once code
 #              of theirs has run; the second run is compared with the first at
 #              every event test (docs/adr/0102)
+#   BESIDE     a program that runs code beside its executable, compiled from the
+#              executable alone: run with that code interpreted, then again from
+#              a game's folder made for the test (tests/beside_folder.cmake, with
+#              BESIDE_BIN, BESIDE_FOLDER, BESIDE_ROOT, BESIDE_RECOMP and
+#              BESIDE_IMPLIB), held to the console's pace, with what it meets
+#              compiled beside it by the folder's own ps2n-remake --more and put
+#              in use while it runs (ps2n-host -compile-beside on); the second
+#              run is compared with the first at every event test, a module must
+#              have been put in use, and the interpreter must have carried out
+#              less than in the first (docs/adr/0102, docs/adr/0108)
 #   SYNC       also write sync.txt in the scratch directory: the run's record of
 #              sync points (ps2n-host -sync), which a stock run can write too
 #   SYNC_AGAINST  the sync.txt of an earlier run, to compare this run with; what
@@ -232,7 +242,7 @@ foreach(required IN ITEMS HOST WORK_DIR)
 		message(FATAL_ERROR "guest_test.cmake: ${required} is not set")
 	endif()
 endforeach()
-foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SWAP ADDED SAME_AS_STOCK)
+foreach(flag IN ITEMS SELFTEST LOCKSTEP INTERPRETERS SWAP ADDED BESIDE SAME_AS_STOCK)
 	if(NOT DEFINED ${flag})
 		set(${flag} 0)
 	endif()
@@ -735,6 +745,96 @@ if(SWAP)
 
 	file(REMOVE "${WORK_DIR}/reference.trace" "${WORK_DIR}/swapped.trace")
 	message("The run with the modules swapped at event test ${halfway} and the run without are the same, event test by event test")
+	return()
+endif()
+
+if(BESIDE)
+	# A program that runs code beside its executable, compiled from the
+	# executable alone: what a game's folder is in a level it has just loaded.
+	# Run once with that code interpreted to its end; then from a folder that
+	# compiles beside itself, at the console's pace, so that the compile has the
+	# time it has in play (docs/adr/0102). The folder's own ps2n-remake --more
+	# translates what the run took, the folder's toolchain compiles and links
+	# it, and the host puts the module in use between two frames. No comparison
+	# of two runs shows that by itself, the run being the same by design: the
+	# host's report has to say that a module was put in use, and that its
+	# interpreter carried out less.
+	set(BIOS "${bios}")
+	include("${CMAKE_CURRENT_LIST_DIR}/beside_folder.cmake")
+	if(BESIDE_MISSING)
+		message("PS2N_SKIP: ${BESIDE_MISSING} is not there: LLVM's own compiler, which a game's folder compiles with, is fetched into deps "
+			"by the script that makes a PS2Native folder (scripts/windows/kit.ps1, scripts/linux/kit.sh). Make one once to run this test")
+		return()
+	endif()
+	set(HOST "${BESIDE_HOST}")
+	list(APPEND limits -modules "${BESIDE_BIN}")
+
+	message("--- what it runs beside its executable interpreted ---")
+	ps2n_run("-reference"
+		-out "${WORK_DIR}/guest-reference.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		-trace "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The run with the code beside the executable interpreted ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). Log: ${WORK_DIR}/core-reference.log")
+	endif()
+	if(NOT host_report MATCHES "EE cycles [0-9]+: interpreter ([0-9]+) ")
+		message(FATAL_ERROR "The host did not say how much its interpreter carried out (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core-reference.log")
+	endif()
+	set(reference_interpreted "${CMAKE_MATCH_1}")
+	if(reference_interpreted LESS 1000000)
+		message(FATAL_ERROR "The interpreter carried out ${reference_interpreted} of the EE's cycles: the program is to spend its time in code no compile has seen, "
+			"and the image given (${IMAGE}) has that code compiled. Log: ${WORK_DIR}/core-reference.log")
+	endif()
+
+	message("--- the same from a folder that compiles beside itself, at the console's pace ---")
+	ps2n_run(""
+		-out "${WORK_DIR}/guest.txt"
+		-ee ps2n -iop ${IOP} -vu ${VU} -static on ${image} ${vu_ps2n} ${iop_ps2n}
+		-compile-beside on -console-pace-from 1
+		-trace "${WORK_DIR}/beside.trace"
+		-trace-against "${WORK_DIR}/reference.trace"
+		${limits} "${ELF}")
+	if(host_report MATCHES "nothing is compiled beside the game: the computer has no processors to spare")
+		message("PS2N_SKIP: this computer has no processors to spare for a compile beside a running program (host/beside_plan.h, ProcessorsBeside)")
+		return()
+	endif()
+	if(NOT exit_code STREQUAL "${EXPECT_EXIT}")
+		message(FATAL_ERROR "The run from a folder that compiles beside itself ended with ${exit_code}, not ${EXPECT_EXIT} (0 marker seen, 1 error, 2 frame limit, 3 time limit). "
+			"Records of both runs: ${WORK_DIR}/reference.trace, ${WORK_DIR}/beside.trace. Log: ${WORK_DIR}/core.log. The folder: ${BESIDE_FOLDER}")
+	endif()
+	if(NOT host_report MATCHES "new code is compiled beside the game, on the processors")
+		message(FATAL_ERROR "The folder made for the test is not one whose runtime compiles beside itself (see \"ps2n-host:\" above): ${BESIDE_FOLDER}")
+	endif()
+	if(NOT host_report MATCHES "a module compiled beside the game[^\n]* put in use")
+		message(FATAL_ERROR "No module compiled beside the program was put in use while it ran (see \"ps2n-host:\" above). The folder, with what its compiles left: ${BESIDE_FOLDER}")
+	endif()
+	if(host_report MATCHES "compiled beside the game[^\n]*failed ([1-9][0-9]*) times")
+		message(FATAL_ERROR "A compile beside the program failed ${CMAKE_MATCH_1} times (see \"ps2n-host:\" above). The folder, with what its compiles left: ${BESIDE_FOLDER}")
+	endif()
+	if(NOT host_report MATCHES "EE cycles [0-9]+: interpreter ([0-9]+) ")
+		message(FATAL_ERROR "The host did not say how much its interpreter carried out (see \"ps2n-host:\" above). Log: ${WORK_DIR}/core.log")
+	endif()
+	set(beside_interpreted "${CMAKE_MATCH_1}")
+	# Compiled within the program's first third and run compiled after, it is a
+	# third of the first run's or less; nine tenths says that the code put in
+	# use was used at all, on a computer with much else to do.
+	math(EXPR beside_most "${reference_interpreted} / 10 * 9")
+	if(beside_interpreted GREATER beside_most)
+		message(FATAL_ERROR "The interpreter carried out ${beside_interpreted} of the EE's cycles where it carried out ${reference_interpreted} with nothing compiled beside the program: "
+			"what was put in use was not used, or came when the program was all but over. Log: ${WORK_DIR}/core.log")
+	endif()
+
+	execute_process(
+		COMMAND "${CMAKE_COMMAND}" -E compare_files "${WORK_DIR}/guest-reference.txt" "${WORK_DIR}/guest.txt"
+		RESULT_VARIABLE differs)
+	if(NOT differs STREQUAL "0")
+		message(FATAL_ERROR "The two runs printed different output: ${WORK_DIR}/guest-reference.txt, ${WORK_DIR}/guest.txt")
+	endif()
+
+	file(REMOVE "${WORK_DIR}/reference.trace" "${WORK_DIR}/beside.trace")
+	message("The run with its code compiled beside it and put in use as it went and the run with that code interpreted are the same, event test by event test; "
+		"the interpreter carried out ${beside_interpreted} of the EE's cycles where ${reference_interpreted} without")
 	return()
 endif()
 

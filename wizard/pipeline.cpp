@@ -474,6 +474,8 @@ namespace ps2n::wizard
 		m_compiles_running = 0;
 		m_pieces.clear();
 		m_back_halves = 0;
+		m_code_compiled = 0;
+		m_records_taken = 0;
 		m_said_compiling = false;
 		m_jobs = std::max(1, QThread::idealThreadCount());
 		const QDir folder(m_in.folder);
@@ -619,6 +621,7 @@ namespace ps2n::wizard
 				continue;
 			const QString ran = from_dir.filePath(QStringLiteral("functions-ran.txt"));
 			merged.insert(session);
+			m_records_taken++;
 			// The functions it ran, in the order they first ran, after those of
 			// the sessions before it (ADR 0044): the order the next link places
 			// the game's functions in.
@@ -861,10 +864,14 @@ namespace ps2n::wizard
 	void Pipeline::startBack(size_t index, const QString& code)
 	{
 		const Compile& c = m_compiles[index];
-		if (!m_said_compiling && !c.tools && !QFileInfo(c.source).completeBaseName().startsWith(QStringLiteral("registry_")))
+		if (!c.tools && !QFileInfo(c.source).completeBaseName().startsWith(QStringLiteral("registry_")))
 		{
-			m_said_compiling = true;
-			emit compiling();
+			m_code_compiled++;
+			if (!m_said_compiling)
+			{
+				m_said_compiling = true;
+				emit compiling();
+			}
 		}
 		m_back_halves++;
 		if (!RemoveNote(c.object) || (QFileInfo::exists(c.object) && !QFile::remove(c.object)))

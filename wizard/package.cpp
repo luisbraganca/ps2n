@@ -322,6 +322,11 @@ namespace ps2n::wizard
 		return LauncherIn(QDir(input.folder), input.title);
 	}
 
+	bool WriteMemoryCards(const QString& folder, QString* error)
+	{
+		return WriteCards(QDir(folder), error);
+	}
+
 	bool Package(const PackageInput& input, QString* error)
 	{
 		const QDir runtime(input.runtime);

@@ -382,7 +382,7 @@ if ($part -contains 'games') {
         $copy = Join-Path $kit "games\$name"
         if (Test-Path -LiteralPath $copy) { cmd /c rmdir /s /q "$copy" | Out-Null }
         New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
-        robocopy $folder $copy /E /XD sessions /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+        $null = Copy-GameFolder $folder $copy -Without sessions
         Stamp "=== ${name}: a copy of $folder"
         $updated = Update-GameFolder $wizard $copy
         # It is played with the counts it has.

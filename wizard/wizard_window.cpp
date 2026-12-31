@@ -106,6 +106,12 @@ namespace ps2n::wizard
 				EmuFolders::LoadConfig(*Host::Internal::GetBaseSettingsLayer());
 			}
 			EmuFolders::EnsureFoldersExist();
+			// The two memory cards the game will have, before the settings' page
+			// of them is made: it lists what is in the folder, and showed both
+			// slots as missing while a new game was made (package.h). What cannot
+			// be written here is said by the packaging step, which writes them too.
+			QString cards_error;
+			WriteMemoryCards(s.folder, &cards_error);
 
 			std::optional<ps2n::game::PatchFile> patches;
 			if (QFileInfo::exists(s.patch_archive))

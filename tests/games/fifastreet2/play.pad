@@ -1,0 +1,974 @@
+# ADR 0108: FIFA Street 2, from its boot into play: skips the film, sets autosave, picks Play Now (Brazil v England, London) and plays the match, and the next one it leads to.
+# Button presses written for the check; nothing from a game.
+# session: 22500 frames, in play from frame 4300
+1500 start 4      # skip the opening film
+1900 start 4      # the title: "Press START button"
+2060 right 4      # Save Game Options: the save type from "Prompt" to "Autosave"
+2140 cross 4      # take it; the game saves to the memory card
+2900 cross 4      # the main menu: "Play Now"
+3060 cross 4      # Pick Sides: the controller is on the home side; continue
+3200 cross 4      # Select Team: the home team offered, Brazil
+3300 cross 4      # the away team offered, England; the match loads, and its opening scene plays
+# The match, in London: Brazil plays towards the far goal.
+# Left stick: move. Cross: pass, or change player. Circle: shoot, or tackle. Square: lob, or slide.
+# Right stick: tricks. R1: sprint.
+4300 l_up 150 1   # the kick-off: forward with the ball
+4340 cross 4      # pass
+4350 r1 90        # sprint
+4400 r_left 8     # a trick
+4440 circle 12    # shoot
+4460 l_down 50 1
+4500 cross 4
+4520 l_up 70 1
+4540 r_right 8
+4560 square 4
+4600 l_left 50 1
+4620 circle 6
+4660 l_right 50 1
+4680 triangle 4
+4720 l_up 90 1
+4740 cross 4
+4780 circle 12
+4820 l_down 60 1
+4840 cross 4
+4880 circle 4
+# From here four rounds of 300 frames in turn: forward, pass, a trick, shoot; then back, change player, tackle.
+4900 l_up 130 1
+4900 r1 100
+4920 cross 4
+4950 r_left 8
+4970 l_right 40 0.7
+5000 circle 10
+5025 cross 4
+5040 l_down 110 1
+5050 l_left 40 0.7
+5065 cross 4
+5085 circle 4
+5115 square 4
+5140 circle 4
+5155 l_right 40 1
+5170 triangle 4
+5185 cross 4
+5200 l_up 140 1
+5210 r1 110
+5230 cross 4
+5260 r_right 8
+5280 l_left 40 0.7
+5310 circle 12
+5335 square 4
+5350 l_down 100 1
+5360 l_right 40 0.7
+5375 cross 4
+5395 circle 4
+5425 circle 4
+5445 cross 4
+5455 l_left 40 1
+5475 r_up 8
+5490 cross 4
+5500 l_up 160 1
+5500 r1 60
+5525 cross 4
+5545 l1 30
+5550 r_up 8
+5575 r_down 8
+5595 l_right 50 0.6
+5620 cross 4
+5650 circle 14
+5670 l_down 90 1
+5680 cross 4
+5700 circle 4
+5730 square 4
+5762 l_left 30 1
+5775 triangle 4
+5790 cross 4
+5800 l_up 120 1
+5805 r1 110
+5815 cross 4
+5840 l_left 50 0.6
+5860 r_right 8
+5890 circle 8
+5915 cross 4
+5925 l_down 120 1
+5935 l_right 40 0.7
+5955 cross 4
+5975 circle 4
+6005 circle 4
+6035 square 4
+6050 l_right 40 1
+6070 r_left 8
+6088 cross 4
+6100 l_up 130 1
+6100 r1 100
+6120 cross 4
+6150 r_left 8
+6170 l_right 40 0.7
+6200 circle 10
+6225 cross 4
+6240 l_down 110 1
+6250 l_left 40 0.7
+6265 cross 4
+6285 circle 4
+6315 square 4
+6340 circle 4
+6355 l_right 40 1
+6370 triangle 4
+6385 cross 4
+6400 l_up 140 1
+6410 r1 110
+6430 cross 4
+6460 r_right 8
+6480 l_left 40 0.7
+6510 circle 12
+6535 square 4
+6550 l_down 100 1
+6560 l_right 40 0.7
+6575 cross 4
+6595 circle 4
+6625 circle 4
+6645 cross 4
+6655 l_left 40 1
+6675 r_up 8
+6690 cross 4
+6700 l_up 160 1
+6700 r1 60
+6725 cross 4
+6745 l1 30
+6750 r_up 8
+6775 r_down 8
+6795 l_right 50 0.6
+6820 cross 4
+6850 circle 14
+6870 l_down 90 1
+6880 cross 4
+6900 circle 4
+6930 square 4
+6962 l_left 30 1
+6975 triangle 4
+6990 cross 4
+7000 l_up 120 1
+7005 r1 110
+7015 cross 4
+7040 l_left 50 0.6
+7060 r_right 8
+7090 circle 8
+7115 cross 4
+7125 l_down 120 1
+7135 l_right 40 0.7
+7155 cross 4
+7175 circle 4
+7205 circle 4
+7235 square 4
+7250 l_right 40 1
+7270 r_left 8
+7288 cross 4
+7300 l_up 130 1
+7300 r1 100
+7320 cross 4
+7350 r_left 8
+7370 l_right 40 0.7
+7400 circle 10
+7425 cross 4
+7440 l_down 110 1
+7450 l_left 40 0.7
+7465 cross 4
+7485 circle 4
+7515 square 4
+7540 circle 4
+7555 l_right 40 1
+7570 triangle 4
+7585 cross 4
+7600 l_up 140 1
+7610 r1 110
+7630 cross 4
+7660 r_right 8
+7680 l_left 40 0.7
+7710 circle 12
+7735 square 4
+7750 l_down 100 1
+7760 l_right 40 0.7
+7775 cross 4
+7795 circle 4
+7825 circle 4
+7845 cross 4
+7855 l_left 40 1
+7875 r_up 8
+7890 cross 4
+7900 l_up 160 1
+7900 r1 60
+7925 cross 4
+7945 l1 30
+7950 r_up 8
+7975 r_down 8
+7995 l_right 50 0.6
+8020 cross 4
+8050 circle 14
+8070 l_down 90 1
+8080 cross 4
+8100 circle 4
+8130 square 4
+8162 l_left 30 1
+8175 triangle 4
+8190 cross 4
+8200 l_up 120 1
+8205 r1 110
+8215 cross 4
+8240 l_left 50 0.6
+8260 r_right 8
+8290 circle 8
+8315 cross 4
+8325 l_down 120 1
+8335 l_right 40 0.7
+8355 cross 4
+8375 circle 4
+8405 circle 4
+8435 square 4
+8450 l_right 40 1
+8470 r_left 8
+8488 cross 4
+8500 l_up 130 1
+8500 r1 100
+8520 cross 4
+8550 r_left 8
+8570 l_right 40 0.7
+8600 circle 10
+8625 cross 4
+8640 l_down 110 1
+8650 l_left 40 0.7
+8665 cross 4
+8685 circle 4
+8715 square 4
+8740 circle 4
+8755 l_right 40 1
+8770 triangle 4
+8785 cross 4
+8800 l_up 140 1
+8810 r1 110
+8830 cross 4
+8860 r_right 8
+8880 l_left 40 0.7
+8910 circle 12
+8935 square 4
+8950 l_down 100 1
+8960 l_right 40 0.7
+8975 cross 4
+8995 circle 4
+9025 circle 4
+9045 cross 4
+9055 l_left 40 1
+9075 r_up 8
+9090 cross 4
+9100 l_up 160 1
+9100 r1 60
+9125 cross 4
+9145 l1 30
+9150 r_up 8
+9175 r_down 8
+9195 l_right 50 0.6
+9220 cross 4
+9250 circle 14
+9270 l_down 90 1
+9280 cross 4
+9300 circle 4
+9330 square 4
+9362 l_left 30 1
+9375 triangle 4
+9390 cross 4
+9400 l_up 120 1
+9405 r1 110
+9415 cross 4
+9440 l_left 50 0.6
+9460 r_right 8
+9490 circle 8
+9515 cross 4
+9525 l_down 120 1
+9535 l_right 40 0.7
+9555 cross 4
+9575 circle 4
+9605 circle 4
+9635 square 4
+9650 l_right 40 1
+9670 r_left 8
+9688 cross 4
+9700 l_up 130 1
+9700 r1 100
+9720 cross 4
+9750 r_left 8
+9770 l_right 40 0.7
+9800 circle 10
+9825 cross 4
+9840 l_down 110 1
+9850 l_left 40 0.7
+9865 cross 4
+9885 circle 4
+9915 square 4
+9940 circle 4
+9955 l_right 40 1
+9970 triangle 4
+9985 cross 4
+10000 l_up 140 1
+10010 r1 110
+10030 cross 4
+10060 r_right 8
+10080 l_left 40 0.7
+10110 circle 12
+10135 square 4
+10150 l_down 100 1
+10160 l_right 40 0.7
+10175 cross 4
+10195 circle 4
+10225 circle 4
+10245 cross 4
+10255 l_left 40 1
+10275 r_up 8
+10290 cross 4
+10300 l_up 160 1
+10300 r1 60
+10325 cross 4
+10345 l1 30
+10350 r_up 8
+10375 r_down 8
+10395 l_right 50 0.6
+10420 cross 4
+10450 circle 14
+10470 l_down 90 1
+10480 cross 4
+10500 circle 4
+10530 square 4
+10562 l_left 30 1
+10575 triangle 4
+10590 cross 4
+10600 l_up 120 1
+10605 r1 110
+10615 cross 4
+10640 l_left 50 0.6
+10660 r_right 8
+10690 circle 8
+10715 cross 4
+10725 l_down 120 1
+10735 l_right 40 0.7
+10755 cross 4
+10775 circle 4
+10805 circle 4
+10835 square 4
+10850 l_right 40 1
+10870 r_left 8
+10888 cross 4
+10900 l_up 130 1
+10900 r1 100
+10920 cross 4
+10950 r_left 8
+10970 l_right 40 0.7
+11000 circle 10
+11025 cross 4
+11040 l_down 110 1
+11050 l_left 40 0.7
+11065 cross 4
+11085 circle 4
+11115 square 4
+11140 circle 4
+11155 l_right 40 1
+11170 triangle 4
+11185 cross 4
+11200 l_up 140 1
+11210 r1 110
+11230 cross 4
+11260 r_right 8
+11280 l_left 40 0.7
+11310 circle 12
+11335 square 4
+11350 l_down 100 1
+11360 l_right 40 0.7
+11375 cross 4
+11395 circle 4
+11425 circle 4
+11445 cross 4
+11455 l_left 40 1
+11475 r_up 8
+11490 cross 4
+11500 l_up 160 1
+11500 r1 60
+11525 cross 4
+11545 l1 30
+11550 r_up 8
+11575 r_down 8
+11595 l_right 50 0.6
+11620 cross 4
+11650 circle 14
+11670 l_down 90 1
+11680 cross 4
+11700 circle 4
+11730 square 4
+11762 l_left 30 1
+11775 triangle 4
+11790 cross 4
+11800 l_up 120 1
+11805 r1 110
+11815 cross 4
+11840 l_left 50 0.6
+11860 r_right 8
+11890 circle 8
+11915 cross 4
+11925 l_down 120 1
+11935 l_right 40 0.7
+11955 cross 4
+11975 circle 4
+12005 circle 4
+12035 square 4
+12050 l_right 40 1
+12070 r_left 8
+12088 cross 4
+12100 l_up 130 1
+12100 r1 100
+12120 cross 4
+12150 r_left 8
+12170 l_right 40 0.7
+12200 circle 10
+12225 cross 4
+12240 l_down 110 1
+12250 l_left 40 0.7
+12265 cross 4
+12285 circle 4
+12315 square 4
+12340 circle 4
+12355 l_right 40 1
+12370 triangle 4
+12385 cross 4
+12400 l_up 140 1
+12410 r1 110
+12430 cross 4
+12460 r_right 8
+12480 l_left 40 0.7
+12510 circle 12
+12535 square 4
+12550 l_down 100 1
+12560 l_right 40 0.7
+12575 cross 4
+12595 circle 4
+12625 circle 4
+12645 cross 4
+12655 l_left 40 1
+12675 r_up 8
+12690 cross 4
+12700 l_up 160 1
+12700 r1 60
+12725 cross 4
+12745 l1 30
+12750 r_up 8
+12775 r_down 8
+12795 l_right 50 0.6
+12820 cross 4
+12850 circle 14
+12870 l_down 90 1
+12880 cross 4
+12900 circle 4
+12930 square 4
+12962 l_left 30 1
+12975 triangle 4
+12990 cross 4
+13000 l_up 120 1
+13005 r1 110
+13015 cross 4
+13040 l_left 50 0.6
+13060 r_right 8
+13090 circle 8
+13115 cross 4
+13125 l_down 120 1
+13135 l_right 40 0.7
+13155 cross 4
+13175 circle 4
+13205 circle 4
+13235 square 4
+13250 l_right 40 1
+13270 r_left 8
+13288 cross 4
+13300 l_up 130 1
+13300 r1 100
+13320 cross 4
+13350 r_left 8
+13370 l_right 40 0.7
+13400 circle 10
+13425 cross 4
+13440 l_down 110 1
+13450 l_left 40 0.7
+13465 cross 4
+13485 circle 4
+13515 square 4
+13540 circle 4
+13555 l_right 40 1
+13570 triangle 4
+13585 cross 4
+13600 l_up 140 1
+13610 r1 110
+13630 cross 4
+13660 r_right 8
+13680 l_left 40 0.7
+13710 circle 12
+13735 square 4
+13750 l_down 100 1
+13760 l_right 40 0.7
+13775 cross 4
+13795 circle 4
+13825 circle 4
+13845 cross 4
+13855 l_left 40 1
+13875 r_up 8
+13890 cross 4
+13900 l_up 160 1
+13900 r1 60
+13925 cross 4
+13945 l1 30
+13950 r_up 8
+13975 r_down 8
+13995 l_right 50 0.6
+14020 cross 4
+14050 circle 14
+14070 l_down 90 1
+14080 cross 4
+14100 circle 4
+14130 square 4
+14162 l_left 30 1
+14175 triangle 4
+14190 cross 4
+14200 l_up 120 1
+14205 r1 110
+14215 cross 4
+14240 l_left 50 0.6
+14260 r_right 8
+14290 circle 8
+14315 cross 4
+14325 l_down 120 1
+14335 l_right 40 0.7
+14355 cross 4
+14375 circle 4
+14405 circle 4
+14435 square 4
+14450 l_right 40 1
+14470 r_left 8
+14488 cross 4
+14500 l_up 130 1
+14500 r1 100
+14520 cross 4
+14550 r_left 8
+14570 l_right 40 0.7
+14600 circle 10
+14625 cross 4
+14640 l_down 110 1
+14650 l_left 40 0.7
+14665 cross 4
+14685 circle 4
+14715 square 4
+14740 circle 4
+14755 l_right 40 1
+14770 triangle 4
+14785 cross 4
+14800 l_up 140 1
+14810 r1 110
+14830 cross 4
+14860 r_right 8
+14880 l_left 40 0.7
+14910 circle 12
+14935 square 4
+14950 l_down 100 1
+14960 l_right 40 0.7
+14975 cross 4
+14995 circle 4
+15025 circle 4
+15045 cross 4
+15055 l_left 40 1
+15075 r_up 8
+15090 cross 4
+15100 l_up 160 1
+15100 r1 60
+15125 cross 4
+15145 l1 30
+15150 r_up 8
+15175 r_down 8
+15195 l_right 50 0.6
+15220 cross 4
+15250 circle 14
+15270 l_down 90 1
+15280 cross 4
+15300 circle 4
+15330 square 4
+15362 l_left 30 1
+15375 triangle 4
+15390 cross 4
+15400 l_up 120 1
+15405 r1 110
+15415 cross 4
+15440 l_left 50 0.6
+15460 r_right 8
+15490 circle 8
+15515 cross 4
+15525 l_down 120 1
+15535 l_right 40 0.7
+15555 cross 4
+15575 circle 4
+15605 circle 4
+15635 square 4
+15650 l_right 40 1
+15670 r_left 8
+15688 cross 4
+15700 l_up 130 1
+15700 r1 100
+15720 cross 4
+15750 r_left 8
+15770 l_right 40 0.7
+15800 circle 10
+15825 cross 4
+15840 l_down 110 1
+15850 l_left 40 0.7
+15865 cross 4
+15885 circle 4
+15915 square 4
+15940 circle 4
+15955 l_right 40 1
+15970 triangle 4
+15985 cross 4
+16000 l_up 140 1
+16010 r1 110
+16030 cross 4
+16060 r_right 8
+16080 l_left 40 0.7
+16110 circle 12
+16135 square 4
+16150 l_down 100 1
+16160 l_right 40 0.7
+16175 cross 4
+16195 circle 4
+16225 circle 4
+16245 cross 4
+16255 l_left 40 1
+16275 r_up 8
+16290 cross 4
+16300 l_up 160 1
+16300 r1 60
+16325 cross 4
+16345 l1 30
+16350 r_up 8
+16375 r_down 8
+16395 l_right 50 0.6
+16420 cross 4
+16450 circle 14
+16470 l_down 90 1
+16480 cross 4
+16500 circle 4
+16530 square 4
+16562 l_left 30 1
+16575 triangle 4
+16590 cross 4
+16600 l_up 120 1
+16605 r1 110
+16615 cross 4
+16640 l_left 50 0.6
+16660 r_right 8
+16690 circle 8
+16715 cross 4
+16725 l_down 120 1
+16735 l_right 40 0.7
+16755 cross 4
+16775 circle 4
+16805 circle 4
+16835 square 4
+16850 l_right 40 1
+16870 r_left 8
+16888 cross 4
+16900 l_up 130 1
+16900 r1 100
+16920 cross 4
+16950 r_left 8
+16970 l_right 40 0.7
+17000 circle 10
+17025 cross 4
+17040 l_down 110 1
+17050 l_left 40 0.7
+17065 cross 4
+17085 circle 4
+17115 square 4
+17140 circle 4
+17155 l_right 40 1
+17170 triangle 4
+17185 cross 4
+17200 l_up 140 1
+17210 r1 110
+17230 cross 4
+17260 r_right 8
+17280 l_left 40 0.7
+17310 circle 12
+17335 square 4
+17350 l_down 100 1
+17360 l_right 40 0.7
+17375 cross 4
+17395 circle 4
+17425 circle 4
+17445 cross 4
+17455 l_left 40 1
+17475 r_up 8
+17490 cross 4
+17500 l_up 160 1
+17500 r1 60
+17525 cross 4
+17545 l1 30
+17550 r_up 8
+17575 r_down 8
+17595 l_right 50 0.6
+17620 cross 4
+17650 circle 14
+17670 l_down 90 1
+17680 cross 4
+17700 circle 4
+17730 square 4
+17762 l_left 30 1
+17775 triangle 4
+17790 cross 4
+17800 l_up 120 1
+17805 r1 110
+17815 cross 4
+17840 l_left 50 0.6
+17860 r_right 8
+17890 circle 8
+17915 cross 4
+17925 l_down 120 1
+17935 l_right 40 0.7
+17955 cross 4
+17975 circle 4
+18005 circle 4
+18035 square 4
+18050 l_right 40 1
+18070 r_left 8
+18088 cross 4
+18100 l_up 130 1
+18100 r1 100
+18120 cross 4
+18150 r_left 8
+18170 l_right 40 0.7
+18200 circle 10
+18225 cross 4
+18240 l_down 110 1
+18250 l_left 40 0.7
+18265 cross 4
+18285 circle 4
+18315 square 4
+18340 circle 4
+18355 l_right 40 1
+18370 triangle 4
+18385 cross 4
+18400 l_up 140 1
+18410 r1 110
+18430 cross 4
+18460 r_right 8
+18480 l_left 40 0.7
+18510 circle 12
+18535 square 4
+18550 l_down 100 1
+18560 l_right 40 0.7
+18575 cross 4
+18595 circle 4
+18625 circle 4
+18645 cross 4
+18655 l_left 40 1
+18675 r_up 8
+18690 cross 4
+18700 l_up 160 1
+18700 r1 60
+18725 cross 4
+18745 l1 30
+18750 r_up 8
+18775 r_down 8
+18795 l_right 50 0.6
+18820 cross 4
+18850 circle 14
+18870 l_down 90 1
+18880 cross 4
+18900 circle 4
+18930 square 4
+18962 l_left 30 1
+18975 triangle 4
+18990 cross 4
+19000 l_up 120 1
+19005 r1 110
+19015 cross 4
+19040 l_left 50 0.6
+19060 r_right 8
+19090 circle 8
+19115 cross 4
+19125 l_down 120 1
+19135 l_right 40 0.7
+19155 cross 4
+19175 circle 4
+19205 circle 4
+19235 square 4
+19250 l_right 40 1
+19270 r_left 8
+19288 cross 4
+19300 l_up 130 1
+19300 r1 100
+19320 cross 4
+19350 r_left 8
+19370 l_right 40 0.7
+19400 circle 10
+19425 cross 4
+19440 l_down 110 1
+19450 l_left 40 0.7
+19465 cross 4
+19485 circle 4
+19515 square 4
+19540 circle 4
+19555 l_right 40 1
+19570 triangle 4
+19585 cross 4
+19600 l_up 140 1
+19610 r1 110
+19630 cross 4
+19660 r_right 8
+19680 l_left 40 0.7
+19710 circle 12
+19735 square 4
+19750 l_down 100 1
+19760 l_right 40 0.7
+19775 cross 4
+19795 circle 4
+19825 circle 4
+19845 cross 4
+19855 l_left 40 1
+19875 r_up 8
+19890 cross 4
+19900 l_up 160 1
+19900 r1 60
+19925 cross 4
+19945 l1 30
+19950 r_up 8
+19975 r_down 8
+19995 l_right 50 0.6
+20020 cross 4
+20050 circle 14
+20070 l_down 90 1
+20080 cross 4
+20100 circle 4
+20130 square 4
+20162 l_left 30 1
+20175 triangle 4
+20190 cross 4
+20200 l_up 120 1
+20205 r1 110
+20215 cross 4
+20240 l_left 50 0.6
+20260 r_right 8
+20290 circle 8
+20315 cross 4
+20325 l_down 120 1
+20335 l_right 40 0.7
+20355 cross 4
+20375 circle 4
+20405 circle 4
+20435 square 4
+20450 l_right 40 1
+20470 r_left 8
+20488 cross 4
+20500 l_up 130 1
+20500 r1 100
+20520 cross 4
+20550 r_left 8
+20570 l_right 40 0.7
+20600 circle 10
+20625 cross 4
+20640 l_down 110 1
+20650 l_left 40 0.7
+20665 cross 4
+20685 circle 4
+20715 square 4
+20740 circle 4
+20755 l_right 40 1
+20770 triangle 4
+20785 cross 4
+20800 l_up 140 1
+20810 r1 110
+20830 cross 4
+20860 r_right 8
+20880 l_left 40 0.7
+20910 circle 12
+20935 square 4
+20950 l_down 100 1
+20960 l_right 40 0.7
+20975 cross 4
+20995 circle 4
+21025 circle 4
+21045 cross 4
+21055 l_left 40 1
+21075 r_up 8
+21090 cross 4
+21100 l_up 160 1
+21100 r1 60
+21125 cross 4
+21145 l1 30
+21150 r_up 8
+21175 r_down 8
+21195 l_right 50 0.6
+21220 cross 4
+21250 circle 14
+21270 l_down 90 1
+21280 cross 4
+21300 circle 4
+21330 square 4
+21362 l_left 30 1
+21375 triangle 4
+21390 cross 4
+21400 l_up 120 1
+21405 r1 110
+21415 cross 4
+21440 l_left 50 0.6
+21460 r_right 8
+21490 circle 8
+21515 cross 4
+21525 l_down 120 1
+21535 l_right 40 0.7
+21555 cross 4
+21575 circle 4
+21605 circle 4
+21635 square 4
+21650 l_right 40 1
+21670 r_left 8
+21688 cross 4
+21700 l_up 130 1
+21700 r1 100
+21720 cross 4
+21750 r_left 8
+21770 l_right 40 0.7
+21800 circle 10
+21825 cross 4
+21840 l_down 110 1
+21850 l_left 40 0.7
+21865 cross 4
+21885 circle 4
+21915 square 4
+21940 circle 4
+21955 l_right 40 1
+21970 triangle 4
+21985 cross 4
+22000 l_up 140 1
+22010 r1 110
+22030 cross 4
+22060 r_right 8
+22080 l_left 40 0.7
+22110 circle 12
+22135 square 4
+22150 l_down 100 1
+22160 l_right 40 0.7
+22175 cross 4
+22195 circle 4
+22225 circle 4
+22245 cross 4
+22255 l_left 40 1
+22275 r_up 8
+22290 cross 4
+22300 l_up 160 1
+22300 r1 60
+22325 cross 4
+22345 l1 30
+22350 r_up 8
+22375 r_down 8
+22395 l_right 50 0.6
+22420 cross 4
+22450 circle 14
+22470 l_down 28 1
+22480 cross 4

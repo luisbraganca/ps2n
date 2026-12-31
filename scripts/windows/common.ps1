@@ -32,6 +32,8 @@ they share is here:
                       said of itself
   New-FolderTwin      a game's folder again with another runtime, its other
                       files hard links
+  Copy-GameFolder     a game's folder copied, its BIOS images links to the
+                      files where they are, as the folder has them
   Get-FolderImage, Get-SessionEnd, Get-Cards, Get-FileNote, Read-List
 
 Nothing here knows a game, a disc or a session: the scripts are given those,
@@ -202,7 +204,7 @@ function Invoke-Remake([string]$Folder, [int]$Minutes = 90) {
     $run = Invoke-Quiet -Program (Join-Path $Folder 'ps2n-remake.exe') -Arguments @('--before-play') -In $Folder -Minutes $Minutes -Show 4
     $seconds = ((Get-Date) - $started).TotalSeconds
     Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Select-Object -Skip $mark | Where-Object { $_ -notmatch 'frame \d+ of' } |
-        Select-String -Pattern 'before the game|brought up to date|nothing new|new code|Compiling|compiled|ready for|not compiled|failed|left for|toolchain' |
+        Select-String -Pattern 'before the game|brought up to date|nothing new|new code|making the modules again|Compiling|compiled|Nothing to compile|ready for|not compiled|failed|left for|toolchain' |
         Select-Object -First 12 | ForEach-Object { Write-Host ('  | ' + $_.Line.Substring(0, [Math]::Min(230, $_.Line.Length))) }
     $modules = Use-ReadyModules $Folder
     return [pscustomobject]@{ ExitCode = $run.ExitCode; Seconds = $seconds; Modules = $modules }
@@ -321,6 +323,39 @@ function New-FolderTwin([string]$From, [string]$To, [string]$HostDir) {
         if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination $To; $count++ }
     }
     return $count
+}
+
+# A game's folder copied, to be played or tried in the copy's place. Not its
+# BIOS images: a folder has them as links to the files where they are
+# (wizard/package.cpp), and robocopy would make files of the copy's own of
+# them, the maintainer's dumps a second time. They are linked in the copy too;
+# what the core keeps beside them of the console's settings (the NVRAM), which
+# a run writes, is copied. -Mirror makes the copy the folder exactly, what the
+# copy had before removed; -Without leaves folders of the game's out
+# ('sessions'). Returns robocopy's code, 8 and above where something was not
+# copied, and 16 where an image could not be linked (a copy on another drive).
+function Copy-GameFolder([string]$From, [string]$To, [switch]$Mirror, [string[]]$Without = @()) {
+    # (An array whichever it is: one option alone would be given on letter by letter.)
+    $options = @(if ($Mirror) { '/MIR', '/COPY:DAT', '/DCOPY:T' } else { '/E' })
+    $images = Join-Path $From 'bios'
+    $skip = @($images) + @($Without | Where-Object { $_ } | ForEach-Object { Join-Path $From $_ })
+    $null = robocopy $From $To @options /XD @skip /NFL /NDL /NJH /NJS /NP /R:1 /W:1
+    $code = $LASTEXITCODE
+    if (-not (Test-Path -LiteralPath $images -PathType Container)) { return $code }
+    $linked = Join-Path $To 'bios'
+    if (Test-Path -LiteralPath $linked) { cmd /c rmdir /s /q "$linked" | Out-Null }
+    New-Item -ItemType Directory -Force $linked | Out-Null
+    foreach ($file in @(Get-ChildItem -LiteralPath $images -File)) {
+        $target = Join-Path $linked $file.Name
+        if ($file.Extension -match '^\.(nvm|mec)$') { Copy-Item -LiteralPath $file.FullName -Destination $target; continue }
+        # (Escaped: -Target takes wildcards, and a game's title may have square brackets.)
+        try { New-Item -ItemType HardLink -Path $target -Target ([WildcardPattern]::Escape($file.FullName)) -ErrorAction Stop | Out-Null } catch { }
+        if (-not (Test-Path -LiteralPath $target)) {
+            Stamp "  $($file.Name) could not be linked into $linked (another drive?): the copy has no BIOS image, and none is copied there"
+            $code = [Math]::Max($code, 16)
+        }
+    }
+    return $code
 }
 
 # A number as the logs have it, whatever this computer's language.

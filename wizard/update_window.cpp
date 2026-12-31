@@ -483,6 +483,7 @@ namespace ps2n::wizard
 		m_status->setText(tr("Compiling %1 again...").arg(m_title));
 		m_output.clear();
 		m_ended_with.clear();
+		m_compiled = -1;
 		m_remake = new QProcess(this);
 		m_remake->setWorkingDirectory(m_folder);
 		m_remake->setStandardInputFile(QProcess::nullDevice());
@@ -526,6 +527,10 @@ namespace ps2n::wizard
 				Shot(QStringLiteral("updates-while.png"));
 			}
 		}
+		else if (line.startsWith(QStringLiteral("compiled ")))
+		{
+			m_compiled = line.mid(9).toInt();
+		}
 		else if (!line.isEmpty())
 		{
 			m_ended_with = line;
@@ -543,7 +548,11 @@ namespace ps2n::wizard
 		QFile::remove(StopFile(m_folder));
 		if (m_ended_with.startsWith(QStringLiteral("ready ")))
 		{
-			Say(tr("Brought up to date, and compiled again."));
+			// Its code can stand as it was compiled, and only the modules be linked
+			// again: with the same code placed in another order, or with the newer
+			// programs' own files.
+			Say(m_compiled == 0 ? tr("Brought up to date: its game's code is as it was compiled, and its modules were linked again.") :
+								  tr("Brought up to date, and compiled again."));
 		}
 		else if (m_ended_with == QStringLiteral("nothing"))
 		{

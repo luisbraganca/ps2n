@@ -119,7 +119,7 @@ remake() {
 	(cd "$folder" && "${clean[@]}" "${quiet[@]}" ./ps2n-remake "$@" > /dev/null 2>&1)
 	code=$?
 	echo "  ps2n-remake $*: exit $code in $(( $(date +%s) - start )) s"
-	tail -n +$((mark + 1)) "$folder/work/remake.log" 2>/dev/null | grep -E 'brought up to date|nothing new|new code|Compiling|ready for|not compiled|failed' | cut -c1-200 | sed 's/^/  | /'
+	tail -n +$((mark + 1)) "$folder/work/remake.log" 2>/dev/null | grep -E 'brought up to date|nothing new|making the modules again|Nothing to compile|Compiling|ready for|not compiled|failed' | cut -c1-200 | sed 's/^/  | /'
 	next=$(ls -d "$folder"/work/next-* 2>/dev/null | tail -1)
 	if [ -n "$next" ] && [ -f "$next/ready" ]; then
 		cp -f "$next"/ps2n-*.so "$folder/" && rm -rf "$folder"/work/next-* && echo "  the new modules put in place"

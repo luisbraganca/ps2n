@@ -1,0 +1,176 @@
+# ADR 0108: Destruction Derby Arenas, from its boot into play: a new profile and championship, race 1 (Airfield) driven and reversed off walls to its results, then into race 2 (Chinatown).
+# Button presses written for the check; nothing from a game.
+# session: 21000 frames, in play from frame 2890
+1000 start 4        # the title screen: PRESS START BUTTON
+1100 cross 4        # PROFILE: CREATE PROFILE
+1200 up 4           # the name: from End up into the letters
+1240 cross 4        # take the letter
+1280 down 4         # back to End
+1320 cross 4        # End
+1440 cross 4        # MODE SELECT: CHAMPIONSHIP
+1560 cross 4        # CAR SELECT: the driver and car offered
+1700 cross 4        # CHAMPIONSHIP: Round 1, Race 1, Airfield
+# GO at frame 2890 (P): cross accelerates
+2886 cross 6610
+3075 left 40
+3565 right 25
+3880 left 40
+4440 right 60
+4525 left 20
+4840 left 25
+# lap 2 (the line at 6170)
+7040 right 60
+7125 left 8
+# lap 3 (the line at 8650)
+9500 square 40      # reverse off the wall
+9500 right 40
+9545 cross 2400
+9575 left 20
+
+# >>> generated play from frame 11945 to 20890 (playgen108.ps1 -Move stick -Ways up:1,left:2,right:2 -Hold '' -Buttons '' -Every 25 -Seed 1)
+11945 l_left 112
+12059 l_up 89
+12151 l_left 74
+12235 l_left 64
+12304 l_right 34
+12345 l_left 47
+12392 l_left 41
+12434 l_right 122
+12557 l_right 32
+12594 l_right 107
+12702 l_up 37
+12742 l_up 143
+12888 l_right 34
+12930 l_right 82
+13013 l_left 136
+13149 l_right 138
+13290 l_right 69
+13359 l_left 130
+13495 l_left 141
+13647 l_up 87
+13735 l_right 129
+13872 l_left 75
+13953 l_left 113
+14071 l_right 80
+14151 l_left 46
+14198 l_left 102
+14302 l_up 86
+14398 l_right 57
+14461 l_right 80
+14544 l_left 82
+14631 l_left 76
+14709 l_left 143
+14857 l_right 129
+14987 l_left 101
+15096 l_left 52
+15148 l_right 88
+15241 l_right 32
+15273 l_right 138
+15415 l_right 145
+15561 l_left 102
+15667 l_right 48
+15715 l_left 139
+15860 l_left 100
+15961 l_left 70
+16035 l_left 81
+16125 l_left 36
+16162 l_left 72
+16234 l_right 113
+16349 l_right 45
+16401 l_left 124
+16536 l_left 78
+16623 l_up 54
+16679 l_left 77
+16761 l_up 42
+16812 l_right 114
+16927 l_right 132
+17066 l_up 118
+17188 l_left 83
+17282 l_up 49
+17331 l_left 59
+17392 l_left 56
+17448 l_left 136
+17585 l_right 58
+17645 l_right 133
+17789 l_left 132
+17925 l_left 148
+18075 l_right 136
+18213 l_up 34
+18249 l_left 111
+18370 l_right 103
+18476 l_right 78
+18563 l_left 72
+18637 l_right 102
+18743 l_up 108
+18851 l_up 88
+18950 l_up 44
+18999 l_right 34
+19043 l_left 77
+19129 l_left 143
+19280 l_left 125
+19406 l_left 118
+19526 l_up 105
+19636 l_right 147
+19790 l_right 94
+19894 l_left 94
+19990 l_right 92
+20091 l_up 83
+20175 l_left 143
+20320 l_left 43
+20374 l_left 41
+20424 l_right 111
+20541 l_left 52
+20596 l_right 133
+20730 l_left 126
+20864 l_right 26
+# <<< generated play
+# the rest of play: reverse off walls, then accelerate again (cross also passes results screens)
+11950 square 60
+11950 right 60
+12015 cross 420
+12450 square 60
+12450 left 60
+12515 cross 420
+12950 square 60
+12950 right 60
+13015 cross 420
+13450 square 60
+13450 left 60
+13515 cross 420
+13950 square 60
+13950 right 60
+14015 cross 420
+14450 square 60
+14450 left 60
+14515 cross 420
+14950 square 60
+14950 right 60
+15015 cross 420
+15450 square 60
+15450 left 60
+15515 cross 420
+15950 square 60
+15950 right 60
+16015 cross 420
+16450 square 60
+16450 left 60
+16515 cross 420
+16950 square 60
+16950 right 60
+17015 cross 420
+17450 square 60
+17450 left 60
+17515 cross 420
+# race over: on through the scores to the next race
+18100 cross 4
+18300 cross 4
+18500 cross 4
+18700 cross 4
+18900 cross 4
+19100 cross 4
+19300 triangle 4     # leave the replay menu
+19550 down 4         # REPLAY / CONTINUE: CONTINUE
+19620 cross 4
+19900 cross 4        # on to the next race
+20150 cross 4
+20400 cross 600

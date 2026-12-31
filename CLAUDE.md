@@ -39,7 +39,7 @@ needs.
 
 ## Where things stand
 
-As of 2026-12-27. This section is replaced when it changes, never added to.
+As of 2026-12-31. This section is replaced when it changes, never added to.
 
 - **Phase 5, Maintenance,** since 2026-11-22 (ADR 0053). Phases 1 to 4 are done.
 - **Speed during play takes priority over compilation time** (ADR 0090).
@@ -67,7 +67,8 @@ As of 2026-12-27. This section is replaced when it changes, never added to.
     PS2Native's eighth change to PCSX2's code; a new game's folder has formatted
     memory cards; the notice of new code shows only where at least 0.1% of a
     processor's work is such code. **Nobody has played them:** they are not
-    among the games tried.
+    among the games tried (ADR 0108 took 31 of them into play by lists of
+    presses, below).
   - **A program's waits pass at once wherever an event test finds them** (ADR
     0106): at the end of an event test the runtime carries one time round out
     ahead and keeps nothing of it; where nothing would have changed, all the
@@ -78,14 +79,46 @@ As of 2026-12-27. This section is replaced when it changes, never added to.
     hard disk switched on. `ps2n-host -look-ahead on|off|places` for checks and
     timings. Of twenty sessions that wait so, ten take 12 to 55% less time; the
     maintainer's games take the time they took.
+- **Since 0.16, not released** (ADR 0108, 2026-12-31; "After 0.16" in the
+  [app log](docs/app-log.md)). Kept at the maintainer's word; no release for
+  it, their folders as they are until the next one:
+  - **31 of ADR 0105's games are taken into play by lists of presses**
+    (`tests/games/<key>/play.pad`: the way in, then five or six minutes of play
+    written by a fixed sequence), made by 0.16's own download. Each session,
+    played in a window as a player has it, kept the console's pace in play; is
+    the same run with and without the compile beside it; and is the stock run
+    in place, time, pictures and sound, in its registers too in 25 and in six
+    by causes traced and listed. Nobody has played them by hand.
+  - **The runs as games are played are a script,**
+    `scripts\windows\play-games.ps1` (docs/development.md, "Games as they are
+    played"), which the part `played` of `release.ps1` runs on a download.
+    **Its check with PCSX2's VU thread wants the computer to itself:** beside
+    five other runs the program with the fault it is there for passed in three
+    of four sessions, and it refuses a busy computer now. A control with a
+    known fault is run under the load of the run it vouches for.
+  - **One test compiles beside a running program**
+    (`programs/beside/compiled-while-it-runs`, in the trees with the wizard).
+  - **The I/O processor's waits are measured:** 1.6% of the CPU thread's work
+    at the most. A look ahead for it has next to nothing to take; none is
+    proposed.
+  - **PCSX2's recompiler leaves VU0's accumulator clamped** after a `VMADDw` in
+    a block that wrote it (SmackDown vs. Raw 2007). PS2Native does not, as
+    the console does not; the execution model lists it. Left so at the
+    maintainer's word ("Leave it").
+  - **Five small faults of 0.16 are corrected.** Among them: the scripts that
+    make a PS2Native folder write the toolchain's sources with Unix line ends,
+    so every game on Windows looks at each of its files once, and compiles
+    none, at its update to the first release made so.
+  - **A run that writes sync points down fills a disk:** 108 bytes each, 9 to 44
+    GB a session of six minutes, 134 GB for one. Look at the disk's room first
+    (docs/development.md, "Batches on a computer someone is playing on").
 - **What those steps left for the next:**
-  - **`ctest` runs no compile beside a game:** those checks are scripts,
-    `build\measure\play102` (`notes102.md` there), and are run on every
-    candidate build that changes it, the check in a window among them.
+  - **A game compiling beside itself is checked by `play-games.ps1`** (`first`
+    and `gate`), on every candidate build that changes it; `ctest` has one test
+    program for it.
   - **No comparison of two runs shows what PCSX2's VU thread tells a program in
     the computer's time.** ADR 0106's step passed them all while two games lost
-    pictures as they are played (docs/development.md says how that is looked
-    at).
+    pictures as they are played: `play-games.ps1`'s part `thread` counts it.
   - **Two builds of one source can differ by 0.9%.** A difference under 1%
     between two builds is settled by one program with a switch, or by several
     builds of each side; a build for their folders or a release is timed in
@@ -95,12 +128,20 @@ As of 2026-12-27. This section is replaced when it changes, never added to.
     with another's, and two builds run at the same time are no pair.
   - A session's record lacks the block starts of blocks that first ran from code
     compiled beside the game; the folder compiles the same code from it.
-  - **Not done, for the maintainer to choose:** the I/O processor's code, about
-    a fifth of the main thread's work in Silent Hill – Origins, of which nobody
-    knows yet how much is waiting (the app log's "What is left" of ADR 0106);
-    the 15 of ADR 0105's games that stopped at a menu, a film or a question,
-    taken into play; the vector units' run in Ratchet & Clank 2 ("Hold it for
-    now", ADR 0104).
+  - **Next, at the maintainer's word** (2026-12-31, ADR 0109): what the eleven
+    games that take longer than stock PCSX2 in play spend the difference in,
+    the I/O processor's compiled code first (5 to 26% of the CPU thread's work
+    in play). Measured first; a change is put to them. **The two games whose
+    discs are zipped,** Silent Hill – Origins among them, may be unpacked into
+    the build tree again and are taken into play as the 31 were.
+  - **Not done, for the maintainer to choose:** slower computers (a processor
+    with two fast cores has no compile during play, and nothing is timed on
+    one); the vector units' run in Ratchet & Clank 2 ("Hold it for now", ADR
+    0104).
+  - **ADR 0105's folders are deleted** (`build\measure\sweep105`, but its two
+    Tony Hawk folders and its scripts and notes), and with them the sessions
+    ADR 0106's timings were made on. The 31 games' folders are
+    `build\measure\play108\run\play`.
   - **The profile of play** on Windows, `build\pgo\runtime-windows.profdata`, is
     ADR 0106's (`build\measure\full106\play106-6.profdata`); 0.15's is kept
     beside it (`runtime-windows-before-0.16.profdata`). Inside WSL it was
@@ -188,9 +229,9 @@ As of 2026-12-27. This section is replaced when it changes, never added to.
 - **Systems:** Windows x64, on two computers of the maintainer's. Linux x64 is
   tested under WSL 2 (Ubuntu 22.04) on the development computer only, and
   described so.
-- **Tests:** 1,975 in the development trees on both systems; 2,059 (Windows) and
-  2,058 (Linux) in the trees a release is made from; none skipped, none disabled
-  (2026-12-27, again in the trees 0.16 was made from).
+- **Tests:** 1,980 in the development trees on both systems; 2,065 (Windows) and
+  2,064 (Linux) in the trees a release is made from; none skipped, none disabled
+  (2026-12-31, ADR 0108).
 - **Speed, as 0.16 has it,** on the maintainer's sessions, against stock PCSX2
   v2.9.198 built as its releases are, with its VU thread on, the games compiled
   with counts of play: Jak and Daxter 0.90 times its time, Gran Turismo 3 0.97,
@@ -202,7 +243,13 @@ As of 2026-12-27. This section is replaced when it changes, never added to.
   renderer), the other three draw with Vulkan. Ratchet & Clank 2's recording
   took 1.06 times stock's time with 0.12 (0.11: 2.86); runs of it differ by up
   to 5%. Of ADR 0105's 33 games, compiled for their first session, the median
-  took 1.01 times stock's time before ADR 0106's step (0.70 to 1.31). A ratio
+  took 1.01 times stock's time before ADR 0106's step (0.70 to 1.31). Taken
+  into play for five or six minutes (ADR 0108), 31 of them take a median of
+  0.97 times stock's time with 0.16, one round each (0.62 to 1.09 in play);
+  eleven take more than 1.02 in play, Silent Hill – Shattered Memories, God
+  of War and Dog's Life the most; with PCSX2's own IOP recompiler in the
+  place of PS2Native's IOP provider four of them take 0.96 to 0.98 of their
+  time. A ratio
   that moves by a hundredth from one release's timing to the next can hide a
   settled 3%: two runtimes are compared in turns (`time-turns.ps1`). A new
   game's first session and a compile at the menu: ADR 0081 and the app log's
@@ -368,13 +415,14 @@ They hold whatever the task. The decision each comes from is in
 | Timing a run, or making a speed claim | `docs/development.md`: "Timing and profiling a run", "Compiled games timed against stock PCSX2", "The runtime itself" (two builds of one source); ADR 0047, ADR 0051, ADR 0075, ADR 0104 |
 | Changing what a module and the runtime share, or the generated code's headers | `docs/development.md`, "The compiled code in modules of its own". The module version changes with it (`kGameModuleVersion`) |
 | PCSX2's code: a change, a newer version, a defect found | `docs/development.md`, "A newer PCSX2 tried, and the move to it"; `patches/pcsx2/README.md`; ADR 0010, ADR 0050, ADR 0053, ADR 0054 |
-| Making a release, or changing what is at the root of PS2Native's folder | `docs/development.md`, "A release", "PS2Native bringing itself up to date"; ADR 0042, ADR 0047, ADR 0049, ADR 0100 |
+| Making a release, or changing what is at the root of PS2Native's folder | `docs/development.md`, "A release", "PS2Native bringing itself up to date"; ADR 0042, ADR 0047, ADR 0049, ADR 0100, ADR 0108 |
 | Giving the maintainer's game folders new programs | `docs/development.md`, "The maintainer's game folders brought up to date" |
 | Running anything long, or opening a window | `docs/development.md`, "Batches on a computer someone is playing on" |
 | Working on Linux | `docs/development.md`: "Linux", "Linux inside WSL, from Windows"; ADR 0038, ADR 0041 |
 | The wizard, a game's folder, its own compile, the launcher | `docs/development.md`, "The PS2Native folder, a game's folder and the wizard"; `docs/phase4-proposal.md`; ADR 0028, ADR 0032, ADR 0040, ADR 0045, ADR 0048, ADR 0072, ADR 0073, ADR 0074, ADR 0080, ADR 0082, ADR 0100, ADR 0102, ADR 0103, ADR 0104 |
 | The menu, the notice, anything drawn over a game | ADR 0012, ADR 0035, ADR 0055, ADR 0060, ADR 0082 |
 | A new game, a game's captures, playing one | `docs/development.md`: "A game compiled into the host", "Playing a game, and running a session again"; ADR 0024, ADR 0026, ADR 0057, ADR 0105 |
+| Trying games as they are played, holding a session to stock PCSX2, checking a change with PCSX2's VU thread | `docs/development.md`, "Games as they are played"; ADR 0105, ADR 0106, ADR 0108 |
 | Micro code, IOP code, the BIOS's code | `docs/execution-model.md`, its last two sections; `docs/development.md`, their sections; ADR 0017, ADR 0022, ADR 0023 |
 | The website or the README | `docs/site/README.md`; ADR 0014 |
 | Wondering why something is as it is | `docs/adr/README.md`, by subject; `docs/history.md`; the logs: `docs/poc-log.md` (Phase 2), `docs/game-log.md` (Phase 3), `docs/app-log.md` (Phases 4 and 5) |

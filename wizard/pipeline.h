@@ -120,6 +120,16 @@ namespace ps2n::wizard
 		// After an incremental run that finished well: whether it found the
 		// captures to be those the modules were compiled from, and did nothing.
 		bool nothingNew() const { return m_nothing_new; }
+		// From newCode() on: how many records of play (a session's, the opening's,
+		// one written at the menu) this run took into the folder's captures. None:
+		// the modules are made again for another reason, the programs they are made
+		// with being others or a compile before this one not having ended.
+		int recordsTakenIn() const { return m_records_taken; }
+		// After a run that finished well: how many files of the game's own code
+		// (those compiling() is for) came to other code than their objects held and
+		// were compiled. None: its code stands as it was compiled, and the modules
+		// were linked again.
+		int compiledFiles() const { return m_code_compiled; }
 
 	Q_SIGNALS:
 		// The captures hold what the modules were not compiled from, or what they
@@ -205,6 +215,8 @@ namespace ps2n::wizard
 		int m_compiles_done = 0;
 		int m_compiles_running = 0;
 		int m_back_halves = 0; // the objects written anew
+		int m_code_compiled = 0; // of them, those of the game's own code
+		int m_records_taken = 0; // the records of play merged into the captures by this run
 		bool m_said_compiling = false;
 		QStringList m_flags; // what an object is made with, of the flags and the counts
 		QStringList m_plain_flags; // the same without counts

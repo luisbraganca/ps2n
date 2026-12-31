@@ -18921,3 +18921,728 @@ in no file until the folders had it:
   the release's scripts do not hold the headers to the last release's, and
   docs/development.md now says to. The wizard could leave line ends out of what
   it knows a file by; that would itself have every game look once.
+
+## After 0.16: the games in play, the checks made permanent, the I/O processor measured, five small faults (ADR 0108)
+
+To "What should we implement/optimize/fix now" the maintainer answered on
+2026-12-30: "a), b) and c) also the five small faults"
+([ADR 0108](adr/0108-after-0-16-the-new-games-taken-into-play-the-checks-made-permanent-the-io-processor-measured.md)
+has what was put to them and how the answer is read). The step's files are in
+`build\measure\play108` (`notes108.md` is its running record). Nothing of it
+was committed, released or given to their folders before they had seen it.
+
+### The five small faults (2026-12-30)
+
+Those of "Seen and left for a later version" above, each tried with a
+PS2Native folder made from the working tree (`trial-faults.ps1`; 0.16's
+runtime to the byte, its wizard and `ps2n-remake` the changed ones).
+
+- **An update's list no longer says "compiled again" of a game that was only
+  linked again.** `ps2n-remake --now` tells the wizard how many files of the
+  game's own code it compiled (a line `compiled <files>` before `ready`), and
+  the list says "Brought up to date: its game's code is as it was compiled,
+  and its modules were linked again." where that is none. The game's log
+  (`work\remake.log`) says what a compile is for where it goes ahead: "new
+  code met, or run in another order (N records of play taken in): making the
+  modules again in ..." or "no record of play to take in, but the modules are
+  not made from what the folder holds with these programs (newer programs, or
+  a compile that did not end): making the modules again in ...". The
+  release's scripts on Linux looked for the old words ("new code met") to
+  tell that a game had something left to compile, and look for "making the
+  modules again" now. Tried: a copy of ADR 0105's Black, 0.15's programs,
+  brought up to date in the window of the games made earlier: "Nothing to
+  compile: the 113 files are as they were", linked, and the list's new
+  sentence.
+- **The settings' page of memory cards shows the two cards the game will
+  have.** It listed both slots as "[Missing]" while a new game was made, the
+  cards being written when the folder is packaged; the wizard writes them as
+  soon as the game's data folder is there (`WriteMemoryCards()`,
+  `wizard/package.h`). One that is there stays as it is, as before.
+- **The two README.txt files** say that many laptops have two fast cores
+  beside their slower ones, too few for compiling while a game is played;
+  Linux's names its archive as it is called
+  (`PS2Native-<version>-linux-x64.tar.xz`) and says that the folder has been
+  made and tried under WSL 2 (Ubuntu 22.04) only.
+- **A header's line ends no longer make a game look at each of its files.**
+  The scripts that make a PS2Native folder (`kit.ps1`, `kit.sh`) write
+  PS2Native's own sources of the toolchain with Unix line ends, whatever the
+  tree has: 13 of the 23 had Windows' in 0.16's Windows download, by what git
+  had last written. **Measured first:** a game of 0.16's brought up to date
+  where it is by a folder made so looks at each of its files once (Black: 113
+  files, 12 to 14 s, "0 of the 113 files came to other code than before and
+  were compiled") and is linked again; nothing is compiled, and the list says
+  so. Every game on Windows does that once, at the update to the first
+  release made so. On Linux nothing changes: a folder made by the changed
+  `kit.sh` inside WSL has its 23 sources the same to the byte as 0.16's Linux
+  folder's.
+  - **A wrong figure on the way.** The first trial brought a *copy* of the
+    game up to date, in another place, and all 113 files were compiled
+    (96 s). That was the copy's path, which LLVM's code has in it
+    (docs/development.md says so of a folder copied elsewhere), not the
+    headers: every object came out as it had been but for its time stamp.
+    The session had told the maintainer "every game would compile again in
+    full" before it looked, and took it back in its next message.
+  - **The other way, written, tried and taken out:** `kit.ps1 -HoldTo`,
+    which gave each source the bytes it had in the release before where its
+    text was the same. No game would look even once; it took ninety lines in
+    `kit.ps1` and the release before at hand (`-Earlier`), and a release made
+    without it would have the fault again.
+
+### A compile beside a running program, in the tests (2026-12-30 and 31)
+
+`ctest` ran no compile beside a game: the images withheld and put in use
+(`images-added`) are code the host already has, and nothing in it started
+`ps2n-remake`. It does now, in the trees whose compiled code is in modules
+and that build the wizard.
+
+- **A program for it,** `tests/programs/beside.s`: 3,000 frames, in each a
+  wait for the vertical blank and 8,000 times round a loop of several blocks,
+  with a call, in code it has put beside its executable, as a game is in a
+  level it has just loaded. Compiled from the executable alone, that code is
+  4.02% of the EE's cycles, interpreted (595,551,861 of 14,809,561,200). It
+  is kept out of the configurations every other program is put through, for
+  its length (`PS2N_PROGRAMS_APART`), and has five tests of its own in every
+  tree: what it prints under stock PCSX2's recompilers and compiled with its
+  capture, its first build's report, the build with that, and the compiled
+  run held to the stock run.
+- **A game's folder for it,** `tests/beside_folder.cmake`: a copy of the host
+  with PCSX2's resources and of `ps2n-remake`, `make.txt`, the program as the
+  executable its disc would boot, and a toolchain put together as the folder
+  for others has it, from LLVM's release in deps (the version the scripts
+  that make a PS2Native folder name). The modules stay the tree's
+  (`ps2n-host -modules`).
+- **The test,** `programs/beside/compiled-while-it-runs`
+  (`tests/guest_test.cmake`, BESIDE): the first build run with that code
+  interpreted to its end; then again from the folder, held to the console's
+  pace, with `-compile-beside on`, held to the first at every event test. It
+  passes where a module was put in use, no compile failed, and the
+  interpreter carried out at most nine tenths of what it did in the first
+  run. On Windows, in the run of every test on 2026-12-31 (73 s): six blocks
+  taken at frame 151 and the piece of all the code met at 152; `ps2n-remake
+  --more` translated them, the folder's clang-cl compiled 4, 11 and 4 files,
+  lld-link linked; a module in use at frame 229, 1.3 s after its code was
+  taken, the second at 245, the module of all it met at frame 264; the
+  interpreter carried out 43,277,602 cycles where 595,551,861 without. (When
+  and how much differs from run to run: the first time it was frame 219,
+  1.1 s, frame 271 and 41,292,784.) Inside WSL the same test passes (69 s).
+- **It fails where it should.** Its first form, a program of 1,500 frames,
+  was run while fifteen helpers and the wizard had every processor: the
+  compile, which has the lowest priority there is, had translated after 11 s
+  and linked nothing by the program's end, and the test said "No module
+  compiled beside the program was put in use while it ran". Hence the longer
+  program with less to do in a frame; no other test of the same `ctest` runs
+  beside it (`RUN_SERIAL`), which keeps other tests away and not other work
+  on the computer.
+
+### The 31 games made by 0.16's download, and taken into play (2026-12-30 and 31)
+
+ADR 0105 had seen each of them for three minutes on a blind list of presses,
+and 15 never got past a menu, a film or the memory card's question. Here each
+is made anew by 0.16 as it was published, the Windows download unpacked in
+the build tree (`build\measure\play108\PS2Native`), from its disc where it
+is, with the opening played by the wizard as for anybody: 31 games, all made,
+every exit 0. Need for Speed – Underground and Silent Hill – Origins, whose
+discs are zipped, are left out (ADR 0108).
+
+- **A list of presses for each that takes it into play.** Each list is worked
+  out on stock PCSX2's recompilers running on 0.16's own runtime, without a
+  window and as fast as the computer goes, VU1 on the CPU thread so that a
+  run repeats, the console's clock at one moment for all (2026-12-30, noon).
+  Its first part, the way through the menus, the films and the questions
+  into the first level, is found by a helper from the pictures a run writes;
+  its second, 18,000 frames of play, is written by a generator: the stick
+  held one way after another, a button every half second, from a fixed
+  sequence. **What that gives is a game's engine at work in its first level
+  for five minutes** (six at 50 frames a second), **not progress through the
+  game:** Extermination and Firefighter F.D. 18 end at "Game Over", FIFA
+  Street 2 in a menu, Soulcalibur II in a replay, God of War II spends its
+  last 10,000 frames in a room it has cleared. The lists are in
+  `tests/games/<key>/play.pad`, each with a line that says how long its
+  session is and where its play begins.
+- **The way first tried cost too much and was dropped:** sixteen helpers that
+  wrote the play by hand, each looking at pictures again and again, used up
+  the session's allowance in an hour with no list finished. The generator and
+  a helper on a cheaper model, which looks at one overview of twelve
+  pictures, took some 80,000 tokens and two runs a game.
+- **Each session played in a window, as a player has it** (`play-games.ps1
+  -Parts first`): the compiled game, at the console's pace, VU1 on PCSX2's VU
+  thread, compiling what it meets beside the game, two games at a time on a
+  computer with next to nothing else at work (when the batch began, at 04:08,
+  one helper had six minutes left and two counting runs of the I/O
+  processor's were going, done by 04:26). **All 31 pass the script's
+  verdict:**
+  - **No stretch of 300 frames in play is under 98% of the console's pace,**
+    in any of the 31 (59 or 60 stretches each). Before play, in menus and
+    loading, eleven games have one or two (Black's slowest 45.98 frames a
+    second).
+  - **What a game meets stays interpreted for one stretch in a row at the
+    longest** (DOA2, FIFA 14, Firefighter F.D. 18, Pro Evolution Soccer 2014)
+    and for none in the 27 others; no compile failed.
+  - **The compile beside the game:** hot blocks first, 0 to 11 times a
+    session, a module in use 0.9 to 2.5 s after its code was taken on average
+    (6.7 s in Here Comes the Pain's one), 22 modules in SmackDown vs. Raw
+    2007, 17 in Pro Evolution Soccer 2014, none in eight games whose play met
+    nothing over the measure. All the code met was compiled in two: Pro
+    Evolution Soccer 2014 (twice, 87.5 s on average, 125.7 s the longer) and
+    SmackDown vs. Raw 2007 (twice, 16.0 s, 28.7 s).
+  - **The CPU thread in play uses 19% (Forbidden Siren) to 51% (Need for
+    Speed – Underground 2) of one processor;** the notice of new code was
+    shown once in twelve games and never in the others.
+  - **The longest frame in play on the CPU thread** is one frame's time in 22
+    games (under 21.5 ms); it is 98.5 ms once in Soulcalibur II, 70.5 ms in
+    Hitman – Contracts, 56.0 ms in Destruction Derby Arenas, 45.1 ms in Pro
+    Evolution Soccer 2014, 23.8 to 38.3 ms in five others. **The longest of
+    the four games looked at again are PCSX2's and the games', not the
+    compile beside the game** (two runs at a time on the computer otherwise
+    idle; `build\measure\play108\hitch108.ps1`; the five others were not
+    looked at). Stock PCSX2's recompilers in the same window, with the same
+    presses, from the folder as the wizard made it (its cache of shaders
+    empty), have them at the same frames: 81.3 ms in the stretch of
+    Soulcalibur II's frame 6000, 55.3 in Destruction Derby Arenas' 6300,
+    47.6 in Pro Evolution Soccer 2014's 18600 (and 71.8 one stretch
+    earlier), and in Hitman – Contracts 63.9 at 17400 and 44.3 at 17100,
+    among eight stretches with a frame over 30 ms where the compiled game's
+    first session had four. Not every one has its like there: Soulcalibur
+    II's 46.1 ms at 5100 and 42.9 at 9300, Hitman's 39.1 at 18900 and
+    Destruction Derby Arenas' 30.4 at 17400 have no frame over 30 ms beside
+    them in stock's run, and what those four are was not found. In a second
+    session of the compiled game, from the folder its first was played in
+    (its shaders in the cache, its code compiled), Soulcalibur II,
+    Destruction Derby Arenas and Pro Evolution Soccer 2014 have no frame
+    over 30 ms in play; Hitman has three (58.8 ms at 12900), at frames where
+    stock's run has them too.
+  - **Every session's last picture was looked at** (two sheets,
+    `build\measure\play108\sheets`): all are the game.
+- **Where the computer is busy with other work, the compile beside a game
+  gets no time.** FIFA Street 2's first try, while 23 helpers, a build and
+  three other runs had every processor, failed the same verdict: code it met
+  stayed interpreted for 35 stretches in a row, 29 of 60 stretches in play
+  were behind, the slowest at 13.45 frames a second, and a module came into
+  use 207.7 s after its code was taken on average. The compile runs at the
+  lowest priority there is, so that it can never take time from the game;
+  any other program that wants the processors comes before it. With the
+  computer quiet the same session passes.
+
+### The runs as games are played, as a script of the repository (2026-12-31)
+
+ADR 0104's fault and ADR 0106's were both found by runs as games are played
+after every test had passed, and those runs were scripts in the build tree of
+one computer (`build\measure\play102`, `full106\vu106.ps1`), of which the
+second computed no verdict. `scripts\windows\play-games.ps1` is their form in
+the repository: a list of games (`<key> | <disc image>`, kept in the build
+tree) and for each the list of presses in `tests/games/<key>/play.pad`; every
+part writes PASSED or FAILED with its reason into `<Out>\results.txt`, and
+the script ends with 1 where one failed or left no line. The release's script
+has a part `played` that runs it on the download. Tried once, whole, on
+0.16's own download with one game (`release.ps1 -Version 0.16 -Parts
+played`, DOA 2 – Hardcore): the download's wizard made the game, and every
+part passed, in 1,952 s.
+
+| Part | What it does | It passes where |
+|---|---|---|
+| `make` | the wizard of the folder given (`-Kit`) makes the game, the opening played | the wizard ends with 0 and the folder has its runtime and modules |
+| `first` | the first session in a window, as a player has it: the console's pace, VU1 on PCSX2's VU thread, compiling beside the game | it runs to its last frame and is written down with its record of the pace; no compile failed; what it meets stays interpreted for at most 6 stretches of 300 frames in a row in play (not judged where the computer has no processors to spare and nothing is compiled beside the game). The pace it kept is in its line and is not judged: it is the computer's as much as the game's |
+| `gate` | the session run again twice from a folder made without the opening, without and with the compile beside it, the fingerprint of the run taken at every event test | both reach the last frame; every line is the same, the fingerprint of the run and up to 58 pictures among them; the run with it put a module in use; no compile failed |
+| `after` | the folder's own compile of what the session met (`ps2n-remake --before-play`) | it ends with 0 and its log says that modules are ready for the next start, or that nothing is new, and of nothing that it was not compiled |
+| `stock` | the session compiled, held to stock PCSX2's recompilers at every sync point | nothing differs, or only registers of the kinds the game's `play.pad` names with their cause (`# held to stock: registers (fpu, general): ...`); and the compiled run interpreted next to nothing (at most 1% of the EE's cycles, 5% of the IOP's or the vector units' blocks) |
+| `thread` | the session again with VU1 on PCSX2's VU thread, the look ahead on and off, three times each, a game's six runs at the same time | the median count of VU1's programs started with the look ahead is at least 85% of the median without, and all of them were on the VU thread in every run; a game whose runs differ gets as many runs again; not run, and failed, where other work has more than a quarter of the processors' time or that cannot be read |
+| `table` | one line a game of what the parts said | |
+
+- **The measure of `first` is from these 31 sessions' own records:** with the
+  computer quiet none keeps what it meets interpreted for more than one
+  stretch; FIFA Street 2's session on a computer whose processors were all
+  taken had 35 in a row, and fails.
+- **The gate: the same run in all 31,** with and without the compile beside
+  the game: the fingerprint of the run at every event test, 1,263 pictures
+  and as many states of the sound, the EE's cycles at the end. With it, 437
+  pieces of code were taken and 450 modules put in use (5 to 86 a game). 18
+  replays are their session whole; 13 part from the session played with the
+  VU thread, at frame 1,400 to 26,100, both runs at the same frame.
+- **The folder's own compile after the session:** done in all 31 ("ready for
+  the game's next start"); the five it was asked of again said that nothing
+  was new.
+- **A second reader, before the long runs, found eight gaps, all true** (an
+  agent on a cheaper model, given the working tree and no conclusion; the
+  long run had begun and was begun again):
+  1. **The gate compared no picture along the way.** `game.ps1` leaves the
+     pictures' lines out of what it prints where there are more than 60, and
+     a session of 21,000 frames with one every 300 has 70. ADR 0105's and ADR
+     0106's sweeps, with sessions of 9,000 frames, had 30. The step between
+     pictures is now chosen so that there are at most 58, their count is
+     required, and both runs take the fingerprint of the run at every event
+     test (`-Trace NUL`), which costs about five times the run's time.
+  2. The gate passed where nothing had been compiled beside the game; a
+     module put in use is required now.
+  3. A part whose process died left no line, and the script said that nothing
+     had failed; a part asked for that leaves no line is FAILED now.
+  4. The gate did not ask that both runs reached the last frame.
+  5. `first` passed without a record of the pace.
+  6. A session played with VU1 on PCSX2's VU thread need not be the run with
+     VU1 on the CPU thread: the replay then parts from it at some frame, and
+     the session's own fingerprints say nothing after it. The verdict says
+     how far they held; the fingerprint of the run does not depend on them.
+  7. The folders made without the opening were used again whatever the
+     programs of `-Kit`; they are made again where those differ.
+  8. `kit.ps1`'s new copy of the toolchain's sources read each as text, which
+     looks for a byte order mark; it works on bytes now.
+- **PCSX2's software renderer on several threads does not repeat every
+  picture.** The corrected gate's first trial, Destruction Derby Arenas: the
+  fingerprint of the run the same at all 187,304,384 event tests, the EE's
+  cycles and the 34 states of the sound the same, and 3 of 34 pictures
+  different (frames 4800, 17400, 19200). The gate and the part `stock` run it
+  on one thread now (`EmuCore/GS/extrathreads=0`), as docs/development.md
+  already said of two games. In the long run that game's 34 pictures are the
+  same so, and so are all 1,263.
+- **A second reader again, over the parts rewritten and the scripts written
+  since, found twelve more points, all true** (the same kind of agent,
+  270,000 tokens, while the long run went on):
+  1. **A copy of a game's folder held the BIOS images as files of its own.**
+     The wizard links them into a folder (`wizard/package.cpp`); `robocopy`
+     makes a file of a hard link. 73 folders of this step had four such files
+     each, and so had folders of earlier steps and what the release's own
+     scripts copy: 414 folders under `build\` in all, where those scripts
+     write. The repository has no such file and 0.16's two archives hold
+     none (their lists of 543 and 650 entries, looked through).
+     `Copy-GameFolder` (`scripts\windows\common.ps1`) copies a folder without
+     them and links them as the folder has them, the console's settings
+     beside them (the NVRAM, which a run writes) copied; `play-games.ps1`,
+     `release.ps1` and `try-pcsx2.ps1` use it. Its own trial (a made-up
+     folder, a copy's name with brackets and an ampersand, plain, without the
+     sessions, and as a mirror over a copy with files of its own) found a
+     fault in it before it was used: one option in a variable, `/E`, was
+     given to `robocopy` letter by letter, which copied nothing. This step's
+     own copies were made links again where their bytes were the dump's, all
+     164 that were left of them. The earlier steps' are as they were (1,372
+     such files in some 343 folders, counted on 2026-12-31), for the
+     maintainer to say.
+  2. `make` took a folder made already by another PS2Native's programs for
+     made, and the verdicts then tried those programs; every part holds the
+     folder it uses to `-Kit`'s host, `ps2n-remake` and recompiler now.
+  3. `thread` passed where VU1 was never on PCSX2's VU thread; the runtime's
+     line that says so is required.
+  4. The folder made without the opening was held to `-Kit` by four files;
+     the recompiler and the toolchain's sources are among them now.
+  5. The guard against the maintainer's own folder was a comparison of two
+     strings; any path into a folder games are played from is refused now,
+     for `-Out` too.
+  6. `after` passed on the exit code alone, and `ps2n-remake` ends with 0
+     where it cannot read how a folder is made; its log has to say what it
+     did.
+  7. to 12. An error stream not kept, a look for a running game once where
+     runs begin later too, a last backslash that broke a quoted path, and
+     three points in the measurement scripts of the build tree.
+- **Two more readers at the end,** of the same kind. One went over the
+  script's changes of the last day and the drafts of this record: 17 points,
+  16 of them true. Among them: the part with the VU thread ran on where it
+  could not read how busy the computer was, and looked only before the first
+  of a game's two lots of runs; it asked for one of a run's programs on that
+  thread, not all; a turn of the part `stock` stayed taken where its holder
+  was stopped (it is a named mutex now, which the system gives back); and in
+  the drafts an "each time" and an "all 604 are that" which the numbers
+  beside them did not bear out. The other went over this record in the tree:
+  19 points, all but one borne out. Among them: ten runs of the timing had
+  parted from their sessions, not seven; not every long frame of a first
+  session has its like in stock's run; the tests were run before the long
+  frames were looked at again, not after.
+- **The disk ran full, the computer's system disk.** The part `stock` has
+  the stock run write every sync point down for the compiled run to be held
+  to, some 108 bytes each. ADR 0105's sessions were 9,000 frames, three at a
+  time; these are 21,000 to 44,400, and six were let go at a time: Dog's
+  Life's record had reached 67.7 GB of 134, three others 69 GB
+  between them, when a register trace of the session's own added 10 GB and
+  the disk had none left, twice for a minute or two (2026-12-31, about 10:24
+  to 10:29). The trace's records and the step's exploration copies were
+  deleted, the batch stopped by its process id and its unfinished records
+  deleted: 165 GB free. Nobody had looked at the room on the disk, and
+  whatever else on the computer was writing in those minutes could not. The
+  maintainer was told at once. The part takes a turn now (`-StockAtOnce`, one
+  by default, among all the script's processes), does not begin without
+  `-StockRoom` GB free, and is stopped where the disk has less than
+  `-RoomFloor`. What the batch had finished stands: its lines were written
+  before.
+
+### Each session held to stock PCSX2 (2026-12-31)
+
+Stock PCSX2's recompilers and then the compiled game, from the folder the
+session was played in after its own compile, held to each other at every sync
+point and in a picture and the sound hardware's state every 600 frames:
+31 sessions, 823,200 frames, 7,254,794,957 sync points, 1,379 pictures and as
+many states of the sound. **Place and time are the same at every sync point
+in all 31, and so are the pictures and the sound's state. The registers are
+the same too in 25.** After the folder's compile the compiled runs interpret
+nothing that shows (0.00% of the EE's cycles in each; at most 0.04% of the
+vector units' blocks in FIFA Street 2 and 0.17% in Path of Neo, whose replays
+part from the session played with the VU thread and meet other micro code).
+The stock run's record of its sync points is some 108 bytes for each: 9 to 44
+GB for 30 of these sessions and 134 GB for Dog's Life's 1,319,225,155.
+
+In six the registers differ at some sync points. Each was traced to its
+instruction before the game's list of presses was given its line (`# held to
+stock: registers (<kinds>) ...`). Five are causes the execution model already
+lists: an instruction that follows the console where PCSX2's recompiler does
+not (ADR 0005), or the HI of ADR 0105. The sixth is a consequence, not seen
+before, of something it lists: what microVU's register allocator carries from
+one VU0 instruction to the next.
+
+| Game | Registers that differ, of how many sync points | The instruction | What was seen |
+|---|---|---|---|
+| Hitman – Contracts | the FPU's at 14 of 234,490,743 | `max.s`/`min.s` of +0 and -0 in a routine that puts a box round four points (`00349E2C`, `00349E60`) | the register (`$f2`, 80000000 under stock, 00000000 here) and the code; that the routine was given zeros of both signs follows from them. The run counts 647 such instructions |
+| Grand Theft Auto – Liberty City Stories | the FPU's at 1 of 378,775,415 | `001A2018 max.s $f22, $f0, $f1` of -0 and +0: a quotient held between 0 and 1 | the destination register; the run counts one such instruction |
+| Need for Speed – Underground 2 | the general ones at 29 of 261,571,805; the FPU's at 12,312 | HI after `0013ADF8 div` of two values the recompiler knows (ADR 0105, the same sync points); `00307BF4 max.s $f2, $f2, $f12` of +0 and -0 | both operands and the result at the first; the others taken for the same by the run's count (28,843 such instructions) |
+| Need for Speed – Most Wanted | the general ones at 1 of 154,095,771, the FPU's at 3, VU0's at 3 | `00363458 min.s $f0, $f0, $f20` of -0 and +0 (a value held between -x and x, with x zero), then `max.s`; the zero's sign goes through `$a1` into VU0 and, by the stack, into `$f1` and `$f2` | the operands at the block's start, the instructions and each result |
+| SmackDown vs. Raw 2007 | VU0's at 604 of 163,703,336 | the accumulator after `VMADDAz` and `VMADDw` in one block (`0024A6F8`, `0024A700`): 7F7FFFFF under stock, FFFFFFFF here | the register and both values; why, read in PCSX2's code (below) |
+| Dog's Life | the FPU's at 17 of 1,319,225,155 | `002D7508 abs.s $f0, $f12` of FFFFFFFF, no number on a PC (ADR 0105 saw it there with 7FFFFF7E): 7F7FFFFF under stock, 7FFFFFFF here | the register and the operand |
+
+- **SmackDown vs. Raw 2007: VU0's accumulator, clamped by PCSX2's recompiler
+  where no instruction writes it.** The game multiplies a matrix by four
+  vectors in one block, each by `VMULAx`, `VMADDAy`, `VMADDAz` into the
+  accumulator and a `VMADDw` out of it, and the last vector's words are no
+  numbers on a PC. For a COP2 `VMADDw` microVU clamps the accumulator in the
+  host register that holds it (`mVU_FMACc` with `cACC`, `microVU_Upper.inl`;
+  in the Normal clamp mode that is `MINPS` and `MAXPS` in place, and no number
+  becomes the largest one). Its allocator hands that instruction the very
+  register in which `VMADDAz`'s write of the accumulator is still pending
+  (`allocReg`, `microVU_IR.h`), so what goes to the accumulator at the block's
+  end is the clamped value: 7F7FFFFF in all four words. PS2Native's VU0
+  instructions are the recompiler's for a block of each alone: there the
+  register clamped is a copy, and the accumulator stays as `VMADDAz` wrote
+  it, FFFFFFFF. No `MADD` writes the accumulator on the console. The next
+  product writes it anew, and the runs are the same again. **All 604 sync
+  points are in that block's wake:** the two sides' whole records, read side
+  by side (`places108.ps1`, `syncpcs108.pl`), differ in VU0's registers in
+  491 stretches at six event tests and no other, four in the block's own
+  function after it (`0024A720`, `0024A740`, `0024A754`, `0024A794`) and two
+  in the function it calls next (`002E9378`, `002E9428`). Which of VU0's
+  registers it is was looked at at the first two of them. The execution
+  model's "What is not reproduced" had the allocator's doing for the Extra
+  clamp modes and for operands read; it has this now. **Nothing in the code
+  was changed for it:** whether PS2Native should follow the recompiler there
+  is put to the maintainer.
+- **How a difference is traced.** The run's report names the first sync point
+  of each kind of register. Both sides are run again to just past it, each
+  writing every register from forty sync points before (`-DSYNC=1
+  -DSYNC_DETAIL`; `build\measure\play108\regs108.ps1`), and the two records
+  are compared there (`syncdiff105.pl`) and at every sync point after
+  (`syncscan108.pl`). A sync point is an event test, hundreds of cycles of
+  blocks after the one before: the place named is where the test was, and
+  the instruction is found from the register that differs, back through the
+  code between the two.
+- **Two traces wrote far more than was thought.** Every register is 5 KB a
+  sync point, to the end of the run: 200 frames asked where the sync point
+  was in frame 135 were 19 GB a side. The scripts ask for the frame of the
+  sync point and one or two more, look at the room on the disk first, delete
+  a record over 15 GB, and for a sync point late in a session run one side at
+  a time and keep only the end of its record (`trace108.ps1`).
+- **Both Tony Hawk games are the same in their registers too,** where ADR
+  0105 had VU1's differ at 200,737 and 1,545,965 sync points by a defect of
+  PCSX2's that PS2Native's eighth change to PCSX2's code corrects (both sides
+  of the comparison have it).
+- **The rule was made stricter on the way.** A game's line first said only
+  that its registers differ, and a game so listed passed whatever registers
+  did. Need for Speed – Underground 2, listed for its HI, had the FPU's
+  differ at 12,312 sync points besides, which only a look at its report
+  showed. The line names the kinds now, a kind it does not name fails the
+  part, and the result's line has the count of each. All six were judged by
+  it: Hitman – Contracts and Liberty City Stories, which had passed by the
+  earlier one, once more at the end.
+
+### The check with PCSX2's VU thread, held to the fault it is there for (2026-12-31)
+
+ADR 0106's fault was a wait let pass at once while PCSX2's VU thread still had
+the answer to give: the console's time went by, and the two Tony Hawk games
+started fewer of VU1's programs, which is fewer pictures. The part `thread`
+counts those programs with the look ahead and without it, three runs each
+way, a game's six at the same time. Whether it would have caught the fault
+was tried with the program that had it (ADR 0106's first, kept in
+`build\measure\full106\programs\P`) in the place of 0.16's runtime, in this
+step's sessions of the two games (`build\measure\play108\neg108.ps1`), three
+times, with less beside it each time:
+
+| VU1's programs started, millions | Without the look ahead | With it, the program with the fault | The medians: the second of the first |
+|---|---|---|---|
+| Pro Skater 4, five other runs beside the six | 24.76, 26.69, 26.11 | 25.12, 24.00, 26.94 | 96.2%: PASSED, as it should not |
+| Underground 2, the same | 12.49, 13.77, 14.15 | 9.52, 9.57, 10.58 | 69.5%: failed |
+| Pro Skater 4, two other runs beside | 28.85, 28.58, 27.16 | 18.44, 19.67, 21.30 | 68.8%: failed |
+| Underground 2, the same | 14.87, 15.30, 13.54 | 8.62, 10.66, 11.35 | 71.7%: failed |
+| Pro Skater 4, one other run beside | 23.62, 24.39, 29.11 | 9.73, 18.20, 21.58 | 74.7%: failed |
+| Underground 2, the same | 7.60, 10.69, 11.14 | 3.11, 2.79, 4.18 | 29.1%: failed |
+
+- **The first trial was run beside other work, and the fault passed in one of
+  the two games.** Batch B's two `stock` parts, a gate and two traces were
+  going, some ten busy threads beside the six runs. It was not the session:
+  the same program in the sessions the fault had been found in (ADR 0105's,
+  9,000 frames; `vu106.ps1` as ADR 0106 ran it) gave, the same hour, 95.6% in
+  Pro Skater 4 (7.37, 7.05, 5.67 without; 7.13, 6.43, 6.74 with) and 86.6% in
+  Underground 2 (4.46, 3.22, 3.05; 3.43, 2.79, 2.26), where ADR 0106, with
+  nothing else on the computer, had 61% and 48% (7.91, 6.50, 6.72 and 2.85,
+  7.79, 4.09; 2.97, 2.89, 4.05 and 1.17, 1.49, 1.44). A run of those 9,000
+  frames took 61 to 102 s there and 28.6 s in ADR 0106's. With that much else
+  on the processors the thread is late both ways, both start fewer programs
+  (Pro Skater 4's first session, at the console's pace on a quiet computer,
+  started 37.4 million), and the difference the part looks for goes. One run
+  at a time hides it too (ADR 0106).
+- **So the part is not run on a busy computer.** Before each lot of a game's
+  runs it reads how much of the processors' time is in use (the system's
+  counter of idle time over three seconds), waits up to ten minutes for that
+  to be a quarter at the most, and fails without running where it is not, or
+  where it cannot be read: a check that can see nothing does not say PASSED.
+  With one other run beside it read 6 to 25% there; with every test of a tree
+  running, 51%. The script's own parts go one after another, so a run of it
+  has the part alone; it was this step that put it beside other batches, and
+  its first negative trial beside five.
+- **With 0.16's own runtime all 31 pass** (13:45 to 15:55, one other run
+  beside throughout as in the third trial, Dog's Life's `stock` and then a
+  trace's; other work 6 to 25% of the processors' time when each game's runs
+  began). 28 games start the same
+  count of VU1's programs in all six runs: that thread tells them nothing
+  they wait for. Three do not: Hitman – Contracts 110.1%, Underground 2 97.8%
+  and Pro Skater 4 87.0%, two of its three runs with the look ahead under
+  every run without.
+- **Three runs each way are too few for a game whose runs differ.** Pro
+  Skater 4's runs spread by a factor of nearly three under this load,
+  whichever way (10.95 to 30.12 million without the look ahead in the day's
+  runs; Underground 2's 5.97 to 16.06 million with it). Its
+  87.0% was that: six runs each way gave 99.8% (19.79 and 19.83 million in
+  the middle). The program with the fault has such runs too: one of its six
+  below started more programs than five of the six without. The part takes as
+  many runs again now where a game's first runs do not all start the same
+  count; the 28 run no more. By that rule, one `stock` run beside:
+
+  | Six runs each way | Without the look ahead | With it | |
+  |---|---|---|---|
+  | Hitman – Contracts, 0.16 | 7.02, 11.08, 11.97, 7.03, 7.02, 10.85 | 6.99, 7.02, 10.04, 7.01, 11.05, 12.24 | 95.4% |
+  | Pro Skater 4, 0.16 | 24.25, 28.51, 23.30, 22.20, 24.73, 26.40 | 26.85, 27.35, 29.85, 29.05, 24.68, 26.90 | 110.8% |
+  | Underground 2, 0.16 | 13.77, 15.42, 13.24, 11.09, 12.02, 18.60 | 13.42, 13.66, 13.36, 10.89, 8.92, 7.87 | 89.8% |
+  | Pro Skater 4, the program with the fault | 23.64, 30.12, 26.67, 23.92, 26.40, 22.18 | 18.24, 20.12, 21.33, 19.18, 20.82, 28.16 | 81.4%: failed |
+  | Underground 2, the program with the fault | 16.67, 16.50, 16.83, 12.97, 15.49, 17.18 | 8.72, 7.41, 9.89, 10.61, 10.11, 13.52 | 60.3%: failed |
+
+- **Underground 2's 89.8% was looked into:** its last three runs with the
+  look ahead were under its last three without. Eighteen runs each way then
+  gave 113.3% (13.51 and 11.92 million in the middle), no six of them with
+  the runs with the look ahead all under the others. It was the spread.
+- **What the part can tell, then.** In Underground 2 the fault costs a third
+  to two thirds of the programs (29 to 72% in four trials) and 0.16 has 90 to
+  113%: told apart at a glance. In Pro Skater 4 it costs a fifth to a third
+  (69 to 81% where it showed) and 0.16 has 87 to 111%, with 85% what passes:
+  the margin is thin, and a verdict near it wants more runs (`-ThreadRounds`).
+  The counts themselves move with how fast the six runs go: Underground 2
+  started 12 to 16 million programs in three sixes and 6 to 15 million in the
+  next three, where a run took 115 s and not 170. Only runs of the same six
+  are held to each other.
+- **The control is a program kept on the development computer**
+  (`build\measure\full106\programs\P`), not something the repository can
+  run: a release's part `played` checks the release, and the check itself was
+  checked here.
+
+### The I/O processor, measured (2026-12-31)
+
+What was known: its compiled code is 3 to 11% of the CPU thread's work in
+five of the maintainer's games, 18 to 26% in two of ADR 0105's, and "how much
+of that is waiting is not known" (ADR 0106's "What is left"). What a look
+ahead like the EE's could take is a time round a loop that changes nothing;
+so that was counted.
+
+- **The count** (a trial runtime, `build\measure\play108\iop`, its change not
+  in the tree): every block of the IOP's interpreted, and at each place a
+  branch or a jump goes back to, where every register is as it was the last
+  time there, what was stored and which devices were touched since is looked
+  at. A round that left memory as it was and touched no device is one the IOP
+  only waited in; one that touched nothing but the interrupt controller's
+  switch (which `CpuSuspendIntr` reads and `CpuResumeIntr` writes) waited
+  through the kernel; any other did something. An inner loop's rounds are
+  counted before the outer one's, so that no cycle is counted twice. The time
+  the kernel's idle loop lets pass (rule 5 of the execution model, one block
+  of NOPs) is not carried out and not among the cycles.
+- **The maintainer's six sessions:** rounds that changed nothing are 2.04% of
+  the IOP's cycles carried out in Jak and Daxter, 1.78% in Gran Turismo 3,
+  1.73% in Agent Under Fire, 1.57% in Killzone, 0.21% in Jak 3 (51,172
+  frames) and 0.27% in Ratchet & Clank 2 (239,821 frames); through the
+  interrupt switch next to none. What the IOP carries out there is events
+  handled: in Jak and Daxter the kernel comes back to where it idles 38 times
+  a frame, after some 4,100 cycles of an interrupt's work each.
+- **The 31 sessions played** (`build\measure\play108\iop\table.md`). The IOP
+  carries out 5 to 35% of the cycles a frame has in 29 of them, 80% in The
+  Matrix – Path of Neo and 98% in Manhunt 2. Rounds that changed nothing are
+  0.39% of its cycles in those two, 1.1 to 5.3% in most, 6.92% in Tony Hawk's
+  Underground 2, 9.54% in Destruction Derby Arenas and 14.08% in Max Payne 2;
+  DOA2 has 10.23% more through the interrupt switch, no other game above
+  0.07%.
+- **Its compiled code in play** (`ps2n-host -profile` from where each
+  session's play begins, VU1 on PCSX2's VU thread, the folder as the wizard
+  made it, its IOP module in no order of play yet): 5 to 17% of the CPU
+  thread's work in 30 games (Grand Theft Auto – Liberty City Stories 5.1%,
+  Enter the Matrix 17.1%), 26% in Path of Neo.
+- **So a look ahead for the IOP has next to nothing to take:** the waiting
+  share of its cycles times its share of the CPU thread's work is 1.6% of
+  that work at the most (Max Payne 2 1.58%, DOA2 1.50%, Destruction Derby
+  Arenas 1.05%, every other game under 0.6%), and 0.1% in the two games whose
+  IOP is busiest. **No change to when that processor's time passes is
+  proposed.**
+- **What its time is, then, is its code.** With PCSX2's own IOP
+  recompiler in the place of PS2Native's IOP provider and the rest of the run
+  the same (`time-turns.ps1`'s `+iop-jit`: one program with a switch; a third
+  run of the timing below for four games), the session takes less: Path of
+  Neo 0.958 of its time with PS2Native's provider (its play 0.957), Enter the
+  Matrix 0.964 (0.954), Manhunt 2 0.978 (0.974), DOA 2 0.981 (0.978). So two
+  to four hundredths of these sessions' time is what PS2Native's compiled IOP
+  code costs over PCSX2's recompiler, and in Path of Neo and Enter the Matrix
+  it is most of what they take over stock PCSX2 (1.05 and 1.02 times its time
+  with the provider, 1.01 and 0.98 with PCSX2's recompiler). One round: an
+  indication, to be timed in turns before anything is built on it.
+- **Not measured: Silent Hill – Origins,** the one session of ADR 0106's
+  twenty that stayed slower than stock PCSX2 and whose IOP rests least: its
+  disc is zipped, and unpacking it again waits for the maintainer's word.
+
+### Timed against stock PCSX2 (2026-12-31)
+
+The 31 sessions run again as fast as the computer goes, alone on it (19:18 to
+21:07; `build\measure\play108\time108.ps1`, which runs `time-turns.ps1` a game
+at a time). Stock PCSX2 v2.9.198 built as its releases are, its recompilers
+(`build\windows-clang-stock`, the program 0.16 was timed against), then the
+compiled game with 0.16's runtime, from the folder its first session was
+played in after the folder's own compile: a player's second start. Both with
+VU1 on PCSX2's VU thread, drawn with Vulkan, the session's presses given
+back. **One round each:** two or three hundredths either way say little of
+one game; the order of the games says more. In 52 of the 62 runs the replay
+was the session at every fingerprint; in ten it parted from it, as runs with
+that thread may (both sides' in Destruction Derby Arenas, Here Comes the
+Pain, Hitman and both Tony Hawk games, at the same frame or within fifty).
+
+| Game | Frames | Stock PCSX2, s | PS2Native, s | Times its time | Its play: stock, s | PS2Native, s | Times its time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Hitman – Contracts | 21300 | 159.74 | 105.24 | 0.66 | 146.79 | 91.52 | 0.62 |
+| Extermination | 24300 | 53.51 | 34.87 | 0.65 | 40.92 | 26.48 | 0.65 |
+| Forbidden Siren | 23700 | 52.10 | 42.37 | 0.81 | 35.13 | 24.65 | 0.70 |
+| God of War II | 27900 | 132.55 | 109.70 | 0.83 | 104.66 | 79.94 | 0.76 |
+| Pro Evolution Soccer 2014 | 27600 | 88.27 | 64.57 | 0.73 | 67.73 | 52.47 | 0.78 |
+| Manhunt | 27600 | 123.37 | 106.99 | 0.87 | 83.17 | 67.13 | 0.81 |
+| Tony Hawk's Underground 2 | 25200 | 91.40 | 78.94 | 0.86 | 67.95 | 57.02 | 0.84 |
+| Max Payne 2 | 27300 | 106.59 | 89.21 | 0.84 | 81.87 | 70.14 | 0.86 |
+| Black | 40800 | 181.28 | 148.20 | 0.82 | 103.32 | 88.72 | 0.86 |
+| Tony Hawk's Pro Skater 4 | 27600 | 107.53 | 94.55 | 0.88 | 74.89 | 64.98 | 0.87 |
+| WWE SmackDown! Here Comes the Pain | 29700 | 86.53 | 79.32 | 0.92 | 58.24 | 52.07 | 0.89 |
+| Disney/Pixar Finding Nemo | 21600 | 63.31 | 58.61 | 0.93 | 54.75 | 50.64 | 0.93 |
+| Firefighter F.D. 18 | 22800 | 51.29 | 48.53 | 0.95 | 45.75 | 43.50 | 0.95 |
+| Manhunt 2 | 24900 | 116.60 | 112.49 | 0.96 | 92.03 | 88.07 | 0.96 |
+| Grand Theft Auto – Liberty City Stories | 21900 | 146.90 | 142.18 | 0.97 | 134.17 | 129.09 | 0.96 |
+| Need for Speed – Carbon | 26400 | 162.23 | 153.39 | 0.94 | 115.18 | 111.52 | 0.97 |
+| DOA 2 – Hardcore | 21300 | 47.21 | 45.86 | 0.97 | 42.88 | 41.85 | 0.98 |
+| Destruction Derby Arenas | 21000 | 98.16 | 95.76 | 0.98 | 90.11 | 88.61 | 0.98 |
+| SoulCalibur II | 22800 | 91.53 | 89.76 | 0.98 | 79.75 | 78.48 | 0.98 |
+| Need for Speed – Underground 2 | 25800 | 148.62 | 144.71 | 0.97 | 126.81 | 125.00 | 0.99 |
+| Enter the Matrix | 23700 | 43.83 | 44.75 | 1.02 | 33.69 | 34.77 | 1.03 |
+| Need for Speed – Most Wanted | 22800 | 115.74 | 117.74 | 1.02 | 97.71 | 100.93 | 1.03 |
+| The Suffering – Ties That Bind | 35400 | 136.58 | 137.88 | 1.01 | 62.54 | 65.02 | 1.04 |
+| FIFA 14 | 24000 | 70.09 | 73.20 | 1.04 | 56.75 | 59.31 | 1.04 |
+| WWE SmackDown! vs. RAW 2007 | 31500 | 92.72 | 97.04 | 1.05 | 66.64 | 69.65 | 1.04 |
+| Forbidden Siren 2 | 26100 | 42.35 | 44.00 | 1.04 | 28.95 | 30.27 | 1.05 |
+| The Matrix – Path of Neo | 35100 | 77.94 | 82.19 | 1.05 | 45.59 | 48.54 | 1.06 |
+| FIFA Street 2 | 22500 | 60.82 | 64.13 | 1.05 | 49.24 | 52.62 | 1.07 |
+| Dog's Life | 23400 | 191.87 | 208.04 | 1.08 | 156.50 | 169.73 | 1.08 |
+| God of War | 22800 | 62.72 | 67.44 | 1.07 | 50.55 | 54.90 | 1.09 |
+| Silent Hill – Shattered Memories | 44400 | 118.76 | 121.54 | 1.02 | 47.20 | 51.50 | 1.09 |
+
+- **The median session takes 0.97 times stock PCSX2's time, whole and in
+  play** (whole 0.65 to 1.08, in play 0.62 to 1.09). Summed over the 31, their
+  play takes 2,169 s where stock's takes 2,341 (0.93).
+- **In play twelve take less than 0.95 of stock's time,** five of them less
+  than 0.80; eight are between 0.95 and 1.02.
+- **Eleven take more than 1.02: Silent Hill – Shattered Memories and God of
+  War 1.09, Dog's Life 1.08, FIFA Street 2 1.07, Path of Neo 1.06, Forbidden
+  Siren 2 1.05, FIFA 14, SmackDown! vs. RAW 2007 and The Suffering 1.04, Most
+  Wanted and Enter the Matrix 1.03.** What each of them spends the difference
+  in was not looked for in this step, but for the IOP's part in two of them
+  (above).
+
+### The tests (2026-12-31)
+
+Every test of the four trees, with the computer to itself (17:20 to 18:15),
+after every run of the games' parts above and before the long frames were
+looked at again, the release's part was tried and the sessions were timed;
+the Linux clone had been brought to the working tree and both its trees
+built first:
+
+| Tree | Tests | Failed | Skipped, not run or disabled | Time |
+|---|---:|---:|---:|---:|
+| Windows, development (`build\windows-clang`) | 1,980 | 0 | 0 | 950 s |
+| Windows, as a release is made (`build\windows-clang-module`) | 2,065 | 0 | 0 | 1,054 s |
+| WSL 2 (Ubuntu 22.04), development | 1,980 | 0 | 0 | 623 s |
+| WSL 2 (Ubuntu 22.04), as a release is made | 2,064 | 0 | 0 | 704 s |
+
+Five more than at 0.16 in the development trees (the program `beside` in
+its five configurations) and six more in the others (those, and
+`programs/beside/compiled-while-it-runs`). The tools' own four unit tests
+pass in each.
+
+### Put to the maintainer (2026-12-31)
+
+Nothing was committed, released or given to their folders. With the results,
+each with one recommendation:
+
+1. **Keep the step and commit it.** Recommended. Nothing in the runtime
+   changed; the wizard, `ps2n-remake`, the scripts, the tests and the records
+   did.
+2. **Push it,** which publishes the website with the tests' new counts and
+   one changed sentence. Recommended, with the first.
+3. **VU0's accumulator after `VMADDw`:** leave PS2Native as it is, listed, or
+   have it follow PCSX2's recompiler. Recommended: leave it. The console
+   does not write it either, and to follow would be to model microVU's
+   register allocator from one instruction to the next.
+4. **A release now, or with the next step.** Recommended: with the next step
+   that changes what runs a game; their folders as they are until then. (At
+   the update to it every game on Windows looks at each of its files once,
+   12 to 14 s, and compiles none.)
+5. **The two zipped games** (Need for Speed – Underground, Silent Hill –
+   Origins) unpacked into the build folder again, asked on 2026-12-30.
+   Recommended if Silent Hill – Origins is to be looked at next.
+6. **The BIOS images that earlier steps' folders hold as files of their own**
+   (1,372 files in some 343 folders under `build\`) made links again.
+   Recommended.
+7. **The disk,** 91% full: ADR 0105's folders (`build\measure\sweep105`,
+   some 104 GB) deleted but for the two Tony Hawk folders ADR 0106's own
+   control uses, and four crash dumps of 0.16's test runs inside WSL (6 GB).
+   Recommended.
+8. **What next.** Recommended: what the eleven games that take longer than
+   stock PCSX2 in play spend the difference in, the IOP's compiled code
+   first (two to four hundredths of a session in the four looked at), each
+   measured in turns before anything is changed.
+
+### The maintainer's answers (2026-12-31)
+
+The same day, to those eight in their order: "Yes", "Yes", "Leave it",
+"Yes", "Sure", "Yes", "Yes", "Agreed" (ADR 0108 has the report's questions
+and the answers as they were given).
+
+- **Kept, committed and pushed.** No release for it; their folders stay as
+  they are until the next one.
+- **VU0's accumulator is left as PS2Native has it,** and listed.
+- **The two zipped games** may be unpacked into the build tree again, and
+  are taken into play next, as the 31 were.
+- **The BIOS images are links again.** Of the 1,372 files, 544 went with the
+  folders deleted for the disk; the other 828, each held to the dump's
+  SHA-256 first, are links to the maintainer's files now (123 s for all).
+  Counted again: 1,976 links under `build\`, no file of its own. The
+  maintainer's six files are as they were (8,389,636 bytes).
+- **The disk.** Deleted: the four PS2Native folders of
+  `build\measure\sweep105` and 136 of its 138 game folders (`play\thps4` and
+  `play\thug2` stay, which `build\measure\full106\vu106.ps1` runs), and the
+  four crash dumps of 2026-12-27 (6.3 GB). 156 GB were free before and 253
+  GB after: the disk is 85% full.
+  - Kept there beyond the two folders, 1.3 GB: that step's scripts, notes,
+    results, logs, pictures and the programs it kept. `regs108.ps1` and
+    `trace108.ps1` of this step use its `syncdiff105.pl`.
+  - Gone with the folders: the sessions ADR 0105's and ADR 0106's timings
+    were made on (`build\measure\full106\timed.txt` names 35, and 33 of
+    their folders are no more). Those timings cannot be run again as they
+    were, and the report that asked for the deletion had not said so. The
+    31 folders of this step (`build\measure\play108\run\play`), made by
+    0.16 and with sessions of play, are what a later step times on.
+  - Two of the folders still show one file each (a `ryml.dll` and a BIOS
+    file's link) that Windows holds as being deleted. No process has either
+    loaded and no program of PS2Native's runs; they go when Windows lets go
+    of them, at a restart at the latest. The first deletion ran while a
+    count of the folder's size was still walking it, which left three
+    folders half deleted at first.
+- **Next** ("Agreed"): what the eleven games that take longer than stock
+  PCSX2 in play spend the difference in, the IOP's compiled code first
+  (ADR 0109).

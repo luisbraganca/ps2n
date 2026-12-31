@@ -21,7 +21,7 @@ The numbers are the records' own; each is in the list below.
 | Subject | Records |
 |---|---|
 | What PS2Native is, and on what | 0001 (the platforms), 0002 (the game's code compiled, PCSX2's core the machine), 0003 and 0006 (no recompiler for PS2 code in a game), 0007 (the BIOS's code compiled too), 0028 (Phase 4's design) |
-| What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected), 0087 (a defect of PCSX2's corrected in PS2Native after 30 days without a reply) |
+| What counts as correct | 0005 (never further from the console than PCSX2), 0011 (time counted as PCSX2's recompiler counts it), 0013 (a defect of PCSX2's reproduced until it was corrected), 0087 (a defect of PCSX2's corrected in PS2Native after 30 days without a reply), 0108 (what differs from stock PCSX2 in a game's registers listed by kind, once its instruction has been seen; VU0's accumulator after a `VMADDw`) |
 | PCSX2: following it, changing it, telling it | 0004 (the pinned version), 0010 (a fix goes upstream through the maintainer), 0050 (PS2Native's first change to PCSX2's code), 0053 and 0054 (the move to v2.9.189), 0056 (`nextBlockCycles` kept alone), 0061 (a newer version tried by one command), 0062 (the move to v2.9.198, and a change to its code that only lets it compile), 0087 (the maintainer's report unanswered for 30 days: its correction carried, the first change to PCSX2's code that alters a result of a run), 0088 (PCSX2's own correction of their report, from a version not followed, carried), 0095 (the GS thread spins before it sleeps for VU1's packet, PS2Native's seventh change to PCSX2's code), 0105 (the unpack routines PCSX2 makes as it starts clear the register they take a zero from, PS2Native's eighth change to PCSX2's code) |
 | Branding and the website | 0012, 0014, 0066 (the wizard's windows carry PS2Native's icon), 0098 (tested games and setup) |
 | Commits, and sessions at work at once | 0018, 0020, 0021, 0086 |
@@ -29,11 +29,11 @@ The numbers are the records' own; each is in the list below.
 | The phases and their steps | Phase 3: 0009, 0015, 0016, 0017, 0018, 0019, 0022, 0023, 0024, 0026, 0027. Phase 4: 0028, 0033, 0036, 0037, 0038, 0041. Phase 5: 0053, 0061, 0062 |
 | How a game is shown and played | 0025 (the window's defaults, the patches), 0032 (the wizard goes through PCSX2's settings), 0069 (the settings it fixed made changeable one by one, three speed hacks first), 0035 and 0055 (the notice over the picture, the pace a session kept), 0039 (full screen), 0060 (the menu over the game), 0064 (a second controller), 0068 (the pointer hidden in full screen while it is still), 0082 (what a session met compiled at the menu, at the player's word), 0084 (the notice only where new code slows the game), 0105 (and only where at least 0.1% of a processor's work is new code) |
 | The toolchain, a game's folder and its own compile | 0029, 0030, 0031, 0034, 0040, 0044, 0045, 0048, 0057, 0072 (an update compiles again only what it changes), 0073 (a file only where its code changes), 0074 (after a session, only what it met), 0080 (the wizard plays a new game's opening and compiles what it met), 0082 (what a session met compiled at the menu, and loaded into the running game), 0084 (a session still played is not taken as merged: what it meets after a compile at the menu is compiled at its end), 0089 (code run outside an executable compiled once, run wherever it is loaded: built, measured and kept out), 0091 (code a program loads compiled as what was in memory together, a level's functions as its own; what was compiled from single blocks captured again), 0097 (VU0's clamp mode in make.txt and compiled into a folder's code; the IOP's module linked in the order a folder's sessions ran it), 0100 (compiled there and then where the wizard brings it up to date), 0102 (what a game meets for the first time compiled while it is played, into modules put in use beside those in use), 0103 (the blocks its interpreter spends its time in compiled first, all of the code beside them), 0104 (and what a level goes on to meet, by a lesser measure; what is owed stays owed), 0105 (a new game's folder gets formatted memory cards; functions that are too long cut in code that is followed) |
-| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it), 0102 (new code no longer interpreted until the session ends or its player stops to compile it), 0103 (and compiled in a second or two where it took half a minute, or minutes on a slow computer), 0104 (what a level goes on to meet compiled too; two builds of one source are not one program: the 0.9% was the dispatcher as one build had it), 0106 (loops of any form a program only waits in let pass at an event test, found there by carrying one time round out ahead; the FPU's mode Full, measured first, was not what was slow) |
+| Speed | 0015, 0019, 0043, 0046, 0047, 0050, 0051, 0052, 0070 (the default mode's FPU clamping, measured and not kept), 0075 (loops a program only waits in let pass, measured first), 0077 (the vector units' interpreter where it lies, Gran Turismo 3's system instructions), 0078 (PCSX2's own work on the CPU thread, with patches to PCSX2 measured first), 0080 (first sessions: faster interpreters, and a new game's opening compiled before it is first played), 0090 (Ratchet & Clank 2 after compilation, blocks crossing functions), 0091 (blockStart's answers kept with the block, a level's code compiled whole, VU0 gone on with where it stopped and its waits let pass), 0093 (a first visit: the interpreter's answer kept at a label too, the transfers to and from VU0 shortened), 0094 (first visits and compiled play in five games, each held to its own starting point: a block a label would hand to the interpreter carried out by the dispatcher itself, a branch ending a block and a step that only takes its time carried out by functions of their own), 0095 (VU1 interpreted in Killzone's first fight: its steps that write x, y and z made a function of their own; the GS thread's spin before it sleeps for VU1's packet, carried as a change to PCSX2's code), 0097 (VU0 and the IOP in compiled play, in five games: VU0's clamp mode compiled into the game's code, the IOP's module linked in the order its sessions ran it), 0102 (new code no longer interpreted until the session ends or its player stops to compile it), 0103 (and compiled in a second or two where it took half a minute, or minutes on a slow computer), 0104 (what a level goes on to meet compiled too; two builds of one source are not one program: the 0.9% was the dispatcher as one build had it), 0106 (loops of any form a program only waits in let pass at an event test, found there by carrying one time round out ahead; the FPU's mode Full, measured first, was not what was slow), 0108 (the I/O processor's waits measured: next to nothing for a look ahead to take) |
 | Linux | 0004, 0008, 0038, 0041 |
 | Releases | 0042, 0047, 0049, 0052, 0058, 0059, 0063, 0071, 0076, 0079, 0081, 0083, 0085, 0092, 0096, 0099, 0100 (PS2Native finds a newer release and installs it at its user's word; what a release keeps for the earlier ones), 0101, 0107 |
-| The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation), 0105 (33 games of the library never tried: made, run and held to stock PCSX2) |
-| How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up) |
+| The games | 0009 (Killzone), 0026 (Agent Under Fire), 0054 (three more made ready), 0056 (Jak and Daxter at a 130% EE cycle rate), 0065 (Jak and Daxter's folders deleted, its two sessions in use kept; Silent Hill 3 deleted, Primal's disc in its place), 0090 (Jak II and Ratchet & Clank 2, gameplay and interpretation), 0105 (33 games of the library never tried: made, run and held to stock PCSX2), 0108 (31 of them taken into play by lists of presses) |
+| How the project keeps itself | 0061 (the release's scripts in the repository, `CLAUDE.md` cut to what a session needs), 0065 (the build tree cleaned up), 0108 (the runs as games are played made a script of the repository, and a test that compiles beside a running program) |
 
 ## In the order they were made
 
@@ -2245,3 +2245,43 @@ The numbers are the records' own; each is in the list below.
     it, nothing compiled in any; 0.15's release files deleted, their logs kept
     ("2. Yes"); the records committed and pushed, the website and the README
     moved to it ("3. Yes").
+- [ADR 0108](0108-after-0-16-the-new-games-taken-into-play-the-checks-made-permanent-the-io-processor-measured.md):
+  the maintainer's "a), b) and c) also the five small faults" of 2026-12-30, of
+  four things put to them after 0.16.
+  - **a) The games in play:** the 31 of ADR 0105 whose discs are not zipped,
+    made anew by 0.16's download, each taken into play by a list of presses
+    (`tests/games/<key>/play.pad`) and played in a window as a player has it.
+    None fell under the console's pace in play; each is the same run with and
+    without the compile beside it, and the stock run in place, time, pictures
+    and sound, the registers too in 25 and in six by causes traced and listed.
+    One was new: PCSX2's recompiler leaves VU0's accumulator clamped after a
+    `VMADDw` in a block that wrote it. Listed, not followed.
+  - **b) The checks made permanent:** `scripts\windows\play-games.ps1`, with
+    verdicts, which a release's part `played` runs on its download, and a test
+    that compiles beside a running program. The check with PCSX2's VU thread
+    fails the program that had ADR 0106's fault, and is not run where the
+    computer is busy with other work: beside five other runs that program
+    passed in three of four sessions.
+  - **c) The I/O processor:** measured first. What it only waits in is 1.6% of
+    the CPU thread's work at the most: next to nothing to take, nothing
+    proposed.
+  - **The five small faults** corrected; the toolchain's sources written with
+    one kind of line ends, so that every game on Windows looks at each of its
+    files once at its next update, and compiles none.
+  - **What went wrong on the way,** said in the record: the computer's disk
+    full for a minute or two, twice; copies of game folders holding the BIOS
+    images as files of their own; the VU thread's check first tried beside
+    other work; a game listed for one difference in its registers passing
+    with another.
+  - **The maintainer's answers** (2026-12-31): "1. Yes" and "3. Yes" to
+    committing it to `main` and pushing it; "4. Leave it" to VU0's
+    accumulator, which stays as PS2Native has it, and listed; "5. Yes" to no
+    release for it, their folders as they are until the next one; "6. Sure"
+    to the two zipped games unpacked into the build tree again, which are
+    then taken into play as the 31 were; "7. Yes" to the BIOS images that
+    earlier steps' folders held as files of their own made links again
+    (828 of them; none is left); "8. Yes" to the disk (ADR 0105's folders
+    deleted but for two, 97 GB given back; the sessions ADR 0106's timings
+    were made on went with them); "9. Agreed" to what comes next: what the
+    eleven games that take longer than stock PCSX2 in play spend the
+    difference in, the I/O processor's compiled code first (ADR 0109).

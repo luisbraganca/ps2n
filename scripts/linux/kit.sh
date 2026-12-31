@@ -231,12 +231,24 @@ mkdir -p "$toolchain/lib/clang/$clang_major"
 cp -r "$llvm/lib/clang/$clang_major/include" "$toolchain/lib/clang/$clang_major/"
 cp "$llvm/lib/clang/$clang_major/lib/x86_64-unknown-linux-gnu/libclang_rt.profile.a" "$toolchain/lib/"
 cp "$recomp" "$toolchain/bin/"
-cp "$root"/runtime/include/ps2n/*.h "$toolchain/include/ps2n/"
+# PS2Native's own sources in the toolchain go in with Unix line ends, whatever the tree has (one carried over from
+# Windows may have Windows'): the wizard knows a file of a game's code by the bytes of what it is compiled with too
+# and looks at each file of it again where they are others, to compile none (docs/adr/0107, "Found while it was made";
+# docs/adr/0108).
+copy_source() {
+	local into="$1"; shift
+	local from
+	for from in "$@"; do
+		sed 's/\r$//' "$from" > "$into/$(basename "$from")"
+		touch -r "$from" "$into/$(basename "$from")"
+	done
+}
+copy_source "$toolchain/include/ps2n" "$root"/runtime/include/ps2n/*.h
 for header in r3000a.h vu_step.h vu_steps.inc; do
-	cp "$root/core/include/ps2n/$header" "$toolchain/include/ps2n/"
+	copy_source "$toolchain/include/ps2n" "$root/core/include/ps2n/$header"
 done
-cp "$root/runtime/game_module.h" "$toolchain/include/runtime/"
-cp "$root/runtime/module_entry.cpp" "$root/runtime/module_counts.cpp" "$toolchain/src/"
+copy_source "$toolchain/include/runtime" "$root/runtime/game_module.h"
+copy_source "$toolchain/src" "$root/runtime/module_entry.cpp" "$root/runtime/module_counts.cpp"
 
 # ---- the licences -----------------------------------------------------------------------------------
 cp "$root/LICENSE" "$licences/PS2Native-LICENSE.txt"
