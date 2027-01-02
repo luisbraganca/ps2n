@@ -7,6 +7,11 @@
   and pushed, no release for it, their folders as they are. How it was done
   is the session's choice, listed near the end for the maintainer to decide
   otherwise.
+- Corrected by ADR 0109 (2027-01-01): the 31 sessions were held to stock
+  PCSX2 and timed from folders compiled by `ps2n-remake --before-play`, which
+  never makes a game's counts of play. A player's folder has them from its
+  second start on, and takes less time with them. The timing below is of
+  folders without; ADR 0109 has both again with them.
 
 ## Context
 
@@ -119,7 +124,8 @@ faults (ADR 0108)".
     thread on, one round each: the median session takes 0.97 times its time,
     whole and in play (in play 0.62 to 1.09); twelve take less than 0.95 of
     it in play, and eleven more than 1.02 (Silent Hill – Shattered Memories
-    and God of War 1.09, Dog's Life 1.08).
+    and God of War 1.09, Dog's Life 1.08). (Without their counts of play,
+    which these folders lacked: ADR 0109.)
 - **One thing about PCSX2's recompiler that the list did not have.** In
   SmackDown vs. Raw 2007 VU0's accumulator differs for a sync point or two at
   a time: a `VMADDw` clamps the accumulator in the host register that holds
@@ -314,6 +320,26 @@ How they are read:
   build tree, which git ignores, used from there and nowhere else. They are
   then taken into play as the 31 were, which is a) of this record; what they
   show is put to the maintainer before it is committed.
+  - **Done:** unpacked and made on 2026-12-31, checked and timed on
+    2027-01-01. Both zips were on the disk already; unpacked into
+    `build\measure\play108\unzipped` (5.5 GB), made by 0.16's own wizard (204
+    and 91 s), each given a list of presses (`tests/games/nfsu/play.pad`,
+    `tests/games/sho/play.pad`: Underground's first race, 24,900 frames, in
+    play from 6,900; Origins' first road on foot, 23,700 frames, in play from
+    5,700), and taken through every part of `play-games.ps1` as it is since
+    ADR 0109, the folder compiled with its counts of play before it is held
+    to stock PCSX2.
+  - **Every part passed in both.** Their first sessions in a window kept the
+    console's pace in play (Underground one stretch of 83 under 98% of it,
+    before its play; Origins none); each is the same run with and without
+    the compile beside it; Origins is the stock run at every sync point,
+    its registers too; Underground in place, time, pictures and sound, its
+    general registers differing at six sync points of its boot, which ADR
+    0105 traced to their instruction (HI after a `div` of two values PCSX2's
+    recompiler knows) and its list of presses names; with PCSX2's VU thread
+    each starts the same count of VU1's programs in all six runs.
+  - **Timed, one round:** Underground's play takes 0.90 times stock PCSX2's
+    time, Silent Hill – Origins' 0.58.
 - **The BIOS images that earlier steps' folders held as files of their own
   are links to the maintainer's files again** (7). 544 of the 1,372 went
   with the folders deleted under 8. Each of the other 828 was held to the

@@ -97,6 +97,9 @@ param(
     # Whether an event test looks ahead for a loop the program only waits in (ps2n-host -look-ahead; docs\adr\0106): off to
     # hold a run to the one without, or to time the two in one build; places to have the report say where.
     [ValidateSet('', 'on', 'off', 'places')][string]$LookAhead = '',
+    # Whether the kernel's handler of a system call is run where compiled code made the call (ps2n-host -syscalls-in-place;
+    # docs\adr\0109): off to hold a run to the one without, or to time the two in one build.
+    [ValidateSet('', 'on', 'off')][string]$SyscallsInPlace = '',
     # PS2Native's interpreters, or one processor's, as they were before they had ways of their own to go faster
     # (ps2n-host -interpreters; docs\adr\0080): reference, reference-ee, reference-vu, or generic-vu, the VUs' steps
     # each by its own function, none made for its modes. To time those ways against the reference in one build.
@@ -458,6 +461,7 @@ if ($Pcsx2VuThread) {
 }
 if ($Interpreters) { $arguments += "-DINTERPRETERS_REFERENCE=$Interpreters" }
 if ($LookAhead) { $arguments += "-DLOOK_AHEAD=$LookAhead" }
+if ($SyscallsInPlace) { $arguments += "-DSYSCALLS_IN_PLACE=$SyscallsInPlace" }
 if ($VuStepCounts) { $arguments += "-DVU_STEP_COUNTS=$(ForCMake ([IO.Path]::GetFullPath($VuStepCounts)))" }
 if ($Trace) { $arguments += "-DTRACE_FILE=$(if ($Trace -eq 'NUL') { 'NUL' } else { ForCMake ([IO.Path]::GetFullPath($Trace)) })" }
 if ($Config -eq 'lockstep') { $arguments += '-DLOCKSTEP=1' }

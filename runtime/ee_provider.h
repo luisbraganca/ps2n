@@ -163,6 +163,14 @@ namespace ps2n::ee
 	/// the same: one that is none ends the run as failed.
 	void SetLookAhead(bool on, bool places = false);
 
+	/// Whether the kernel's handler of a system call is run where compiled code
+	/// made the call, for as long as it stays in the kernel: where it comes back
+	/// to the instruction after the call, compiled code goes on in place, its
+	/// callers' frames still there (docs/adr/0109). On by default; a run without
+	/// is indistinguishable but for its time: every system call then leaves
+	/// compiled code, and its callers are each entered again by the dispatcher.
+	void SetSyscallsInPlace(bool on);
+
 	/// The loops of a program that may have times round pass at once, by who finds
 	/// them: an event test looking ahead; compiled code, at the end of a loop of
 	/// one block (skipFixedLoop) and at that of one of several blocks or with a
@@ -374,6 +382,11 @@ namespace ps2n::ee
 		/// first.
 		uint64_t syscalls_skipped = 0;
 		uint64_t other_mirror = 0;
+		/// System calls of compiled code whose handler was run where the call was
+		/// made (SetSyscallsInPlace), and of them those after which compiled code
+		/// went on in place, at the instruction after the call.
+		uint64_t syscalls_in_place = 0;
+		uint64_t syscalls_in_place_back = 0;
 		/// Times an FPU instruction that follows the console (ps2n/ops_fpu.h) was
 		/// given operands for which stock PCSX2's recompiler may leave something
 		/// else in the register: ABS.S and NEG.S of bits it clamps; MAX.S and

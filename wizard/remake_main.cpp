@@ -20,13 +20,13 @@
 //
 // Once for a game, after a session of at least 3 minutes (docs/adr/0045), it
 // then compiles the game for how its user plays it, in the same window: the
-// modules compiled to count what of their code runs (work/count), the
-// session's first 3 minutes run again with them without a window, which
-// counts, and the modules compiled again with the counts (work/objects-profiled,
-// then the folder's objects), the counts kept in captures/profile.profdata for
-// every compile after. That never keeps the game from starting: Later puts it
-// off to another session's end, and the game started meanwhile stops it
-// (work/stop-profile), what it did kept.
+// modules compiled to count what of their code runs (work/count), the session
+// run again with them without a window, up to its first 10 minutes
+// (docs/adr/0109), which counts, and the modules compiled again with the
+// counts (work/objects-profiled, then the folder's objects), the counts kept
+// in captures/profile.profdata for every compile after. That never keeps the
+// game from starting: Later puts it off to another session's end, and the game
+// started meanwhile stops it (work/stop-profile), what it did kept.
 //
 //   ps2n-remake [--before-play] [<the game's folder>]      by default the folder it is in
 //   ps2n-remake --paused | --now [<the game's folder>]
@@ -128,9 +128,21 @@ namespace
 
 	// ---- How the user plays the game, counted (docs/adr/0045) -------------------
 
-	// The session counted: its first 3 minutes, of one at least that long in
-	// the game's own time (docs/adr/0047).
-	constexpr int kCountSeconds = 180;
+	// The session counted: one of 3 minutes at least in the game's own time
+	// (docs/adr/0047), and of it the first 10 minutes, or all of a shorter one:
+	// what a game runs in its films and menus is not what it runs in play, which
+	// may begin after more than 3 (docs/adr/0109). For measurements only: with
+	// PS2N_COUNT_SECONDS in the environment, no more than its first so many
+	// seconds.
+	constexpr int kLeastSeconds = 180;
+	constexpr int kMostSeconds = 600;
+
+	int MostSeconds()
+	{
+		bool ok = false;
+		const int asked = qEnvironmentVariableIntValue("PS2N_COUNT_SECONDS", &ok);
+		return ok && asked > 0 ? asked : kMostSeconds;
+	}
 
 	QString ReadText(const QString& path)
 	{
@@ -147,13 +159,33 @@ namespace
 		return match.hasMatch() ? match.captured(1).trimmed() : QString();
 	}
 
-	// How many frames a session's first 3 minutes are: 9,000 where the console
-	// showed the game at 50 frames a second, as the runtime wrote down when the
-	// session ended (its frames-a-second line), and 10,800 at 60, which a
-	// session written down before the runtime wrote that line is taken for.
+	// The frames a second the console showed the session's game at, as the
+	// runtime wrote down when the session ended (its frames-a-second line): 50,
+	// or 60, which a session written down before the runtime wrote that line is
+	// taken for.
+	int FramesASecond(const QString& session)
+	{
+		return SessionLine(session, QStringLiteral("frames-a-second")).toInt() == 50 ? 50 : 60;
+	}
+
+	// The session's last frame, or 0 when it did not end.
+	int SessionFrames(const QString& session)
+	{
+		return SessionLine(session, QStringLiteral("end")).toInt();
+	}
+
+	// How many frames of a session are counted: of its first 10 minutes (30,000
+	// at 50 frames a second, 36,000 at 60), those there are.
 	int CountFrames(const QString& session)
 	{
-		return kCountSeconds * (SessionLine(session, QStringLiteral("frames-a-second")).toInt() == 50 ? 50 : 60);
+		return qMin(MostSeconds() * FramesASecond(session), SessionFrames(session));
+	}
+
+	// The same in minutes, as the window says it.
+	int CountMinutes(const QString& session)
+	{
+		const int minute = 60 * FramesASecond(session);
+		return qMax(1, (CountFrames(session) + minute / 2) / minute);
 	}
 
 	// The newest session in the folder that ended and lasted 3 minutes at
@@ -165,10 +197,9 @@ namespace
 		std::reverse(names.begin(), names.end());
 		for (const QString& name : names)
 		{
-			bool ok = false;
-			const int frames = SessionLine(sessions.filePath(name), QStringLiteral("end")).toInt(&ok);
-			if (ok && frames >= CountFrames(sessions.filePath(name)))
-				return sessions.filePath(name);
+			const QString session = sessions.filePath(name);
+			if (SessionFrames(session) >= kLeastSeconds * FramesASecond(session))
+				return session;
 		}
 		return QString();
 	}
@@ -958,12 +989,12 @@ int main(int argc, char* argv[])
 		profiling = true;
 		window.Compiling(QObject::tr("Compiling %1 for how you play it").arg(recipe.title),
 			QFileInfo::exists(count_again) ?
-				QObject::tr("Once more, now that its folder was brought up to date: the first 3 minutes of a session of yours are run "
-							"again out of sight, counting what the game's code does most, and the game is compiled again with what "
+				QObject::tr("Once more, now that its folder was brought up to date: a session of yours is run again out of sight, up to "
+							"its first 10 minutes, counting what the game's code does most, and the game is compiled again with what "
 							"was counted. Every processor is at work: it takes several minutes.") :
-				QObject::tr("Once for this game: the first 3 minutes of a session of yours are run again out of sight, counting what the "
-							"game's code does most, and the game is compiled again with what was counted. Every processor is at work: it "
-							"takes several minutes."),
+				QObject::tr("Once for this game: a session of yours is run again out of sight, up to its first 10 minutes, counting what "
+							"the game's code does most, and the game is compiled again with what was counted. Every processor is at work: "
+							"it takes several minutes."),
 			QObject::tr("Later: %1 starts as it is, and does this after another session.").arg(recipe.title));
 		window.Busy();
 		window.Bring();
@@ -993,8 +1024,8 @@ int main(int argc, char* argv[])
 		counting.start(input);
 	};
 
-	// 2: the session's first 3 minutes run again with them, without a window,
-	// which writes what they counted.
+	// 2: the session run again with them, as much of it as is counted, without a
+	// window, which writes what they counted.
 	count_run = [&]() {
 		const QString run = count_dir.filePath(QStringLiteral("run"));
 		const QString raw = count_dir.filePath(QStringLiteral("raw"));
@@ -1010,7 +1041,8 @@ int main(int argc, char* argv[])
 		}
 		const QDateTime began = QDateTime::fromString(QDir(counted_session).dirName(), QStringLiteral("yyyyMMdd-HHmmss"));
 		step = QObject::tr("2 of 3: ");
-		window.Stage(step + QObject::tr("running the first 3 minutes of your session of %1 again, counting")
+		window.Stage(step + QObject::tr("running the first %1 minutes of your session of %2 again, counting")
+								.arg(CountMinutes(counted_session))
 								.arg(began.isValid() ? QLocale().toString(began, QLocale::ShortFormat) : QDir(counted_session).dirName()));
 		const int count_frames = CountFrames(counted_session);
 		window.Progress(0, count_frames, QObject::tr("%v of %m frames"));
@@ -1049,7 +1081,7 @@ int main(int argc, char* argv[])
 			const QStringList written = QDir(raw).entryList({QStringLiteral("*.profraw")}, QDir::Files);
 			if (status != QProcess::NormalExit || code != 2 || written.size() != 4)
 			{
-				profile_failed(QObject::tr("The session run again did not end at its 3 minutes with what the game's code did counted "
+				profile_failed(QObject::tr("The session run again did not end where it should with what the game's code did counted "
 										   "(exit code %1, %2 of 4 counts written).")
 								   .arg(code)
 								   .arg(written.size()));

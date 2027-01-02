@@ -563,8 +563,8 @@ game at 50 frames a second, 10,800 at 60: the runtime writes a session's
 `frames-a-second` down when it ends, ADR 0047; a session written down before
 it did is taken for one at 60), `ps2n-remake` then compiles the game for how its
 user plays it, in the same window (ADR 0045): the modules compiled to count
-(`work\count`), the session's first 3 minutes run again with them by the
-folder's runtime without a window (`-modules`, `-module-counts`,
+(`work\count`), the session run again with them, up to its first 10 minutes
+(ADR 0109), by the folder's runtime without a window (`-modules`, `-module-counts`,
 `-progress`; the session's memory cards, NVRAM and settings copied into
 `work\count\run`), the counts merged by the toolchain's `llvm-profdata`,
 and the modules compiled again with them (`work\objects-profiled`, then the
@@ -1280,11 +1280,21 @@ with a list of presses, and its session looked at again in four ways.
     fingerprints. (A session played with VU1 on PCSX2's VU thread need not be
     the run with VU1 on the CPU thread: both runs then part from it at the
     same frame, and the line says where.)
-  - `after`: the folder's own compile of what the session met (`ps2n-remake
-    --before-play`). Passed where it ends with 0 and its log says that
-    modules are ready for the next start, or that nothing is new, and of
-    nothing that it was not compiled: it ends with 0 where it cannot read how
-    the folder is made, too.
+  - `after`: the folder's own compile as its launcher starts it when a
+    session has ended (`ps2n-remake`): what the session met, and the game
+    compiled for how it is played, its modules made to count and the
+    session run again with them, up to its first ten minutes (ADR 0045,
+    ADR 0109). Passed
+    where it ends with 0, its log says that modules are ready for the next
+    start, or that nothing is new, and of nothing that it was not compiled
+    (it ends with 0 where it cannot read how the folder is made, too), and
+    the folder has its counts (`captures\profile.profdata`). **A player's
+    folder has those counts from its second start on:** what the parts
+    after this one hold to stock PCSX2, and what is timed, is the code
+    compiled with them. The part was `ps2n-remake --before-play` at first,
+    as the launcher has a folder compile before a start, which never counts:
+    ADR 0108's 31 sessions were held to stock PCSX2 and timed so, a step
+    short of what a player has (ADR 0109).
   - `stock`: stock PCSX2's recompilers, then the compiled game, held to each
     other at every sync point, in a picture and in the sound hardware's
     state every 600 frames. Passed where they are the same (where only
@@ -1632,6 +1642,23 @@ later: where a change moves when it looks, or one of those loops, the mistakes t
 are there for are made again, each on purpose
 (`build\measure\full106\mutants106.ps1`).
 
+"System calls of compiled code whose handler was run where the call was made"
+(ADR 0109) is how many of a program's system calls had the kernel's code
+entered from where compiled code made the call, and after how many of them
+compiled code went on in place, at the instruction after the call
+(`docs/execution-model.md`, "Events, system calls, threads"); the line about
+the compiled code in use has the dispatcher's entries, which those calls no
+longer make. With `-syscalls-in-place off` (`game.ps1 -SyscallsInPlace off`,
+`time-turns.ps1` side option `+arg:SyscallsInPlace:off`) every system call
+leaves compiled code as before, which is the same run and takes longer in a
+program that makes many: so one program is timed with it and without, and
+held to itself (`build\measure\play109\r1check109.ps1`: the fingerprint at
+every event test, three runs at once). `programs/syscalls-in-place/*` hold
+the test program `syscalls`, which makes 68,000 system calls, 20,000 of them
+three calls deep and 8,000 from two threads through one function, to saying
+so of them, to printing the same without, and to being the stock run without
+too.
+
 **A change to when a program's time passes is looked at with VU1 on PCSX2's VU
 thread too** (`game.ps1 -Pcsx2VuThread`), as games are played. Every comparison
 of two runs has VU1 on the EE's thread, where a run repeats, and shows nothing of
@@ -1742,6 +1769,15 @@ runs for more than a moment keeps out of a game's way:
   each and stops the run that leaves less than a floor (`play-games.ps1`:
   `-StockAtOnce`, `-StockRoom`, `-RoomFloor`); a session does the same
   before a run of its own that writes them.
+- **Writing that much can cost Windows its restore points.** The shadow
+  copies of a drive, which System Restore's points and a file's "Previous
+  versions" are made of, have a limit of their own on the disk. Windows keeps
+  there what is written over, and past the limit it throws away the oldest
+  copy (the System log, `volsnap` 33) or all of them (36). All of drive C's
+  went at 21:34 of 2027-01-01, twelve minutes after a record of 141 GB was
+  written beside a batch, and on five days before it, from 2026-11-28 on.
+  Look at that log after such a batch and tell the maintainer what it says: a
+  new restore point is theirs to make, and takes an administrator.
 - **A window that has to be looked at** is opened muted (`window-check.ps1`),
   or on the hidden desktop: the sound comes out of the maintainer's speakers.
 
@@ -2059,7 +2095,9 @@ pass fails the release's run, and `played\results.txt` has which and why.
 Without the list the part says that the download was not tried as a game is
 played, and goes on. A game takes half an hour of the computer, with nothing
 else on it (DOA 2 on 0.16's download: 1,952 s, the wizard's two minutes
-among them), and one whose session is held to stock PCSX2 in a record of
+among them), and two to twelve minutes more since the part `after` makes its
+counts of play (ADR 0109; DOA 2's: two), and one whose session is held to
+stock PCSX2 in a record of
 tens of gigabytes takes longer: the list is the maintainer's to choose. On
 Linux no part does it: the hidden desktop is Windows'.
 

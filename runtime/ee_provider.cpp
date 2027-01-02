@@ -4954,6 +4954,50 @@ u32 BlockStartAsked(const ImageInfo& image, u32 addr, u32 body, u32* out)
 }
 } // namespace
 
+namespace
+{
+	// A system call of compiled code has raised its exception: cpuRegs.pc is the
+	// kernel's handler. Returning that PC, as before, makes every compiled frame
+	// return, and after the kernel's ERET the dispatcher enters the program again
+	// at the instruction after the call, and again at each place one of those
+	// frames would have gone on at, each time taking from the core the registers
+	// its code holds. A program that makes a system call every few hundred
+	// cycles spends more on that than on the calls (docs/adr/0109: Dog's Life,
+	// 19,000 a frame). So the handler is run from here, as a call is: the
+	// kernel's code is entered as the dispatcher would enter it, for as long as
+	// the PC it comes back with is in the kernel's segment; and where that PC is
+	// the instruction after the call, compiled code goes on there in place.
+	// Anything else (the kernel went on in another thread, or to a handler of the
+	// program's) is a PC nobody here waits for, and travels up as it did.
+	// Nothing of the run changes by it: the same blocks at the same times, the
+	// same event tests. No frame holds a register of the program's across it.
+	bool s_syscalls_in_place = true;
+
+	__fi bool InKernelSegment(u32 pc)
+	{
+		return pc >= 0x80000000u && pc < 0xA0000000u;
+	}
+
+	u32 RunKernelHere(u32 after)
+	{
+		u32 at = cpuRegs.pc;
+		// The few calls the core answers itself raise no exception: there is no
+		// handler to run, and compiled code goes on.
+		if (at == after)
+			return at;
+		s_stats.syscalls_in_place++;
+		while (at != after && InKernelSegment(at))
+		{
+			at = ps2n::ee::dispatch(at);
+			if (at == ps2n::ee::kUnwind)
+				return ps2n::ee::kUnwind;
+		}
+		if (at == after)
+			s_stats.syscalls_in_place_back++;
+		return at;
+	}
+} // namespace
+
 uint32_t ps2n::ee::eventTest(uint32_t next)
 {
 	if (s_none_due) [[unlikely]]
@@ -4975,11 +5019,19 @@ uint32_t ps2n::ee::systemInstruction(uint32_t pc, uint32_t code, uint32_t eighth
 	if (ps2n::r5900::forcesEventTest(in))
 		cpuRegs.nextEventCycle = cpuRegs.cycle;
 
-	// The core's function reads the instruction word and the PC.
+	// The core's function reads the instruction word and the PC. ERET and EI
+	// are nearly all of them (a program has an ERET for each of its system
+	// calls and interrupts): the core's function for each is called as PCSX2's
+	// recompiler calls it, without the walk of the core's tables to it.
 	cpuRegs.code = code;
 	cpuRegs.pc = pc + 4;
 	cpuRegs.branch = 0;
-	R5900::GetInstruction(code).interpret();
+	if (in.op == ps2n::r5900::Op::ERET)
+		R5900::Interpreter::OpcodeImpl::COP0::ERET();
+	else if (in.op == ps2n::r5900::Op::EI)
+		R5900::Interpreter::OpcodeImpl::COP0::EI();
+	else
+		R5900::GetInstruction(code).interpret();
 
 	EndRecBlock(eighths, true);
 	return MustUnwind() ? kUnwind : cpuRegs.pc;
@@ -5005,10 +5057,17 @@ uint32_t ps2n::ee::syscallInstruction(uint32_t pc, uint32_t code, uint32_t start
 	cpuRegs.code = code;
 	cpuRegs.pc = pc + 4;
 	cpuRegs.branch = 0;
-	R5900::GetInstruction(code).interpret();
+	R5900::Interpreter::OpcodeImpl::SYSCALL();
 
 	EndRecBlock(eighths, true);
-	return MustUnwind() ? kUnwind : cpuRegs.pc;
+	if (MustUnwind())
+		return kUnwind;
+	return s_syscalls_in_place ? RunKernelHere(pc + 4) : cpuRegs.pc;
+}
+
+void ps2n::ee::SetSyscallsInPlace(bool on)
+{
+	s_syscalls_in_place = on;
 }
 
 // The step compiled code asked for the last time at each of so many places,

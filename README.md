@@ -85,8 +85,7 @@ The game itself can draw fewer new pictures per second. See the
 Another 33 games were made and run by scripts, without a player, and are not
 counted here: their first two and a half minutes
 ([what they showed](docs/app-log.md#the-games-never-tried-made-and-run-and-what-they-showed-corrected-adr-0105)),
-and for 31 of them five or six minutes of play on a fixed list of button
-presses
+and then five or six minutes of play on a fixed list of button presses
 ([what that showed](docs/app-log.md#after-016-the-games-in-play-the-checks-made-permanent-the-io-processor-measured-five-small-faults-adr-0108)).
 Other games are untried and may not work.
 
@@ -130,8 +129,8 @@ Other games are untried and may not work.
   Linux machine of its own yet.
 - **What a compiled game is held to.** A run on PS2Native is compared with
   the same run on stock PCSX2 at every point where the two can be compared,
-  and with recordings made on a console: 1,980 tests in the development
-  build, 2,065 on Windows and 2,064 on Linux in the builds a release is made
+  and with recordings made on a console: 2,026 tests in the development
+  build, 2,112 on Windows and 2,111 on Linux in the builds a release is made
   from. A session in which the game compiled at its menu, or while it was
   played, runs again as itself.
 - **No recompiler for PS2 code is in a game's folder.** Code a session meets

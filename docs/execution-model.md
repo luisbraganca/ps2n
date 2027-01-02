@@ -847,9 +847,10 @@ Calls and returns:
   is `ps2n::ee::jump(pc)`: a tail call if `pc` is the start of a compiled
   function, else `return pc`.
 
-So every way out of the usual call/return shape (an interrupt, a system call,
-a thread switch by the kernel, `longjmp`, a return to an address nobody is
-waiting for) is the same mechanism: a PC travels up the host stack until a
+So every way out of the usual call/return shape (an interrupt, a system call
+the kernel does not come straight back from, a thread switch by the kernel,
+`longjmp`, a return to an address nobody is waiting for) is the same
+mechanism: a PC travels up the host stack until a
 frame recognizes it, or reaches the dispatcher. `kUnwind` (1) is returned
 instead of a PC when every frame must give up; the dispatcher then continues
 at `cpuRegs.pc`.
@@ -873,10 +874,36 @@ longer than 64 instructions is left to the interpreter from there.
   the entry for that PC (a block leader of the interrupted function, or of
   another thread's function) and enters it.
 - `SYSCALL` and the other system instructions are carried out by PCSX2's own
-  function for them (`PS2N_SYSCALL`, `PS2N_SYSTEM`). A system call usually
-  leaves compiled code; the program is re-entered at the instruction after
-  it. The few calls the core answers itself, and the `FlushCache` calls that
-  are not made, continue in place.
+  function for them (`PS2N_SYSCALL`, `PS2N_SYSTEM`): for `SYSCALL`, `ERET`
+  and `EI`, which are nearly all of them, that function is called directly,
+  as PCSX2's recompiler calls it.
+- **The kernel's handler of a system call is run where the call was made**
+  (`RunKernelHere` in `runtime/ee_provider.cpp`, ADR 0109). The exception
+  raised, the kernel's code is entered from there as the dispatcher would
+  enter it, for as long as the PC it comes back with is in the kernel's
+  segment (`80000000` to `9FFFFFFF`). Where that PC is the instruction after
+  the call, compiled code goes on in place, its callers' frames still
+  there. Any other PC, the kernel having gone on in another thread or to a
+  handler of the program's, is one nobody there waits for, and travels up
+  the host stack as before.
+  - Nothing of the run changes by it: the same blocks at the same times, the
+    same event tests.
+  - The kernel's `ERET` may come back at that instruction in another thread,
+    one that had waited in the same function. That is no difference: no
+    frame holds a register of the program's across the call, and every
+    frame above judges the PC it is given, as after any call
+    (`tests/programs/syscalls.s` has two threads hand over so).
+  - Before, every system call made every compiled frame return, and the
+    dispatcher entered the program again at the instruction after the call
+    and at each place one of those frames would have gone on at, each entry
+    taking its registers from the core anew. Dog's Life makes 19,000 system
+    calls a frame and had 94,000 dispatcher entries a frame; with this it
+    has 1.2% of them.
+  - `ps2n-host -syscalls-in-place off` leaves compiled code at every system
+    call as before: for checks and timings, the run being the same.
+  - The few calls the core answers itself, and the `FlushCache` calls that
+    are not made, continue in place as they did. An interrupt taken at an
+    event test still leaves compiled code.
 - Nothing is high-level emulated. Threads, semaphores, alarms, handlers are
   the BIOS kernel's, compiled ahead of time from the user's dump, which the
   build is given (`build.ps1 -Bios`; interpreted without one).

@@ -102,7 +102,11 @@ otherwise:
   3 minutes of the game's own time, 9,000 frames where the console shows the
   game at 50 frames a second, as a European game's. The runtime writes a
   session's frames a second down when it ends; a session written down before
-  it did is taken for one at 60.)
+  it did is taken for one at 60. Changed again on 2027-01-02 at the
+  maintainer's word,
+  [ADR 0109](0109-what-the-games-slower-than-stock-pcsx2-in-play-spend-the-difference-in.md):
+  of the session counted, which is chosen as before, up to the first 10
+  minutes, all of a shorter one.)
 - **How it is run again.** By the folder's own runtime with the folder's own
   options but a window's, on copies of what the session began with (memory
   cards, the console's NVRAM, the BIOS's images, the game's settings and

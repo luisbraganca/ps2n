@@ -81,8 +81,8 @@ from the same disc image compiles it too, and keeps the folder's settings, its
 memory cards and its sessions.
 
 Once for a game, after a session of at least 3 minutes, the game also compiles
-itself for how you play it, in the same window: the first 3 minutes of that
-session are run again out of sight, counting what the game's code does most,
+itself for how you play it, in the same window: that session is run again out
+of sight, up to its first 10 minutes, counting what the game's code does most,
 and the game is compiled again with what was counted (several minutes, every
 processor at work). Later there puts it off to the end of another session; it
 never keeps the game from starting.

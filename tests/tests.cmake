@@ -435,9 +435,9 @@ endfunction()
 # The host's self-test: PS2Native's decoder, cycle table and instruction
 # semantics against PCSX2's opcode table, interpreter and recompiler, then
 # the random programs of the VU and IOP providers. Its own time limit, not
-# the test driver's 60 seconds: it takes 38 s by itself and up to a minute
-# and more beside the rest of the suite (2026-11-14).
-ps2n_add_guest_test("selftest/tables-and-semantics" 600 "selftest" -DSELFTEST=1 -DSECONDS=300)
+# the test driver's 60 seconds: it takes 110 s by itself, and ran out of 300
+# beside the rest of the suite on a computer that had more to do (2027-01-01).
+ps2n_add_guest_test("selftest/tables-and-semantics" 900 "selftest" -DSELFTEST=1 -DSECONDS=600)
 
 # The same random micro programs carried out by code compiled ahead of time
 # (step G11): the first so many for each VU and setting, whose blocks a build
@@ -798,6 +798,24 @@ foreach(name IN ITEMS lookahead gswait)
 		-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=${name} -DLOOK_AHEAD=places -DHARD_DISK=1
 		"-DREQUIRE_REPORT=a network adapter or a hard disk is switched on: ${left}" "-DREFUSE_REPORT=${none_passed}")
 endforeach()
+
+# tests/programs/syscalls.s: a system call's handler run where compiled code
+# made the call (docs/adr/0109). The program makes 68,000 of them, 20,000 three
+# calls deep and 8,000 from two threads through one function. Compiled, the report has to
+# say that the handlers were run where the calls were made and that compiled code
+# went on in place after them; with that switched off the program prints the
+# same, the report says nothing of it, and the run is the stock run all the same
+# (with it on, programs/same-as-stock/syscalls and its settings hold it to that).
+ps2n_add_guest_test("programs/syscalls-in-place/on" 120 "programs;syscalls"
+	"-DELF=${PS2N_PROGRAMS_BUILT}/syscalls.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/syscalls.expected"
+	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=syscalls
+	"-DREQUIRE_REPORT=whose handler was run where the call was made: 6[0-9][0-9][0-9][0-9], after 6[0-9][0-9][0-9][0-9] of them")
+ps2n_add_guest_test("programs/syscalls-in-place/off" 120 "programs;syscalls"
+	"-DELF=${PS2N_PROGRAMS_BUILT}/syscalls.elf" "-DEXPECTED=${PS2N_PROGRAMS_ROOT}/syscalls.expected"
+	-DEE=ps2n -DIOP=ps2n -DVU=ps2n -DSTATIC=on -DIMAGE=syscalls -DSYSCALLS_IN_PLACE=off
+	"-DREFUSE_REPORT=whose handler was run where the call was made")
+ps2n_add_guest_test("programs/syscalls-in-place/off-same-as-stock" 240 "programs;syscalls;same-as-stock"
+	"-DELF=${PS2N_PROGRAMS_BUILT}/syscalls.elf" -DIOP=ps2n -DVU=ps2n -DIMAGE=syscalls -DSAME_AS_STOCK=1 -DSYSCALLS_IN_PLACE=off)
 
 # tests/programs/vufinish.s: waits for what VU1 tells the GS, with VU1 on
 # PCSX2's VU thread, which gets there in the computer's time. Each is left alone

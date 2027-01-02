@@ -31,7 +31,12 @@ play from frame <frame>"):
           Passed where the two are the same run (the fingerprint of the run at every event test, pictures and the
           sound hardware's state along the way, the EE's cycles at the end), both ran to the last frame, and a module
           compiled beside the game was put in use
-  after   the folder's own compile of what its first session met (ps2n-remake --before-play). Passed where it ends well
+  after   the folder's own compile when its first session has ended, as its launcher starts it then (ps2n-remake): what
+          the session met, and the game compiled for how it is played, its modules made to count and the session run
+          again with them, up to its first ten minutes (docs\adr\0045). A player's folder has those counts from its
+          second start on: what is held to stock PCSX2 after this part, and what is timed, is the code compiled with them (the part
+          was `ps2n-remake --before-play` at first, which never counts: docs\adr\0109). Passed where it ends well and
+          the folder has its counts
   stock   stock PCSX2's recompilers and then the compiled game, held to each other at every sync point, in the
           pictures and in the sound hardware's state. Passed where they are the same; and where only registers differ,
           for a game whose list of presses names every kind of register that does, with the cause ("# held to stock:
@@ -459,24 +464,38 @@ function Invoke-After([string]$Key) {
     $play = Join-Path $outDir "play\$Key"
     if (-not (Test-Path -LiteralPath (Join-Path $play 'ps2n-remake.exe'))) { Note $Key 'after' 'FAILED' 'no folder played from'; return }
     if (-not (Test-Programs $Key 'after' $play)) { return }
-    # The folder's own compile of what its first session met, as its launcher has it do before the next start. It ends
-    # with 0 where it could not read how the folder is made, too: what it wrote in its log says whether it compiled.
+    # The folder's own compile as its launcher starts it when a session has ended: what the session met, and, once for
+    # a game after a session of three minutes or more, the game compiled for how it is played (the lists' sessions are
+    # all that long). It ends with 0 where it could not read how the folder is made, too: what it wrote in its log says
+    # whether it compiled, and the folder's counts, whether it was compiled with them.
     Wait-NoGame
     $remakeLog = Join-Path $play 'work\remake.log'
     $before = @(Get-Content -LiteralPath $remakeLog -ErrorAction SilentlyContinue).Count
-    $done = Invoke-Remake $play 180
+    $done = Invoke-Remake $play 180 -AfterSession
     $wrote = @(Get-Content -LiteralPath $remakeLog -ErrorAction SilentlyContinue)
     # (The log is begun again past a megabyte.)
     if ($wrote.Count -ge $before) { $wrote = @($wrote | Select-Object -Skip $before) }
     $ready = [bool]($wrote | Where-Object { $_ -match "ready for the game's next start" })
     $nothing = [bool]($wrote | Where-Object { $_ -match 'nothing new: ' })
     $refused = "$($wrote | Where-Object { $_ -match 'not compiled' } | Select-Object -First 1)" -replace '^\S+ \S+\s+', ''
-    Stamp ("{0}: the compile after the first session (ps2n-remake --before-play): exit {1} in {2:N0} s; {3}" -f $Key, $done.ExitCode, $done.Seconds, $(if ($done.Modules) { "the modules of $($done.Modules) put in place" } else { 'no new modules' }))
+    # Its counts: there from this run or from an earlier one (a folder that has them is not counted again).
+    $counts = Join-Path $play 'captures\profile.profdata'
+    $hasCounts = Test-Path -LiteralPath $counts
+    $countedNow = [bool]($wrote | Where-Object { $_ -match 'compiled for how the game is played' })
+    $whyNot = Join-Path $play 'work\count\failed.txt'
+    Stamp ("{0}: the compile after the first session (ps2n-remake, as its launcher starts it then): exit {1} in {2:N0} s; {3}; {4}" -f $Key, $done.ExitCode, $done.Seconds,
+        $(if ($done.Modules) { "the modules of $($done.Modules) put in place" } else { 'no new modules' }),
+        $(if ($hasCounts) { "its counts of play $(if ($countedNow) { 'made' } else { 'there already' }) ($((Get-Item -LiteralPath $counts).Length) bytes)" } else { 'NO COUNTS OF PLAY' }))
     $wrong = @()
     if ($done.ExitCode -ne 0) { $wrong += "ps2n-remake ended with $($done.ExitCode)" }
     if ($refused) { $wrong += "its log says: $(Short $refused 160)" }
     if (-not $ready -and -not $nothing) { $wrong += 'its log says neither that modules are ready for the next start nor that nothing is new' }
-    Note $Key 'after' $(if ($wrong) { 'FAILED' } else { 'PASSED' }) ("{0}exit {1}; {2:N0} s; {3}" -f $(if ($wrong) { ($wrong -join '; ') + '. ' } else { '' }), $done.ExitCode, $done.Seconds, $(if ($ready) { 'new modules' } else { 'nothing new' }))
+    if (-not $hasCounts) {
+        $why = if (Test-Path -LiteralPath $whyNot) { ": $(Short "$(Get-Content -LiteralPath $whyNot -TotalCount 1)" 160)" } else { '' }
+        $wrong += "the game was not compiled for how it is played$why"
+    }
+    Note $Key 'after' $(if ($wrong) { 'FAILED' } else { 'PASSED' }) ("{0}exit {1}; {2:N0} s; {3}; {4}" -f $(if ($wrong) { ($wrong -join '; ') + '. ' } else { '' }), $done.ExitCode, $done.Seconds,
+        $(if ($ready) { 'new modules' } else { 'nothing new' }), $(if ($hasCounts) { "compiled for how it is played$(if (-not $countedNow) { ', its counts there already' })" } else { 'not compiled for how it is played' }))
 }
 
 # The stock run's record of its sync points is tens of gigabytes while the part runs (on 2026-12-31 four of them at

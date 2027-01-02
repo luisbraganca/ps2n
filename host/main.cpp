@@ -693,6 +693,10 @@ namespace
 			"                     off (the run is the same), or places: always, for checks;\n"
 			"                     the report says where, and each wait known again is looked\n"
 			"                     at all the same: one that is none ends the run as failed.\n"
+			"  -syscalls-in-place <how>  Whether the kernel's handler of a system call is run\n"
+			"                     where compiled code made the call, which then goes on in\n"
+			"                     place: on (default) or off (the run is the same; every\n"
+			"                     system call leaves compiled code, as before).\n"
 			"  -interpreters <ways>  PS2Native's interpreters carry code out as they did\n"
 			"                     before they had ways of their own to go faster, the\n"
 			"                     reference those ways are held to: reference (all of\n"
@@ -1414,6 +1418,16 @@ namespace
 					return false;
 				}
 				ps2n::ee::SetLookAhead(value != "off", value == "places");
+			}
+			else if (is("-syscalls-in-place") && has_value)
+			{
+				const std::string_view value(argv[++i]);
+				if (value != "on" && value != "off")
+				{
+					std::fprintf(stderr, "ps2n-host: -syscalls-in-place takes on or off, not '%s'\n", argv[i]);
+					return false;
+				}
+				ps2n::ee::SetSyscallsInPlace(value == "on");
 			}
 			else if (is("-interpreters") && has_value)
 			{
@@ -3561,6 +3575,13 @@ namespace
 				line += fmt::format("{}number {} {} times", i ? ", " : "", calls[i].second, calls[i].first);
 			if (total)
 				std::fprintf(stderr, "ps2n-host: %llu system calls: %s\n", static_cast<ull>(total), line.c_str());
+			if (stats.syscalls_in_place)
+			{
+				std::fprintf(stderr,
+					"ps2n-host: system calls of compiled code whose handler was run where the call was made: %llu, after %llu of"
+					" them compiled code went on in place\n",
+					static_cast<ull>(stats.syscalls_in_place), static_cast<ull>(stats.syscalls_in_place_back));
+			}
 		}
 		if (!s_options.trace_path.empty() || !s_options.trace_against_path.empty())
 		{

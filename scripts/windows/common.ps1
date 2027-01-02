@@ -26,8 +26,10 @@ they share is here:
                       disabled
   Update-GameFolder   a game's folder brought up to date by a wizard
   Invoke-Remake       a game's folder compiling what is left, as its launcher
-                      has it do before the game starts, and its new modules
-                      put in place as the launcher puts them
+                      has it do before the game starts (or, -AfterSession,
+                      when a session has ended: with the game compiled for
+                      how it is played), and its new modules put in place as
+                      the launcher puts them
   Invoke-Replay       a session run again through game.ps1, and what the run
                       said of itself
   New-FolderTwin      a game's folder again with another runtime, its other
@@ -195,16 +197,24 @@ function Use-ReadyModules([string]$Folder) {
 }
 
 # A game's folder compiling what is left to compile, as its launcher has it do
-# before the game starts. What its log says of it is shown.
-function Invoke-Remake([string]$Folder, [int]$Minutes = 90) {
+# before the game starts. With -AfterSession, as its launcher has it do when a
+# session has ended: besides what the sessions met, once for a game and after a
+# session of three minutes or more, the game compiled for how it is played, its
+# modules made to count and the session run again with them, up to its first ten
+# minutes (docs/adr/0045). Before the game starts it never does that, so a folder
+# compiled only so is not yet what its player has from the second start on
+# (docs/adr/0109). What its log says of it is shown.
+function Invoke-Remake([string]$Folder, [int]$Minutes = 90, [switch]$AfterSession) {
     $log = Join-Path $Folder 'work\remake.log'
     $mark = 0
     if (Test-Path -LiteralPath $log) { $mark = @(Get-Content -LiteralPath $log).Count }
     $started = Get-Date
-    $run = Invoke-Quiet -Program (Join-Path $Folder 'ps2n-remake.exe') -Arguments @('--before-play') -In $Folder -Minutes $Minutes -Show 4
+    # (An array whichever it is: one option alone would be given on letter by letter.)
+    $how = @(if (-not $AfterSession) { '--before-play' })
+    $run = Invoke-Quiet -Program (Join-Path $Folder 'ps2n-remake.exe') -Arguments $how -In $Folder -Minutes $Minutes -Show 4
     $seconds = ((Get-Date) - $started).TotalSeconds
-    Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Select-Object -Skip $mark | Where-Object { $_ -notmatch 'frame \d+ of' } |
-        Select-String -Pattern 'before the game|brought up to date|nothing new|new code|making the modules again|Compiling|compiled|Nothing to compile|ready for|not compiled|failed|left for|toolchain' |
+    Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Select-Object -Skip $mark | Where-Object { $_ -notmatch 'frame \d+ of|^\S+ \S+\s+ps2n-host: ' } |
+        Select-String -Pattern 'before the game|after a session|brought up to date|nothing new|new code|making the modules again|Compiling|compiled|Nothing to compile|ready for|not compiled|failed|left for|toolchain|how it is played|counted: ' |
         Select-Object -First 12 | ForEach-Object { Write-Host ('  | ' + $_.Line.Substring(0, [Math]::Min(230, $_.Line.Length))) }
     $modules = Use-ReadyModules $Folder
     return [pscustomobject]@{ ExitCode = $run.ExitCode; Seconds = $seconds; Modules = $modules }

@@ -1,0 +1,7 @@
+-- TEST BEGIN
+thread numbers, summed: 00004E20
+a line switched on, times it changed: 00004E20
+and off: 00004E20
+the worker's turns: 000007D0
+the worker's number less the one CreateThread gave: 00000000
+-- TEST END

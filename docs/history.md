@@ -1731,3 +1731,47 @@ stock PCSX2 in play spend the difference in, the I/O processor's compiled
 code first (ADR 0109). docs/app-log.md, "After 0.16: the games in play, the
 checks made permanent, the I/O processor measured, five small faults (ADR
 0108)".
+
+**2027-01-01 (ADR 0109).** The step agreed next was to find where the eleven
+games that took longer than stock PCSX2 in play lose the time, the I/O
+processor's code first. Each session's play profiled on both sides showed
+the EE's compiled code taking 13 to 27% more time than the code PCSX2's
+recompiler makes, in every one of the eleven. The cause was in ADR 0108's
+own script: its folders had been compiled by the compile a launcher runs
+before a start, which never
+makes a game's counts of play, and a player's folder has them from its
+second start on. Counted as a player's folder is and timed again, the 31
+take a median of 0.91 times stock PCSX2's time in play, where 0.97 had been
+told, and two take more than 1.02, where eleven had. The first, Silent Hill
+– Shattered Memories, begins its play after the three minutes a folder
+counts: in nine of the 31 sessions the counts hold films and menus and none
+of the play, and counted over the whole session, as a trial, it takes 0.99.
+Dog's Life makes 19,000 system calls a frame, each of which made every
+compiled frame return: a trial that runs the kernel's handler where the
+call was made gives it 2.9% and four other games one to two and a half, the
+run the same. The two zipped games were unpacked and taken into play at the
+maintainer's word; Silent Hill – Origins' play takes 0.58 times stock's
+time. Every test of the four trees passed, none skipped (2,026; 2,112 and
+2,111).
+
+**2027-01-02 (ADR 0109).** The rest of the step was measuring, and most of
+what was tried is not kept. The I/O processor's code, which the maintainer
+had named first, costs 1.6 to 3.3% of a session in five of six games; a trial
+that took a fifth of its instructions away gave 0.8%, and what was measured
+after it points to the jumps from one block to the next. The games' own
+compiled code was held to
+PCSX2's function by function: three quarters of what it takes more is in
+functions that ran seldom or never in the minutes a folder counts. Two
+cheaper remedies for that gave nothing, so up to the first ten minutes of a
+session are counted now, where three were, as the session recommends it:
+3.5% less time in the play of eight games whose play begins late, on
+sessions the counts had never seen. Code for AVX2 gave 0.6%, after it had
+first taken ten times as long, for old instructions beside new ones.
+Reaching main memory without the table of addresses, which Phase 3 had tried
+on Jak and Daxter and taken out as slower, gives 0.6 to 3.6% of play in
+three games and costs Jak and Daxter 1.0% still. The maintainer's answers
+the same day: both changes kept, committed and pushed, with no release for
+them by themselves; and next a wait that the look ahead of ADR 0106 leaves,
+in which Primal spends a ninth of its main thread's work, then a release
+with everything made since 0.16. docs/app-log.md, "What the games slower
+than stock PCSX2 in play spend the difference in (ADR 0109)".

@@ -19500,7 +19500,13 @@ The 31 sessions run again as fast as the computer goes, alone on it (19:18 to
 at a time). Stock PCSX2 v2.9.198 built as its releases are, its recompilers
 (`build\windows-clang-stock`, the program 0.16 was timed against), then the
 compiled game with 0.16's runtime, from the folder its first session was
-played in after the folder's own compile: a player's second start. Both with
+played in after the folder's own compile: a player's second start. (**Not
+so,** found the day after, ADR 0109: that compile was `ps2n-remake
+--before-play`, which never makes a folder's counts of play, and a player's
+folder has them by its second start. What follows is of folders without
+them. With them the eleven that take longest here take 0.977 of stock's
+time together: "What the games slower than stock PCSX2 in play spend the
+difference in", below.) Both with
 VU1 on PCSX2's VU thread, drawn with Vulkan, the session's presses given
 back. **One round each:** two or three hundredths either way say little of
 one game; the order of the games says more. In 52 of the 62 runs the replay
@@ -19646,3 +19652,959 @@ and the answers as they were given).
 - **Next** ("Agreed"): what the eleven games that take longer than stock
   PCSX2 in play spend the difference in, the IOP's compiled code first
   (ADR 0109).
+
+## What the games slower than stock PCSX2 in play spend the difference in (ADR 0109)
+
+The step for the maintainer's "9. Agreed" of 2026-12-31: find where the
+eleven games that took more than 1.02 times stock PCSX2's time in play lose
+it, the I/O processor's compiled code first. Its files are in
+`build\measure\play109` (`notes109.md` is the running record). Nothing of it
+is committed before the maintainer has seen what it shows.
+
+### The thread (2026-12-31, from ADR 0108's own timing)
+
+Each timed run's log has the three threads' processor time at the session's
+marks (`threads109.pl` takes the play apart from the way in). In every one
+of the eleven the session's extra time and the CPU thread's go together:
+
+| Play of | Times stock's time | Its CPU thread's processor time, times stock's | s more | PCSX2's VU thread's | The GS thread's |
+|---|---:|---:|---:|---:|---:|
+| Silent Hill – Shattered Memories | 1.091 | 1.108 | 4.85 | 0.855 | 0.968 |
+| God of War | 1.086 | 1.105 | 5.03 | 0.797 | 1.015 |
+| Dog's Life | 1.085 | 1.183 | 19.75 | 0.835 | 1.019 |
+| FIFA Street 2 | 1.069 | 1.054 | 2.56 | 0.899 | 1.023 |
+| The Matrix – Path of Neo | 1.065 | 1.068 | 2.96 | 0.755 | 0.977 |
+| Forbidden Siren 2 | 1.046 | 1.045 | 1.27 | 0.917 | 1.049 |
+| WWE SmackDown! vs. RAW 2007 | 1.045 | 1.040 | 2.61 | 0.758 | 0.999 |
+| FIFA 14 | 1.045 | 1.049 | 2.70 | 0.859 | 1.006 |
+| The Suffering – Ties That Bind | 1.040 | 1.034 | 2.01 | 1.020 | 1.575 |
+| Need for Speed – Most Wanted | 1.033 | 1.033 | 3.13 | 0.765 | 0.928 |
+| Enter the Matrix | 1.032 | 1.044 | 1.41 | 0.657 | 1.120 |
+
+- PCSX2's VU thread has less to do with PS2Native in 30 of the 31 sessions
+  (0.52 to 0.92 of stock's processor time; The Suffering 1.02).
+- How many event tests a frame a game has says nothing of it (Liberty City
+  Stories has 17,296 a frame and takes 0.96 of stock's time, God of War
+  5,643), but for Dog's Life, alone with 56,377.
+
+### The code (2026-12-31, 23:07 to 23:44)
+
+`prof109.ps1`: each session's play profiled on both sides, a run at a time,
+as fast as the computer goes, PCSX2's VU thread on, Vulkan: stock PCSX2's
+recompilers on the stock tree's runtime, the compiled game on 0.16's
+(`ps2n-host -profile -profile-from <where its play begins>`; the first two
+runs had two helpers' last runs beside them). `groups109.pl` puts the two
+sides' functions into the same groups, in seconds of the CPU thread's work:
+the samples that are not waits, by the sampler's rate. A profile names 60
+places and the 25 functions with most samples of each kind; the rest is each
+kind's remainder. With link-time optimization a function holds what was put
+into it: the event test holds the interrupts' work, differently on the two
+sides, and is read together with the VIF's, the GIF's and the DMA's.
+
+| Play of | The EE's code: stock, s | PS2Native, s | more | Entering and leaving it, its memory: s more | Event tests, VIF, GIF, DMA: stock, s | PS2Native, s | The IOP: stock, s | PS2Native, s | Sound: stock, s | PS2Native, s | All its work: stock, s | PS2Native, s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| shsm | 28.70 | 35.41 | 23% | 0.46 | 8.76 | 7.35 | 2.79 | 3.07 | 5.84 | 5.15 | 47.38 | 52.05 |
+| gow | 22.56 | 27.87 | 24% | 1.75 | 13.55 | 10.47 | 5.18 | 6.34 | 8.59 | 7.21 | 51.24 | 54.41 |
+| dogslife | 58.23 | 68.68 | 18% | 9.55 | 29.01 | 31.23 | 16.09 | 15.38 | 8.62 | 7.26 | 116.11 | 134.23 |
+| fifastreet2 | 19.14 | 21.58 | 13% | 1.40 | 18.52 | 17.53 | 5.54 | 6.24 | 5.65 | 4.89 | 50.72 | 53.10 |
+| neo | 13.58 | 16.97 | 25% | 0.77 | 11.75 | 11.51 | 11.27 | 12.63 | 7.15 | 5.91 | 46.06 | 48.82 |
+| siren2 | 9.37 | 11.71 | 25% | 0.65 | 7.55 | 7.12 | 3.20 | 3.49 | 8.28 | 7.11 | 29.28 | 30.47 |
+| svr2007 | 19.88 | 25.19 | 27% | 1.88 | 31.77 | 29.35 | 6.55 | 7.85 | 5.29 | 4.88 | 66.13 | 70.86 |
+| fifa14 | 26.84 | 31.37 | 17% | 0.87 | 14.71 | 13.26 | 6.00 | 6.65 | 8.12 | 6.98 | 57.29 | 60.38 |
+| suffering | 29.18 | 35.12 | 20% | 0.78 | 17.60 | 14.53 | 3.70 | 4.13 | 7.41 | 6.35 | 62.65 | 63.59 |
+| nfsmw | 40.40 | 51.15 | 27% | 1.32 | 44.87 | 36.20 | 5.52 | 6.74 | 7.37 | 6.08 | 100.00 | 102.80 |
+| matrix | 11.39 | 13.87 | 22% | 0.64 | 10.02 | 9.30 | 4.84 | 5.50 | 6.24 | 5.36 | 33.78 | 35.19 |
+
+These are folders without their counts of play, as ADR 0108 timed them
+(below); none with them was profiled.
+
+- The core's own work: sound takes PS2Native's runtime less time than
+  stock's in all eleven; the event tests, the VIF, the GIF and the DMA
+  together less in ten (Dog's Life's 2.2 s more). The event test alone is
+  the larger on PS2Native's side in all: what is in it differs.
+- The IOP, its compiled code with what runs it and its memory, takes 0.3 to
+  1.4 s more than under PCSX2's IOP recompiler, 9 to 22% (Dog's Life's 0.7 s
+  less).
+- **The EE's compiled code takes 13 to 27% more than the code PCSX2's EE
+  recompiler makes:** 338.9 s against 279.3 s over the eleven, where all of
+  the thread's work is 45 s more. In Dog's Life it is 10.5 s of 18.1.
+
+### Why: the folders had no counts of play (2026-12-31, 23:20)
+
+`play-games.ps1`'s part `after` ran `ps2n-remake --before-play`, and
+`profile_wanted` in `wizard/remake_main.cpp` is false with it: none of the
+31 folders had `captures\profile.profdata`. A player's folder has its counts
+when its first session of three minutes or more has ended (ADR 0045). ADR
+0105 had counted its slow games before timing them
+(`build\measure\sweep105\counted105.ps1`); ADR 0108's script left it out.
+
+`counts109.ps1`: a copy of each of the eleven folders compiled by its own
+`ps2n-remake` started as the launcher starts it when a session has ended
+("compiling the game for how it is played, counting on the session ...: the
+modules made to count", every file compiled, the session's first 9,000 or
+10,800 frames run again counting, every file compiled with the counts:
+"compiled for how the game is played: ready for the game's next start"), 161
+to 977 s a game beside other work. Then timed in turns, one round, alone
+(01:42 to 03:00, `time109.ps1`; all 49 runs the session at every
+fingerprint). Their play, in seconds and times stock's time, with the CPU
+thread's processor time:
+
+| Play of | Stock, s | As ADR 0108 timed it, s | times | With its counts, s | times | its CPU thread, times stock's | Counts and the system calls' handlers in place, times | Counted over the whole session, times |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| shsm | 47.23 | 51.66 | 1.094 | 49.38 | 1.045 | 1.055 | 1.048 | 0.990 |
+| dogslife | 157.10 | 170.58 | 1.086 | 160.88 | 1.024 | 1.105 | 1.005 | |
+| gow | 50.98 | 54.55 | 1.070 | 49.72 | 0.975 | 0.996 | 0.977 | |
+| neo | 45.84 | 48.28 | 1.053 | 46.56 | 1.016 | 1.014 | 1.001 | 0.982 |
+| siren2 | 28.78 | 30.21 | 1.050 | 28.12 | 0.977 | 0.975 | 0.972 | 0.973 |
+| fifa14 | 57.47 | 59.97 | 1.043 | 53.45 | 0.930 | 0.934 | 0.924 | |
+| suffering | 62.88 | 65.33 | 1.039 | 59.96 | 0.954 | 0.929 | 0.952 | 0.944 |
+| fifastreet2 | 50.43 | 52.12 | 1.034 | 47.49 | 0.942 | 0.945 | 0.927 | |
+| nfsmw | 98.86 | 101.87 | 1.030 | 91.41 | 0.925 | 0.925 | 0.916 | |
+| svr2007 | 67.90 | 69.81 | 1.028 | 67.36 | 0.992 | 0.994 | 0.969 | 0.951 |
+| matrix | 34.08 | 34.91 | 1.024 | 31.25 | 0.917 | 0.930 | 0.916 | |
+| The eleven | 701.55 | 739.30 | 1.054 | 685.59 | 0.977 | | 0.967 | |
+
+- With their counts eight of the eleven take less time than stock PCSX2, and
+  the eleven together 0.977 of it. The counts give 3.5 to 10.9% of the play.
+- One round: the uncounted side moved by 3.5 hundredths in FIFA Street 2
+  from ADR 0108's round to this one (1.069, 1.034), by 1.7 or less in the
+  others.
+
+### What is counted: a session's first three minutes (2027-01-01)
+
+Where each session's play begins, against the 9,000 frames counted (10,800
+at 60 frames a second): after them in nine of the 31 (Black 22,620, Manhunt
+9,600, Pro Evolution Soccer 2014 9,500, Shattered Memories 26,400, The
+Suffering 17,400, Path of Neo 16,920, Tony Hawk's Pro Skater 4 9,600,
+SmackDown vs. Raw 2007 13,250, Here Comes the Pain 11,600), and less than
+2,500 frames before their end in six more (Forbidden Siren 2, God of War II,
+Max Payne 2, Tony Hawk's Underground 2, Manhunt 2, Need for Speed – Carbon).
+
+`counts109.ps1 -Whole`, a trial: the copy compiled by the release tree's
+`ps2n-remake`, which reads `PS2N_COUNT_SECONDS` (for measurements only, as
+`PS2N_LINE_TABLES` is), the whole session counted. The last column above.
+Shattered Memories comes from 1.045 to 0.990 and Path of Neo from 1.016 to
+0.982. Timed on the session that was counted; on other play of the same game
+further down.
+
+The run that counts went at one to eight times the console's pace (three
+minutes of a session in 24 to 152 s, other work beside it), the two compiles
+took one to eight minutes each.
+
+### Dog's Life: a system call's handler run where the call was made (2027-01-01)
+
+Its session: 444,766,187 system calls (`EnableIntc` and `DisableIntc`
+205.8 million times each), 1,414,515,839 event tests, 2,204,893,488
+dispatcher entries. A system call made every compiled frame return, and the
+dispatcher entered the program again after the kernel's `ERET` and at each
+place one of those frames would have gone on at.
+
+- **The change** (`RunKernelHere`, `runtime/ee_provider.cpp`;
+  `docs/execution-model.md`, "Events, system calls, threads"): the kernel's
+  code entered from where compiled code made the call, for as long as the PC
+  it comes back with is in the kernel's segment; compiled code goes on in
+  place where that PC is the instruction after the call. The core's
+  `SYSCALL`, `ERET` and `EI` called directly. `ps2n-host -syscalls-in-place
+  on|off`, `game.ps1 -SyscallsInPlace`, `time-turns.ps1`'s
+  `+arg:SyscallsInPlace:off`. No module changes.
+- **The same run** (`r1check109.ps1`, the fingerprint at every event test,
+  three runs at once): Dog's Life's first 9,000 frames by 0.16's runtime, by
+  the trial with the switch off and with it on: 549,135,663 event tests, EE
+  cycles 53,078,261,762, fingerprint BFDB99EFFD78691A, all three; 842,007,019
+  dispatcher entries without and 10,326,419 with; compiled code went on in
+  place after 171,112,827 of 171,926,835 system calls. FIFA Street 2's first
+  9,000 frames: 122,367,831 event tests, fingerprint AB4BF58A113CAAF3, all
+  three; 115,565,235 dispatcher entries and 4,365,968.
+- **`tests/programs/syscalls.s`:** `GetThreadId` 20,000 times three calls
+  deep; `EnableIntc` and `DisableIntc` of line 10, 20,000 each; two threads
+  of one priority handing over through one function (`WaitSema`,
+  `SignalSema`) 2,000 times each way. Every configuration prints the same
+  (the thread numbers summed 00004E20, the worker's turns 000007D0).
+  Compiled: "system calls of compiled code whose handler was run where the
+  call was made: 68173, after 68164 of them compiled code went on in place".
+  Its 43 tests by configuration and `programs/syscalls-in-place/on`, `/off`
+  and `/off-same-as-stock`.
+- **Timed, on and off in the one program,** two rounds in turns, alone
+  (03:00 to 03:54; the folders without counts; all 28 runs the session at
+  every fingerprint):
+
+  | Session | System calls a frame | On against off | Standard error | Its play, times | Its CPU thread in play, times |
+  |---|---:|---:|---:|---:|---:|
+  | dogslife | 19,007 | −2.88% | 0.60% | 0.972 | 0.970 |
+  | manhunt2 | 1,438 | −2.54% | 1.23% | 0.972 | 0.971 |
+  | fifastreet2 | 1,719 | −1.48% | 0.56% | 0.989 | 0.990 |
+  | fifa14 | 937 | −1.16% | 1.02% | 0.994 | 0.989 |
+  | gow | 45 | −1.05% | 0.43% | 0.995 | 0.997 |
+  | manhunt | 1,733 | −1.02% | 0.25% | 0.992 | 0.993 |
+  | black | 82 | +0.07% | 0.03% | 0.999 | 0.997 |
+
+  God of War's is what two rounds can show by chance: it makes 45 system
+  calls a frame, and the two sides are one program.
+
+### The system calls' change over eleven whole sessions (2027-01-01, 19:38 to 20:34)
+
+Each session from its first frame to its last, on its folder with its counts,
+by 0.16's runtime and by the one with the change: the fingerprint of the
+registers at every event test (`build\measure\play109\whole109.ps1`, beside
+the development tree's tests). All eleven are the same run: as many event
+tests, as many EE cycles, the same fingerprint.
+
+| Session | Frames | Event tests | Dispatcher entries, 0.16 | With the change | System calls whose handler was run in place |
+|---|---:|---:|---:|---:|---:|
+| FIFA 14 | 24,000 | 190,890,675 | 106,610,152 | 11,612,264 | 22,485,308 |
+| Destruction Derby Arenas | 21,000 | 187,304,384 | 6,460,278 | 665,642 | 1,378,179 |
+| FIFA Street 2 | 22,500 | 245,603,508 | 188,477,366 | 12,926,588 | 42,182,641 |
+| Hitman – Contracts | 21,300 | 270,993,532 | 20,606,129 | 9,361,395 | 2,902,889 |
+| Manhunt 2 | 24,900 | 226,370,394 | 137,355,926 | 14,509,663 | 35,816,158 |
+| Tony Hawk's Pro Skater 4 | 27,600 | 230,176,250 | 70,804,992 | 37,501,341 | 11,233,438 |
+| Tony Hawk's Underground 2 | 25,200 | 295,871,327 | 38,347,322 | 14,571,912 | 7,196,718 |
+| Manhunt | 27,600 | 407,168,066 | 155,187,629 | 49,048,426 | 47,844,990 |
+| WWE SmackDown! Here Comes the Pain | 29,700 | 220,045,623 | 51,529,558 | 1,018,339 | 12,880,217 |
+| Silent Hill – Origins | 23,700 | 111,800,598 | 9,025,662 | 886,954 | 2,108,598 |
+| Need for Speed – Underground | 24,900 | 219,109,906 | 24,030,505 | 1,590,020 | 5,759,809 |
+| Together | 272,400 | 2,605,334,263 | 808,435,519 | 153,692,544 | 191,788,945 |
+
+**Two games made, played and checked by a PS2Native folder with the change**
+(`build\measure\play109\PS2Native`: 0.16's files but for that runtime and its
+wizard), by `play-games.ps1`, every part of it that was run passed:
+
+| Part | Dog's Life | FIFA Street 2 |
+|---|---|---|
+| `make` | 199 s | 108 s |
+| `first` | 78 stretches at 50.00 Hz, none under 98% of it, the slowest 49.18 | 75 at 59.93 Hz, none under 98%, the slowest 58.76 |
+| `gate` | not run | the same with and without the compile beside it, at every event test and in 37 pictures |
+| `after` | compiled for how it is played, 384 s | the same, 418 s |
+| `stock` | the same place and time at every sync point, the FPU's registers at 10 of them (named in its presses, with the cause); 39 pictures and 39 states of the sound the same | the same at every sync point, registers too; 38 and 38 |
+| `thread` | 23,956,956 of VU1's programs started in each of its six runs | 14,642,027 in each of its six |
+
+Dog's Life's record of its sync points was 141 GB.
+
+### The 31 as a player's folder has them (2027-01-01, 03:54 to 08:51)
+
+`play-games.ps1 -Parts after`, as it is now, on the 31 folders in place
+(`build\measure\play108\run\play`): 31 of 31 passed, each "compiled for how
+it is played", 130 to 707 s a game, 2 hours 23 minutes in all. Then the 31
+timed again, one round, alone on the computer (`time109.ps1`, mark F109;
+`build\measure\play109\time\final-play.txt`): stock PCSX2 v2.9.198 built as
+its releases are, its recompilers; the counted folder with 0.16's runtime;
+and the counted folder with the trial runtime that runs a system call's
+handler in place. Both with VU1 on PCSX2's VU thread, drawn with Vulkan. In
+78 of the 93 runs the replay was the session at every fingerprint; in 15 it
+parted from it as runs with that thread may, all three sides' at the same
+frame (Destruction Derby Arenas, Here Comes the Pain, Hitman and both Tony
+Hawk games, as in ADR 0108's round).
+
+| Game | Whole session: stock PCSX2, s | PS2Native, s | Times its time | Its play: stock, s | PS2Native, s | Times its time | Without its counts (ADR 0108) | With the system calls' handlers in place too |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hitman – Contracts | 158.00 | 101.55 | 0.643 | 145.26 | 86.62 | 0.596 | 0.623 | 0.606 |
+| Extermination | 53.71 | 34.13 | 0.636 | 41.05 | 25.90 | 0.631 | 0.647 | 0.628 |
+| Forbidden Siren | 52.23 | 41.84 | 0.801 | 35.16 | 23.49 | 0.668 | 0.702 | 0.666 |
+| Manhunt | 123.72 | 99.12 | 0.801 | 83.55 | 60.85 | 0.728 | 0.807 | 0.731 |
+| God of War II | 134.26 | 106.64 | 0.794 | 105.22 | 77.94 | 0.741 | 0.764 | 0.740 |
+| Pro Evolution Soccer 2014 | 89.76 | 63.49 | 0.707 | 67.22 | 49.85 | 0.742 | 0.775 | 0.732 |
+| Max Payne 2 | 108.30 | 80.23 | 0.741 | 81.70 | 60.83 | 0.745 | 0.857 | 0.738 |
+| Tony Hawk's Underground 2 | 91.91 | 73.39 | 0.799 | 68.57 | 52.54 | 0.766 | 0.839 | 0.770 |
+| Tony Hawk's Pro Skater 4 | 108.35 | 90.21 | 0.833 | 75.26 | 62.57 | 0.831 | 0.868 | 0.836 |
+| Black | 182.53 | 143.91 | 0.788 | 103.23 | 88.01 | 0.853 | 0.859 | 0.850 |
+| Need for Speed – Carbon | 161.66 | 140.52 | 0.869 | 114.70 | 99.75 | 0.870 | 0.968 | 0.862 |
+| Disney/Pixar Finding Nemo | 63.03 | 55.15 | 0.875 | 54.44 | 47.56 | 0.874 | 0.925 | 0.873 |
+| WWE SmackDown! Here Comes the Pain | 87.51 | 81.05 | 0.926 | 58.72 | 51.29 | 0.874 | 0.894 | 0.863 |
+| Grand Theft Auto – Liberty City Stories | 147.22 | 134.13 | 0.911 | 134.46 | 121.72 | 0.905 | 0.962 | 0.902 |
+| Manhunt 2 | 115.83 | 108.68 | 0.938 | 91.34 | 82.80 | 0.907 | 0.957 | 0.899 |
+| Need for Speed – Underground 2 | 151.08 | 135.38 | 0.896 | 127.86 | 116.53 | 0.911 | 0.986 | 0.906 |
+| Enter the Matrix | 44.43 | 40.86 | 0.920 | 34.19 | 31.48 | 0.921 | 1.032 | 0.907 |
+| Need for Speed – Most Wanted | 115.63 | 108.73 | 0.940 | 97.80 | 90.52 | 0.926 | 1.033 | 0.929 |
+| Firefighter F.D. 18 | 51.67 | 47.63 | 0.922 | 46.07 | 42.66 | 0.926 | 0.951 | 0.918 |
+| SoulCalibur II | 91.82 | 85.43 | 0.930 | 80.01 | 74.48 | 0.931 | 0.984 | 0.926 |
+| Destruction Derby Arenas | 102.18 | 94.75 | 0.927 | 93.88 | 87.61 | 0.933 | 0.983 | 0.925 |
+| FIFA 14 | 70.46 | 66.11 | 0.938 | 57.11 | 53.41 | 0.935 | 1.045 | 0.916 |
+| DOA 2 – Hardcore | 47.18 | 44.24 | 0.938 | 42.83 | 40.28 | 0.940 | 0.976 | 0.951 |
+| The Suffering – Ties That Bind | 135.72 | 127.95 | 0.943 | 62.19 | 58.78 | 0.945 | 1.040 | 0.951 |
+| Forbidden Siren 2 | 42.31 | 40.61 | 0.960 | 28.84 | 27.77 | 0.963 | 1.046 | 0.996 |
+| FIFA Street 2 | 61.24 | 58.27 | 0.951 | 49.58 | 47.78 | 0.964 | 1.069 | 0.946 |
+| God of War | 62.27 | 63.05 | 1.013 | 49.99 | 49.42 | 0.989 | 1.086 | 0.980 |
+| The Matrix – Path of Neo | 78.61 | 77.85 | 0.990 | 45.94 | 46.11 | 1.004 | 1.065 | 0.985 |
+| Dog's Life | 199.26 | 202.85 | 1.018 | 163.02 | 166.11 | 1.019 | 1.085 | 0.990 |
+| WWE SmackDown! vs. RAW 2007 | 93.17 | 93.75 | 1.006 | 66.47 | 67.81 | 1.020 | 1.045 | 0.996 |
+| Silent Hill – Shattered Memories | 120.40 | 116.87 | 0.971 | 47.01 | 49.56 | 1.054 | 1.091 | 1.046 |
+
+- **With 0.16 as a player has it the median session takes 0.92 times stock
+  PCSX2's time, and its play 0.91** (whole 0.636 to 1.018, in play 0.596 to
+  1.054). Without their counts, as ADR 0108 timed them, both medians were
+  0.97. The 31 sessions' play together takes 2,042 s against stock's 2,353
+  s (0.868; ADR 0108's round 0.926).
+- **In play 24 take less than 0.95 of stock's time, five from 0.95 to 1.02,
+  and two more than 1.02:** Silent Hill – Shattered Memories, 1.054, and by a
+  hair SmackDown vs. Raw 2007, 1.0202; the counts of both hold none of their
+  play. Two more are above 1.00: Dog's Life (1.019), Path of Neo (1.004).
+- **With the system calls' handlers run in place too** (the last column)
+  the play's median is 0.906 and only Shattered Memories is above 1.00
+  (1.046). One round: Forbidden Siren 2's two compiled sides, which differ
+  in nothing that game uses much, stand 3.3 hundredths apart (0.963 and
+  0.996).
+
+### Five of them on play their counts never saw (2027-01-01, 22:45 to 23:12)
+
+The table above times each folder on the session its counts were made of,
+where a player goes on to other play. Five of the games whose counts do hold
+some of their play were given a second session as the eight below were (the
+same way in, the generated play written again from another seed, played in
+its window from 0.16's folders), and timed on it against stock PCSX2 as
+above, two rounds in turns, alone (`bias109.ps1`, mark B109). Their play,
+times stock's time:
+
+| Game | On the session counted (one round) | On one never counted (two rounds) | That session, whole | Standard error |
+|---|---:|---:|---:|---:|
+| Enter the Matrix | 0.921 | 0.920 | −7.19% | 0.88% |
+| Need for Speed – Most Wanted | 0.926 | 0.923 | −8.16% | 0.92% |
+| Grand Theft Auto – Liberty City Stories | 0.905 | 0.948 | −4.92% | 0.02% |
+| SoulCalibur II | 0.931 | 0.949 | −5.22% | 0.06% |
+| God of War | 0.989 | 0.976 | −2.58% | 0.81% |
+| The five together | 0.927 | 0.942 | | |
+
+So the table of the 31 flatters, by a hundredth or two as far as five games
+say. Not all of it need be the counts': the two sessions are not the same
+play (Liberty City Stories' first has 134 s of it by stock PCSX2's time, its
+second 76). In 16 of the 20 runs the replay was the session at every
+fingerprint. SoulCalibur II's four part from it at frame 7,500, stock's and
+PS2Native's with the same fingerprint there, and end with the same picture
+and the same sound: both sides did the same work.
+
+### The whole session counted, eight more (2027-01-01, 08:51 to 10:31)
+
+Eight more of the fifteen sessions whose first three minutes hold little or
+none of their play (Underground 2 and Manhunt 2 were missed), each a copy of
+its counted folder counted anew over the whole session
+(`counts109.ps1 -Whole`, 266 to 615 s a game), then timed in turns
+against the folder as a player's is, one round (mark W109; 18 of the 24 runs
+the session at every fingerprint, Pro Skater 4's and Here Comes the Pain's
+three sides parting at the same frame). Their play, times stock's time:
+
+| Session | Counted as now | Over the whole session |
+|---|---:|---:|
+| hctp | 0.889 | 0.879 |
+| nfsc | 0.879 | 0.875 |
+| black | 0.849 | 0.825 |
+| thps4 | 0.810 | 0.798 |
+| maxpayne2 | 0.747 | 0.740 |
+| gow2 | 0.744 | 0.745 |
+| pes2014 | 0.736 | 0.683 |
+| manhunt | 0.736 | 0.720 |
+| The eight | 0.800 | 0.786 |
+
+With the five before: of the thirteen tried, five gain 2.4 to 5.5
+hundredths, four 1.0 to 1.6, three under one, and one nothing. Each was
+timed on the session that was counted.
+
+### The whole session counted, on play it never saw (2027-01-01, 18:17 to 19:38)
+
+A second session of eight of the nine games whose first three minutes hold
+none of their play: the same way in, and the generated play written again
+from another seed (`seeds109.ps1`), played in its window from 0.16's folders
+(`play-games.ps1 -Parts first`, all eight passed). The ninth, Black, has
+none to time: by two other seeds its character dies within a minute of play
+and the film is shown again. The two copies as above, each counted on the
+**first** session, timed on the second, two rounds in turns, alone (mark
+S109; of 32 runs 24 the session at every fingerprint, Here Comes the Pain's
+four parting at frame 12,000 and Pro Skater 4's at 1,400 or 1,450, both
+sides alike, as they do in every timing with PCSX2's VU thread on):
+
+| Session | Counted as now: its play, s | Over the whole first session, s | Its play, times | The whole session | Standard error |
+|---|---:|---:|---:|---:|---:|
+| pes2014 | 50.47 | 46.56 | 0.923 | −6.49% | 0.62% |
+| shsm | 52.83 | 50.18 | 0.950 | −3.25% | 0.50% |
+| svr2007 | 71.34 | 68.63 | 0.962 | −2.73% | 0.32% |
+| neo | 52.43 | 50.49 | 0.963 | −1.67% | 0.66% |
+| manhunt | 63.51 | 61.63 | 0.970 | −1.92% | 0.37% |
+| thps4 | 64.69 | 62.99 | 0.974 | −1.85% | 0.98% |
+| hctp | 50.08 | 49.20 | 0.982 | −0.96% | 0.75% |
+| suffering | 61.59 | 60.78 | 0.987 | −0.80% | 0.24% |
+| The eight | 466.94 | 450.48 | 0.965 | | |
+
+What it gives there is as much as on the play it was made of.
+
+### Three of the maintainer's own games, counted over three and ten minutes (2027-01-02, 03:09 to 04:07)
+
+`own109.ps1`: a copy of each folder (read, never run), its counts taken away,
+one of its sessions counted over its first 180 and its first 600 s by the
+release tree's `ps2n-remake`, and another, later session timed: its first
+30,000 frames, 0.16's runtime, two rounds in turns, alone (mark O109). Every
+counting run was the session at each fingerprint compared (180 to 720).
+
+| | Stock PCSX2, s | Counted over 3 minutes, s | Over 10, s | Ten against three | Standard error |
+|---|---:|---:|---:|---:|---:|
+| Primal | 192.81 | 196.61 | 196.51 | −0.05% | 0.09% |
+| SSX Tricky | 89.54 | 81.61 | 80.21 | −1.71% | 0.36% |
+| Gran Turismo 3 | 59.00 | 57.57 | 57.78 | +0.35% | 0.53% |
+| From three minutes on: Primal | 139.74 | 142.39 | 142.29 | | |
+| SSX Tricky | 64.28 | 59.74 | 58.46 | | |
+| Gran Turismo 3 | 32.54 | 32.17 | 32.22 | | |
+
+Primal stands at 1.02 times stock's time, its CPU thread at 1.022.
+
+### The tests (2027-01-01 and 02)
+
+With the system calls' handlers in place and the new test program, every
+test of the four trees passed, none skipped, not run or disabled:
+
+| Tree | Tests | Passed | Seconds |
+|---|---:|---:|---:|
+| `build\windows-clang` (00:29, beside the counting) | 2,026 | 2,026 | 1,723 |
+| WSL 2, `build/linux-clang` (00:59) | 2,026 | 2,026 | 928 |
+| `build\windows-clang-module` (10:34) | 2,112 | 2,112 | 2,110 |
+| WSL 2, `build/linux-clang-module` (11:10) | 2,111 | 2,111 | 723 |
+
+46 of them are the new program's in the development trees and 47 in the
+trees a release is made from. The Windows runs took longer than their 950
+and 1,054 s of 2026-12-31. The first ran beside the counting of the eleven.
+Why the second took twice its time was not found: nothing of this step ran
+beside it. An animated wallpaper of the computer's had begun at 03:23, with
+a quarter of a core and 15% of the graphics card when it was looked at, at
+11:25; nobody had touched the keyboard or the mouse for five hours then. It
+ran under every timing of this step from 03:23 on, both sides of each
+alike. Dog's Life, whose CPU thread waits for the GS thread, took 163.0 s of
+play under stock PCSX2 in the round of 06:18, where it had taken 157.1 and
+156.5 s before, its CPU thread's processor time the same.
+
+**All four again in the evening,** with the change as it stands since 18:04 (a
+system call the core answers by itself is no longer counted among those whose
+handler was run in place), beside the checks of the games and, the last three,
+beside one another:
+
+| Tree | Tests | Passed | Seconds |
+|---|---:|---:|---:|
+| `build\windows-clang` (20:24) | 2,026 | 2,025, and the last by itself | 2,732 |
+| `build\windows-clang-module` (21:04) | 2,112 | 2,111, and the last by itself | 2,414 |
+| WSL 2, `build/linux-clang` (21:37) | 2,026 | 2,026 | 1,925 |
+| WSL 2, `build/linux-clang-module` (21:39) | 2,111 | 2,111 | 2,041 |
+
+None was skipped. The one in both Windows trees is
+`selftest/tables-and-semantics`, stopped at its own limit of 300 s beside up
+to twelve runs of games, with no difference reported until then. It takes 67
+to 225 s on other days. By itself it passed at 22:35 and 22:37, in 111 s with
+the development tree's program and in 109 s with the release tree's.
+
+**And a last time on 2027-01-02, 07:03 to 08:14,** both systems' trees built
+again from everything as it is put to the maintainer, the longer count among
+it (`build\measure\play109\last109.ps1`):
+
+| Tree | Tests | Passed | Seconds |
+|---|---:|---:|---:|
+| `build\windows-clang` | 2,026 | 2,026 | 2,414 |
+| `build\windows-clang-module` | 2,112 | 2,112 | 1,864 |
+| WSL 2, `build/linux-clang` | 2,026 | 2,026 | 1,519 |
+| WSL 2, `build/linux-clang-module` | 2,111 | 2,111 | 1,637 |
+
+None was skipped, not run or disabled. That self-test has 600 s now, and took
+388 s in the first of them, beside the others; the four unit suites passed on
+both systems.
+
+### The two zipped games taken into play (2027-01-01; ADR 0108, a, at the maintainer's "6. Sure")
+
+Need for Speed – Underground (key `nfsu`) and Silent Hill – Origins (`sho`).
+Both zips were on the disk already, fetched on 2026-12-26: nothing was
+downloaded. `unzip108.ps1` unpacked each in 8 s into
+`build\measure\play108\unzipped` (2,600 and 2,932 MB), and 0.16's wizard made
+them (`play-games.ps1 -Parts make`: 204 and 91 s).
+
+- **The ways in,** by two helpers on the cheaper model with the brief the 31
+  had (8 minutes each, 14 and 13 runs): Underground, a profile made,
+  Underground mode, its first two-lap race driven with cross held (driven
+  badly, "WRONG WAY" at times, on lap 1 at the end): 24,900 frames, in play
+  from 6,900. Origins, the menus to a new game, the opening film skipped,
+  the foggy road on foot (triangle left out: it asks for a map there is
+  none of): 23,700 frames, in play from 5,700. Each one's overview of twelve
+  pictures looked at: in play throughout.
+- **Every part of `play-games.ps1`,** as it is now (11:22 to 13:10):
+
+  | Part | Need for Speed – Underground | Silent Hill – Origins |
+  |---|---|---|
+  | `first` | passed: 83 stretches at 50.00 Hz, one under 98% of it (48.23, before its play), none of 59 in play; interpreted in play at most 0.07% of the EE's cycles; three modules compiled beside it put in use | passed: 79 stretches at 59.93 Hz, none under 98% (the slowest 59.14); interpreted in play at most 0.22% of the IOP's blocks and 0.39% of the vector units'; one module put in use |
+  | `gate` | passed: the same in 87 lines, 41 pictures among them; 8 pieces taken, 9 modules put in use | passed: the same in 83 lines, 39 pictures; 4 taken, 4 put in use |
+  | `after` | passed: 254 s, compiled for how it is played | passed: 212 s, compiled for how it is played |
+  | `stock` | passed: the same place and time at each of 120,086,218 sync points, 42 pictures, 42 sound states; the general registers differ at six, named in its presses | passed: the same at every sync point, registers too; 40 pictures, 40 sound states |
+  | `thread` | passed: 143,976,468 of VU1's programs in each of six runs | passed: 21,284,756 in each of six |
+
+  Underground's `stock` failed the first time, as it should: "registers
+  differ ...: general 6; ITS PRESSES DO NOT SAY SO OF: general". Six, the
+  first at sync point 336,027 of its boot (EE cycle 631,773,185, PC
+  003D7434): where ADR 0105 traced six in a row, 336,027 to 336,032, to HI
+  after a `div` of two values PCSX2's recompiler knows. Its list of presses
+  names it now, and the part passes.
+  After the folder's compile neither run interpreted anything of the session
+  (0.00% of the EE's cycles, of the IOP's blocks, of the vector units').
+- **Timed** (`time108.ps1`, one round, 12:40 to 12:48, the folders with
+  their counts; all six runs the session at every fingerprint):
+
+  | Game | Its play: stock PCSX2, s | PS2Native, s | Times its time | With PCSX2's IOP recompiler, times |
+  |---|---:|---:|---:|---:|
+  | Need for Speed – Underground | 113.62 | 102.03 | 0.898 | 0.884 |
+  | Silent Hill – Origins | 62.06 | 35.94 | 0.579 | 0.567 |
+
+  Whole sessions: 0.898 and 0.658. Origins was the one of ADR 0106's twenty
+  sessions that still took longer than stock PCSX2, at its title's menu.
+
+### The 31 held to stock PCSX2 again (2027-01-01, 12:48 to 17:12)
+
+`play-games.ps1 -Parts stock` on the 31 folders with their counts of play,
+0.16's runtime, Dog's Life alone first (its record is 134 GB) and the others
+two at a time: 31 of 31 passed. Place, time, pictures and sound the same in
+all; the registers too in 25; in six as before, by the kinds their lists of
+presses name and at as many sync points (hitman fpu 14, gtalcs fpu 1,
+dogslife fpu 17, nfsu2 general 29 and fpu 12,312, nfsmw general 1, fpu 3 and
+vu0 3, svr2007 vu0 604). Interpreted after the folder's compile: none of the
+EE's cycles or of the IOP's blocks in any; at most 0.17% of the vector
+units' blocks (neo) and 0.04% (fifastreet2). With the two unpacked games
+every part of the script stands passed for all 33
+(`build\measure\play108\run\table.md`).
+
+### The I/O processor's code, on folders with their counts (2027-01-01, 17:12 to 17:42)
+
+The compiled game and the same with PCSX2's IOP recompiler in the place of
+PS2Native's IOP provider (`time-turns.ps1`'s `+iop-jit`), 0.16's runtime,
+two rounds in turns, alone (`extra109.ps1`, mark I109; all 24 runs the
+session at every fingerprint):
+
+| Session | PS2Native's play, s | With PCSX2's IOP recompiler, s | Its play, times | The whole session | Standard error |
+|---|---:|---:|---:|---:|---:|
+| neo | 46.41 | 45.01 | 0.970 | −3.33% | 0.37% |
+| gow | 50.29 | 48.86 | 0.972 | −2.97% | 0.35% |
+| svr2007 | 66.97 | 65.47 | 0.978 | −2.16% | 0.08% |
+| doa2 | 41.33 | 40.61 | 0.983 | −1.76% | 0.40% |
+| manhunt2 | 82.53 | 81.28 | 0.985 | −1.56% | 0.89% |
+| matrix | 31.57 | 31.88 | 1.010 | +0.41% | 0.65% |
+
+ADR 0108 had timed four of them so without their counts, one round each:
+neo 0.958, matrix 0.964, manhunt2 0.978, doa2 0.981. What in PS2Native's way
+of running that processor is the slower was looked into next, below.
+
+### The I/O processor's code: what in it is the slower, and a trial not kept (2027-01-01, 19:50, to 2027-01-02, 03:10)
+
+The profiles of the eleven sessions' play (folders without counts), seconds of
+the CPU thread's work (`build\measure\play109\iop\execs.pl`). "Starts it" is
+PCSX2's `recExecuteBlock` and PS2Native's `ExecuteBlock`
+(`runtime/iop_provider.cpp`):
+
+| Play of | Stock: its code | Starts it | PS2Native: its code | Starts it |
+|---|---:|---:|---:|---:|
+| Dog's Life | 13.13 | 0.69 | 6.34 | 8.09 |
+| FIFA 14 | 3.72 | 0.10 | 4.56 | 1.28 |
+| FIFA Street 2 | 3.43 | 0.08 | 4.66 | 0.99 |
+| God of War | 3.29 | 0.06 | 4.73 | 0.78 |
+| Enter the Matrix | 2.97 | 0.05 | 3.96 | 0.85 |
+| The Matrix – Path of Neo | 7.55 | 0.08 | 10.75 | 1.17 |
+| Need for Speed – Most Wanted | 3.58 | 0.14 | 4.41 | 1.63 |
+| Silent Hill – Shattered Memories | 1.65 | 0.07 | 1.74 | 0.74 |
+| Forbidden Siren 2 | 1.99 | 0.07 | 2.31 | 0.81 |
+| The Suffering – Ties That Bind | 2.53 | 0.13 | 2.35 | 1.34 |
+| WWE SmackDown! vs. RAW 2007 | 3.94 | 0.08 | 6.30 | 1.02 |
+| Together | 47.78 | 1.56 | 52.10 | 18.69 |
+
+(Not cut at the same place: an idle stretch is in PCSX2's code and in
+PS2Native's `ExecuteBlock`.) The core's functions that code calls, its timers
+and devices take 21.3 s with stock PCSX2 and 7.2 s with PS2Native, whose blocks
+reach the RAM themselves: all of it, 70.7 and 78.0 s.
+
+**What its machine code shows** (`runtime/iop_provider.cpp` compiled by itself
+with the release tree's flags, without link-time optimization, and read; taken
+for the cause then, which the timing below did not bear out): every call of
+`ExecuteBlock` saves and restores eight general registers and `xmm6` to
+`xmm15`, since a block's function keeps none for its caller and the compiler
+had put `Form()` in its place; and an idle stretch loads `iopCycleEE` and the
+field after it as one just after it stored the first, which waits for the
+store.
+
+**The trial,** in that file and in the two headers the IOP's code is compiled
+with (`iop_ops.h`, `iop_recomp.h`):
+
+1. `ExecuteBlock` looks first whether the IOP is in the idle loop it was last
+   in, and lets its time pass there and then: some 27 instructions, no
+   register saved. Any other stretch goes through `RunBlocks`, which saves
+   them once. `Form()` is out of line.
+2. A way out of a block is good where it leads somewhere (`Link`): the
+   provider keeps a list of them and makes them null when a block is thrown
+   away (2,600 to 2,900 times a session, where there are some 10,000 blocks).
+   Before, each asked `g_generation` every time.
+3. A block holds the RAM's address and size from its beginning to its end, and
+   the block after a jump through a register is found with two reads
+   (`g_bus`).
+4. The EE's clock is charged by one subtraction and the flags it leaves.
+
+One of Path of Neo's files of IOP code: 75,838 host instructions as it is and
+59,001 so, 38,097 and 23,061 of them reaching memory. A second
+reader, going over the code alone, found nothing that changes a run, and two
+cases that were closed before it was built: the idle loop was still taken for
+it after the run had been refused for code run through a mirror of the RAM, and
+a block given code compiled before would have gone back to the provider each
+time until a block was next thrown away.
+
+**The same run.** The release tree with it passes its 133 tests of the IOP and
+against stock PCSX2, none skipped, the random IOP programs against PCSX2's IOP
+recompiler among them. Nine games' first 9,000 frames on the modules there
+are, and six of them with an IOP module compiled anew, each against the
+runtime without it, the fingerprint at every event test: 15 of 15 are the
+same run (1,225 and 452 million event tests).
+
+**Timed, the first time wrongly.** In the first timing (P109, 23:13 to 00:43)
+the trial's runtime was built with the profile of play there was. It fitted
+seven of the changed functions no more, `ExecuteBlock` and `Interpret` among
+them, and had nothing of the new ones, while the runtime it was held to had its
+counts: the guide's rule, to count it again before timing a change to the
+runtime, had not been followed. So each side's profile was counted on that
+side's code (`pgo109.ps1`: the seven runs of `runtime-profile.ps1`, each into a
+file of its own, 394 and 751 s), each runtime built with it, and the two timed in
+turns, two rounds, alone (marks U109 and V109). Times the time without the
+trial:
+
+| Game | Its play: the trial's runtime, the modules there are | With its own IOP module | That session, whole | Standard error |
+|---|---:|---:|---:|---:|
+| The Matrix – Path of Neo | 1.016 | 0.997 | −0.21% | 0.11% |
+| Enter the Matrix | 1.005 | 0.994 | −0.85% | 0.36% |
+| WWE SmackDown! vs. RAW 2007 | 1.003 | 0.998 | −0.65% | 1.28% |
+| God of War | 1.002 | 0.993 | −0.88% | 0.16% |
+| DOA 2 – Hardcore | 0.996 | 0.989 | −1.05% | 0.13% |
+| Manhunt 2 | 0.980 | 0.984 | −1.66% | 1.33% |
+| The six together | 0.998 | 0.992 | | |
+| Grand Theft Auto – Liberty City Stories | 1.004 | | +0.33% | 0.91% |
+| Silent Hill – Shattered Memories | 1.005 | | −0.15% | 0.21% |
+| Dog's Life | 1.001 | | +0.04% | 0.77% |
+
+With PCSX2's IOP recompiler in the provider's place the same six take 0.975 of
+it (P109, on the runtime with the system calls in place).
+
+**The profile had said more than the clock.** In Dog's Life 5.7 s left the
+provider's functions with the trial and 2.9 s came into the event test, which
+`ExecuteBlock` is now put into: 2.5 s less work in all, one run of each. By the
+clock, two rounds, it is 0.4 s of the CPU thread's time and nothing of the
+session's. And the IOP's own code took as long as before with a fifth fewer
+instructions: 10.43 and 10.47 s in Path of Neo, 5.64 and 5.71 s in SmackDown vs.
+Raw 2007. What a profile files under a function can be the wait for something
+done before it.
+
+**Not kept,** at the session's choice: 0.8% less time in play over six games,
+and that only with a new IOP module, which is a new module version, the IOP's
+code compiled again in every folder, and each counted once more. The trial's
+files are in `build\measure\play109\iop\src`, a smaller version of it that
+changes the runtime alone, not built, in `iop\idle`.
+
+**By the instruction** (`lines109.ps1`, 2027-01-02, 02:48 to 03:09; read by
+`where109.pl`). Path of Neo, God of War, SmackDown vs. Raw 2007 and Shattered
+Memories were compiled with line tables and with their counts, and their play
+profiled by a runtime whose profiler also writes down every address sampled
+(`addr\edits.txt`, a trial: `host/profile.cpp` is as it was). A thread that is
+stopped stands at the instruction it has not finished: the one that waits, or
+the first of a function it has just jumped to.
+
+| The I/O processor's compiled code | Path of Neo | SmackDown vs. Raw 2007 | God of War | Shattered Memories |
+|---|---:|---:|---:|---:|
+| Seconds, of its samples | 10.60 | 5.61 | 4.35 | 1.74 |
+| The first instruction of a block's function | 29.1% | 36.3% | 41.5% | 40.9% |
+| Loads | 24.3% | 19.1% | 18.6% | 17.9% |
+| Arithmetic and moves between registers | 17.8% | 17.1% | 12.6% | 10.7% |
+| Comparisons | 12.3% | 11.3% | 12.9% | 15.6% |
+| Stores, and memory read, changed and written | 11.7% | 9.3% | 8.5% | 7.0% |
+| Branches and jumps | 4.6% | 7.0% | 5.7% | 7.8% |
+| Blocks that hold half the samples | 103 | 144 | 209 | 131 |
+
+What the trial took out of the code is in the loads and comparisons, a third of
+the time and mostly still there without it; the jump to the next block it left
+as it is. In the game's own compiled code the first instruction of a function
+has 5.3, 7.0, 3.5 and 2.9% of the samples.
+
+### The game's own compiled code, function against function (2027-01-02, 03:30 to 04:50)
+
+With their counts the eleven are at 0.98 of stock PCSX2's time in play
+together (one round, 0.16's runtime). In the later round of all 31, Shattered
+Memories (1.054), SmackDown vs. Raw 2007 and Dog's Life (1.02 each) and Path
+of Neo (1.004) are still above it; so is the maintainer's Primal over the
+first 30,000 frames of a session (1.02, two rounds). What is left in the
+game's own code was looked for by comparing it with what PCSX2's recompiler
+makes of the same code, function by function.
+
+- **How:** two trials of the profiler, kept out of the repository. On the
+  compiled side it writes down every address sampled (`addr`), which the line
+  tables of a folder compiled with them (`PS2N_LINE_TABLES`) turn into a line
+  of the generated code, and that into the game's block. On stock PCSX2's
+  side it writes down the block being run (`pcs`): every way out of a block
+  PCSX2's EE recompiler makes stores the next PC first, so a thread stopped
+  inside one has that block's address in the core's PC. `byfn109.pl` sums
+  both by the game's functions. One run each side, in play, PCSX2's VU thread
+  on, the runtime with the system calls' change (r1c3, its own profile
+  counted again); every run was the session at every fingerprint.
+- **The stock side's first four profiles were empty** of the blocks: the
+  trial asked for the recompiler's memory when the profile is written, and
+  PCSX2 has let go of it by then. The areas are kept from the start now, and
+  the four were made again.
+
+Seconds in the game's own EE code, in play, by how often a function's busiest
+block ran in what its folder had counted:
+
+| Game | Never: stock | compiled | times | Under 10,000 times: stock | compiled | times | To 1,000,000: stock | compiled | times | More: stock | compiled | times | All: stock | compiled |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Shattered Memories | 9.45 | 12.46 | 1.32 | 3.48 | 4.05 | 1.17 | 6.48 | 6.76 | 1.04 | 8.96 | 9.93 | 1.11 | 28.37 | 33.22 |
+| Path of Neo | 1.13 | 1.79 | 1.59 | 2.46 | 2.97 | 1.21 | 6.18 | 6.57 | 1.06 | 3.42 | 3.12 | 0.91 | 13.19 | 14.46 |
+| SmackDown vs. Raw 2007 | 3.58 | 4.69 | 1.31 | 3.75 | 4.29 | 1.15 | 9.86 | 9.19 | 0.93 | 3.56 | 3.04 | 0.85 | 20.75 | 21.21 |
+| God of War | 0.01 | 0.20 | – | 1.28 | 1.30 | 1.01 | 11.53 | 11.16 | 0.97 | 9.92 | 10.75 | 1.08 | 22.75 | 23.40 |
+| Primal (ten minutes counted) | 0.78 | 1.53 | 1.95 | 1.17 | 1.93 | 1.65 | 15.31 | 14.48 | 0.95 | 37.36 | 40.51 | 1.08 | 54.62 | 58.44 |
+| Together | 14.95 | 20.67 | 1.38 | 12.14 | 14.54 | 1.20 | 49.36 | 48.16 | 0.98 | 63.22 | 67.35 | 1.07 | 139.68 | 150.73 |
+
+- **Three quarters of what the compiled code takes more is in functions the
+  counts say little or nothing of:** 8.1 s of 11.0. In the games whose counts
+  hold none of their play (the first three) that is 6.4 s of 6.6; God of War,
+  whose counts hold 4,400 frames of it, has next to none.
+- **One function of Shattered Memories is 27% of its compiled code**
+  (`fn_0039A998`): 8.04 s on stock PCSX2, 9.01 compiled, 1.12 times. It is no
+  cause of its own. The session had named the way an addition keeps the
+  PS2's guard bits as what makes it slow, from reading its machine code:
+  PCSX2's own way, read the same way, is as long.
+- **Primal polls.** While it has nothing to run, its main loop (`002F7578`)
+  goes round its own scheduler: 829 million times in the ten minutes counted,
+  some 28,000 times a frame. The scheduler is `fn_003A5C88`, which calls
+  `003A3A98` (and that `003E66A8`, twice), `003A5ED8`, which goes through the
+  list of what is ready and finds it empty, and `00329938`; those ran 750 to
+  840 million times, 99% of them from this loop, and `003E66A8` 1,608
+  million. In the 21,000 frames profiled the six functions take 16.2 s, where
+  the CPU thread works 139.5: a ninth of it. Stock PCSX2 spends 14.4 s in
+  them.
+- **The smallest of them is the one that takes the most more:** `00329938`,
+  two loads, the second through the first, and a return, 0.20 s on stock PCSX2
+  and 1.53 compiled. The samples in it lie on the way each load takes through
+  the table of addresses: the entry of the page, the addition, the load, one
+  after the other, twice, where PCSX2's code reads memory in one instruction
+  each.
+- **Why the look ahead of ADR 0106 leaves that loop:** it wants each store to
+  be what memory holds already. The scheduler adds one to a counter in memory
+  each time round, and there the look ends. (The report of the same session
+  has 1,261 looks in vain, all its loops together, 1,204 of them ended by a
+  store.) **To know a counter for one would not be enough,** which the session
+  had taken it for until it read the other functions: `003A3A98` and
+  `003A5ED8`, called one after the other, save different registers in the same
+  place on the stack (their return addresses for one), so that memory changes
+  on the way and is back at the end; and the scheduler reads one word with
+  `lwl` and `lwr`, which the look does not carry out. What it takes is a look
+  ahead that keeps a round's stores to itself, gives them to the round's own
+  loads, and compares memory where the round ends, all but a word that went up
+  by the same as the round before and that nothing else read; and to that word
+  the time passed at once has to add what its rounds would have, or the run is
+  no longer the stock run. Two of the loop's blocks begin with the counter
+  still in a register (`003A5CB4` and `00329938`, in `$v0`): a look from there
+  finds its registers changed each time round, and has to begin one or two
+  blocks later. How much of the ninth it would save is not measured: a look
+  costs time as well.
+- **Two of the 33 games wait for a clock,** by their folders' counts
+  (`llvm-profdata show --topn`), and the look ahead leaves those as well. Both
+  were profiled in play on stock PCSX2, by the block being run (2027-01-02,
+  08:20, one run each, beside each other and other work; Hitman's parted from
+  its session at frame 2,000, as one played with PCSX2's VU thread may):
+  - **Hitman – Contracts** reads the processor's clock until a time has
+    passed: `00317ED0` (`mfc0 Count`, kept in memory as a clock of 64 bits),
+    called 123,000 times a frame from a loop at `0026673C`. That is 12.3 s of
+    the 48.8 s in the game's own EE code, 13% of the CPU thread's samples.
+  - **SoulCalibur II** asks timer 3 (`0013B388`) 3,000 times a frame whether
+    its time has come, in a loop at `00124C18` that prefetches the same lines
+    of the cache 97 times between two askings. That is 5.3 s of 33.7, 6% of
+    the CPU thread's samples.
+  - A clock reads other than it did each time round, so such a loop never
+    comes back to where it was: what ends it would have to be worked out, not
+    found. Neither was tried.
+  - What runs most in The Suffering, Here Comes the Pain, Manhunt and
+    Forbidden Siren is work, and in the maintainer's Gran Turismo 3, Jak 3,
+    Jak II and Ratchet & Clank 2 too, by the counts in their folders (read,
+    nothing run); SSX Tricky's is its vector units' code. The other games'
+    was not read.
+
+By the kind of line the samples fall on, in the compiled code of the four
+games (a sample's place is a guide: the first instruction after a jump
+collects what the jump costs):
+
+| | Path of Neo | SmackDown vs. Raw 2007 | God of War | Shattered Memories |
+|---|---:|---:|---:|---:|
+| Loads | 25.2% | 21.7% | 24.6% | 17.3% |
+| Stores | 6.6% | 5.6% | 4.3% | 5.7% |
+| FPU arithmetic | 12.3% | 5.0% | 7.4% | 23.8% |
+| VU0's instructions, and COP2's calls of the runtime | 1.6% | 12.6% | 18.0% | 4.8% |
+| Start of a block: is it still the one it was | 12.0% | 13.2% | 9.5% | 9.2% |
+| End of a block: the time counted, is an event due | 8.6% | 8.2% | 6.1% | 7.6% |
+| Registers put back, and taken | 7.8% | 8.1% | 6.9% | 8.4% |
+| Entering and leaving a function | 6.9% | 8.9% | 4.8% | 3.9% |
+| Calls, jumps, branches, returns | 6.8% | 7.9% | 5.6% | 4.3% |
+| Arithmetic on registers, comparisons, the rest | 12.2% | 8.8% | 12.8% | 15.0% |
+
+**Why code that never ran in what was counted is the slower: what it is not.**
+One generated file of Shattered Memories, compiled by hand several ways
+(`build\measure\play109\try\size`), its 91 functions that never ran:
+
+| | No counts at all | The folder's counts | The counts without functions that never ran |
+|---|---:|---:|---:|
+| Instructions in those functions | 115,355 | 118,430 | 119,932 |
+| Jumps | 6,281 | 7,482 | 6,514 |
+| Returns | 259 | 91 | 277 |
+| Jumps through memory | 136 | 8 | 136 |
+| The object file, bytes | 1,312,221 | 1,215,296 | 1,329,323 |
+
+- They are **not made small:** they have as many instructions with the counts
+  as without. The object is smaller because nothing in them is aligned. (The
+  session had said "made small, not fast" before looking.)
+- They are **not robbed of the generated code's own hints** of which way a
+  branch goes: the weights are all there.
+- What is there is clang's `cold` attribute and an entry count of 0. Ends and
+  returns that are alike are put into one, so that a way out takes a jump or
+  two more. A function whose record is left out of the counts
+  (`llvm-profdata merge --sparse`) has neither.
+
+### Two remedies for such code, and two costs, by the clock (2027-01-02, 05:30 to 06:08)
+
+Four games' folders compiled again, each version different from the folder as
+its player has it in one thing, and timed in turns against that folder, two
+rounds, alone on the computer (`build\measure\play109\try109.ps1`, mark T109;
+the runtime with the system calls' change, counted again). Every run was the
+session at every fingerprint. Of each version the first 3,000 frames of one
+game were held to its folder's at every event test, and are the same run: God
+of War's with `sparse`, `direct` and `twice`, Shattered Memories' with
+`often`.
+
+- **`sparse`:** the folder's own counts without the functions that never ran
+  in what was counted. The compiler then knows nothing of them, where before
+  it took them for code that never runs.
+- **`often`:** the folder's own counts of those functions only whose busiest
+  block ran 10,000 times or more (in Shattered Memories 1,290 of 21,471, with
+  99.7% of everything counted).
+- **`direct`:** a load or store whose address is in main memory, where it
+  usually is, goes there without the table of addresses. Counted again.
+- **`twice`:** the question at each block's start, whether the block is still
+  the one it was, asked twice: what asking it once costs. Counted again.
+
+Times the folder's time, in play (in brackets the whole session's difference
+and its standard error):
+
+| | God of War | SmackDown vs. Raw 2007 | Path of Neo | Shattered Memories | Together |
+|---|---:|---:|---:|---:|---:|
+| `sparse` | 1.014 (+1.14%, 0.16) | 1.000 (−0.10%, 1.32) | 0.994 (+0.02%, 0.15) | 0.989 (−1.46%, 1.73) | 0.999 |
+| `often` | | | 1.003 (+0.75%, 0.31) | 1.013 (+0.56%, 0.29) | 1.008 |
+| `direct` | 0.983 (−1.47%, 0.14) | | | 0.964 (−2.76%, 1.26) | 0.973 |
+| `twice` | 1.043 (+3.88%, 3.24) | | | | |
+
+- **Neither remedy helps.** Code that never ran in what was counted is the
+  slower for what nobody knows of it, not for what the compiler does to it.
+  What helps is to count it: the longer count.
+- **Reaching main memory without the table pays in these two games,** 2.7% of
+  their play together, and not in every one (Jak and Daxter, below). In
+  Primal (a copy of the maintainer's folder, counted over ten minutes) the
+  first 15,000 frames take 1.44% less, standard error 0.32%, and the play in
+  them, the last 6,000, 0.6% less: three rounds, mark M109. Two rounds before
+  those said nothing: one run of the four took 6% longer than its fellow. It
+  is not kept as it stands. As it is now each load works out where the
+  table's entry is, reads it and adds it, one after the other, where PCSX2's
+  recompiler has one instruction; the trial compares the address with two
+  bounds instead, which the load does not wait for. What a module would have
+  to be sure of is that main memory is where it usually is, for as long as
+  its code runs. It would be a new version of the modules: every folder
+  compiled again, and counted once more. The compiled game is 13 to 15%
+  larger with it in the three.
+- **It had been tried before, and was slower:** in Phase 3, on Jak and
+  Daxter, 95.9 and 93.7 s for 92.7, the code an eighth larger
+  ([game log](game-log.md), "Tried and taken out again: main memory without
+  the address table"), and ADR 0075 left it out of what is tried again. The
+  session wrote it down as a finding of its own until a second reader named
+  that. Two things are not as they were then: a folder has counts of play, by
+  which the long way is put out of the way of the short one, and the two
+  bounds stand in the code, where they were read from memory. Neither turns it
+  in that game: timed again, it is still slower with it (below).
+- **`twice` says nothing:** 55.75 and 59.26 s, where the folder took 55.39 and
+  55.32. The first round alone would be 0.7%.
+
+### The game's code compiled for the newer instructions, and why it crawled (2027-01-02, 05:16 to 06:50)
+
+A folder compiled for processors with AVX2 and BMI2 (the same sources and the
+folder's own counts; `-mavx2 -mbmi -mbmi2 -mlzcnt`, nothing wider than 128
+bits preferred, no multiplication and addition made one) was the first of the
+versions timed, and had not ended after ten minutes where God of War's folder
+takes 56 s. It was stopped, and the timing above begun without it.
+
+- **The code was right:** God of War's first 3,000 frames with it are the
+  same run at every event test.
+- **Where it was** (`avx109.ps1`, both folders' first 1,200 frames profiled):
+  32.0 s for 3.1. The CPU thread waited for the GS thread's queue of frames;
+  PCSX2's VU thread had worked 20.5 s for 1.05. That thread, stopped from
+  outside 250 times (`vuavx\sample.ps1`), was in VU1's compiled code in 231.
+- **Why:** clang puts the signs of two comparisons together in a 256-bit
+  register (`vinsertf128`, `vmovmskps`). The next instruction is one of the
+  headers' own inline assembly (`runtime/include/ps2n/asm.h`), which is
+  written in the old encoding (`addps`, `cmpeqps`), and while the upper half
+  of a register is in use each change from one encoding to the other costs
+  this processor dearly. clang clears those halves before a call, and not
+  before inline assembly, which it does not read.
+- **It is the likely cause of Jak and Daxter's 3.3 times in November** ("Two
+  ways of compiling the same code", 2026-11-20), which nobody looked into
+  then, VU1 on the CPU thread. That session was not run again.
+
+With that assembly in the new encoding too, where the code is compiled for it
+(`try\avxv\asm.h`, 15 pieces), the 1,200 frames take 3.1 s both ways. Four
+games compiled so were timed against their folders, two rounds in turns,
+alone (`avxtime109.ps1`, mark Y109; every run the session at every
+fingerprint):
+
+| | Times the folder's time, in play | The whole session | Standard error |
+|---|---:|---:|---:|
+| God of War | 0.978 | −1.86% | 1.31% |
+| Shattered Memories | 0.993 | −0.20% | 0.76% |
+| Path of Neo | 0.994 | −0.84% | 0.48% |
+| SmackDown vs. Raw 2007 | 1.007 | +0.69% | 0.25% |
+| Together | 0.994 | | |
+
+**Not worth it:** half a per cent, for folders that would have to be compiled
+again on another computer. Nothing of it is in the working tree.
+
+### The longer count, as a folder makes it by itself (2027-01-02, 08:14 to 08:29)
+
+Every timing above had its length set from outside (`PS2N_COUNT_SECONDS`).
+Here nothing was set: three copies of folders, their counts taken away, each
+compiled by the release tree's `ps2n-remake` as a launcher starts it when a
+session has ended (`build\measure\play109\count10-109.ps1`; beside Jak and
+Daxter's compile below and two profiles):
+
+| Game | Its session | Frames it ran again and counted | The run against the session | Counting and compiling |
+|---|---|---:|---|---:|
+| DOA 2 – Hardcore | 21,300 frames at 60 a second, just under six minutes | 21,300 | the same at all 426 fingerprints | 265 s |
+| Need for Speed – Underground | 24,900 at 50, 8.3 minutes | 24,900 | the same at all 498 | 452 s |
+| Gran Turismo 3 (a copy of the maintainer's) | 251,209 at 60, seventy minutes | 36,000, ten minutes | the same at all 720 | 188 s |
+
+A session shorter than ten minutes is counted to its last frame, a longer one
+for ten minutes and no more.
+
+### Main memory without the table, in Jak and Daxter (2027-01-02, 08:14 to 08:35)
+
+The game it had been slower in when Phase 3 tried it. A copy of the folder its
+speed is timed with (0.16's, with its counts of play) was compiled with the
+trial's header and counted again on the same session, and the two were timed
+on the session the releases are timed with (8,357 frames, nothing drawn): four
+rounds in turns, alone on the computer, the runtime as in the other trials
+(`jakdirect109.ps1`, `jaktime109.ps1`, mark J109). Every run was the session at
+every fingerprint.
+
+| | The mean of four, s | The least, s | Against the folder as it is | Standard error |
+|---|---:|---:|---:|---:|
+| The folder as it is | 30.07 | 29.89 | | |
+| Main memory without the table | 30.36 | 30.24 | +0.97% | 0.31% |
+
+- **It is slower there still,** by 1.0%, where Phase 3 had 1.1% (general
+  registers alone) and 3.5% (every load and store). Counts of play, and bounds
+  that stand in the code, do not turn it.
+- **So it gives to three games and takes from one,** and is not recommended as
+  it stands. Jak and Daxter's compiled code grows by 18% with it (47.5 MB for
+  40.3), the other three's by 13 to 15. That this is why it is slower there is
+  not measured.
+- The first start of this timing ended at once: its list named a folder that
+  was not there. Nothing was timed then.
+
+### Put to the maintainer (2027-01-02)
+
+Two changes are in the working tree: a system call's handler run where
+compiled code made the call, and up to the first ten minutes of a session
+counted in the place of three. With them come the part `after` of
+`play-games.ps1`, which compiles as a player's folder does, the two games'
+lists of presses, and the new test program. Asked: whether to keep each,
+whether to commit and push, whether to make a release, and what comes next.
+Their answers the same day, word for word in ADR 0109: both kept, committed
+and pushed; no release for them by themselves; next Primal's wait, then a
+release with everything made since 0.16.

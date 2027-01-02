@@ -161,6 +161,8 @@
 #              repeats (ps2n-host -fast-cores): for runs that are timed
 #   LOOK_AHEAD on, off or places: whether an event test looks ahead for a loop the
 #              program only waits in (ps2n-host -look-ahead)
+#   SYSCALLS_IN_PLACE on or off: whether the kernel's handler of a system call is
+#              run where compiled code made the call (ps2n-host -syscalls-in-place)
 #   INTERPRETERS_REFERENCE  reference, reference-ee, reference-vu, generic-vu or unpaired-vu: PS2Native's
 #              interpreters (or the EE's, or the VUs') carry code out as they did
 #              before they had ways of their own to go faster (ps2n-host
@@ -589,6 +591,9 @@ if(DEFINED INTERPRETERS_REFERENCE AND NOT "${INTERPRETERS_REFERENCE}" STREQUAL "
 endif()
 if(DEFINED LOOK_AHEAD AND NOT "${LOOK_AHEAD}" STREQUAL "")
 	list(APPEND limits -look-ahead "${LOOK_AHEAD}")
+endif()
+if(DEFINED SYSCALLS_IN_PLACE AND NOT "${SYSCALLS_IN_PLACE}" STREQUAL "")
+	list(APPEND limits -syscalls-in-place "${SYSCALLS_IN_PLACE}")
 endif()
 # The modules of compiled code from another folder than the host's own (a
 # game's folder, with another runtime than its own: game.ps1 -Modules).
